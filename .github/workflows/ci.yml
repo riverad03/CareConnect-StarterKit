@@ -74,4 +74,5 @@ jobs:
         with:
           python-version: "3.12"
       - name: Copy-out test (E2)
-        run: uv run --no-project python scripts/copy_out.py "${{ matrix.module }}"
+        # --no-project keeps the repo's tooling out of the copy; copy_out.py itself only needs PyYAML.
+        run: uv run --no-project --with pyyaml==6.0.3 python scripts/copy_out.py "${{ matrix.module }}"
