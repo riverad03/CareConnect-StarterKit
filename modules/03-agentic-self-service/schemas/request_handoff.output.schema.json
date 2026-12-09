@@ -1,0 +1,11 @@
+{
+  "title": "request_handoff output",
+  "description": "ok: the route and reason are on the conversation; the calling flow transfers there after the AVA exits. route is a module 01 queue key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "route"],
+  "properties": {
+    "status": {"type": "string", "enum": ["ok"]},
+    "route": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"}
+  }
+}

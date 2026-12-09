@@ -1,0 +1,28 @@
+# Red-flag phrases for the CareConnect Health scenario (fictional, demo only;
+# not clinical guidance). When a patient says one of these on a nurse call,
+# module 07 adds the escalation suggestion below from a plain phrase match,
+# not from the model. Step 4 triage (Slice 4) reuses this list.
+#
+# Phrases match whole words, case-insensitive, anywhere in the patient's
+# recent lines.
+red_flags:
+- chest pain
+- chest pressure
+- chest tightness
+- trouble breathing
+- can't breathe
+- cannot breathe
+- short of breath
+- shortness of breath
+- fainted
+- passed out
+- numb on one side
+- face is drooping
+- slurred speech
+- confused
+- bleeding a lot
+- hurt myself
+
+escalation:
+  text: Red flag heard. Follow the triage escalation procedure now and stay on the line.
+  doc_id: triage-escalation

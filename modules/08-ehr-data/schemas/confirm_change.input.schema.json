@@ -1,0 +1,26 @@
+{
+  "title": "confirm_change input",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference returned by verify_patient."
+    },
+    "confirmation_id": {
+      "type": "string",
+      "pattern": "^cf_[A-Za-z0-9_-]{32}$",
+      "description": "One-time confirmation ID returned by a prepare operation."
+    },
+    "patient_confirmed": {
+      "type": "boolean",
+      "description": "Must be true: the patient explicitly said yes to the summary."
+    }
+  },
+  "required": [
+    "patient_ref",
+    "confirmation_id",
+    "patient_confirmed"
+  ],
+  "additionalProperties": false
+}

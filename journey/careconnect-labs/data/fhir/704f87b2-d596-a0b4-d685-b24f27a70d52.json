@@ -1,0 +1,603 @@
+{
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-d685-b24f27a70d52",
+      "request": {
+        "method": "PUT",
+        "url": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+      },
+      "resource": {
+        "address": [
+          {
+            "city": "Fairhaven",
+            "country": "US",
+            "line": [
+              "907 Hintz Wall"
+            ],
+            "postalCode": "00000",
+            "state": "MA"
+          }
+        ],
+        "birthDate": "1978-11-20",
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "code": "en-US",
+                  "display": "English (United States)",
+                  "system": "urn:ietf:bcp:47"
+                }
+              ],
+              "text": "English (United States)"
+            }
+          }
+        ],
+        "gender": "male",
+        "id": "704f87b2-d596-a0b4-d685-b24f27a70d52",
+        "identifier": [
+          {
+            "system": "http://hospital.smarthealthit.org",
+            "type": {
+              "coding": [
+                {
+                  "code": "MR",
+                  "display": "Medical Record Number",
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203"
+                }
+              ],
+              "text": "Medical Record Number"
+            },
+            "value": "704f87b2-d596-a0b4-d685-b24f27a70d52"
+          }
+        ],
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "name": [
+          {
+            "family": "O'Keefe",
+            "given": [
+              "Terrance",
+              "Oscar"
+            ],
+            "use": "official"
+          }
+        ],
+        "resourceType": "Patient",
+        "telecom": [
+          {
+            "system": "phone",
+            "use": "home",
+            "value": "555-641-8049"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:56ca3bf9-37f1-597d-b10d-b54749634201",
+      "request": {
+        "method": "PUT",
+        "url": "Coverage/56ca3bf9-37f1-597d-b10d-b54749634201"
+      },
+      "resource": {
+        "beneficiary": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "id": "56ca3bf9-37f1-597d-b10d-b54749634201",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "payor": [
+          {
+            "display": "Medicare"
+          }
+        ],
+        "resourceType": "Coverage",
+        "status": "active",
+        "type": {
+          "text": "Medicare"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-8c38-13505adf7951",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/704f87b2-d596-a0b4-8c38-13505adf7951"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "66383009",
+              "display": "Gingivitis (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Gingivitis (disorder)"
+        },
+        "id": "704f87b2-d596-a0b4-8c38-13505adf7951",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "1988-12-12T03:29:18-05:00",
+        "recordedDate": "1988-12-12T03:29:18-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-e16f-a23038fc6c91",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/704f87b2-d596-a0b4-e16f-a23038fc6c91"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "128613002",
+              "display": "Seizure disorder (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Seizure disorder (disorder)"
+        },
+        "id": "704f87b2-d596-a0b4-e16f-a23038fc6c91",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "1982-12-19T03:29:18-05:00",
+        "recordedDate": "1982-12-19T03:29:18-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-158b-f406ed5faba5",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/704f87b2-d596-a0b4-158b-f406ed5faba5"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "704f87b2-d596-a0b4-158b-f406ed5faba5",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2022-12-05T04:04:42-05:00",
+          "start": "2022-12-05T03:29:18-05:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "162673000",
+                "display": "General examination of patient (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "General examination of patient (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-7390-c278a9ddad3a",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/704f87b2-d596-a0b4-7390-c278a9ddad3a"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "704f87b2-d596-a0b4-7390-c278a9ddad3a",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2024-12-09T04:22:00-05:00",
+          "start": "2024-12-09T03:29:18-05:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "162673000",
+                "display": "General examination of patient (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "General examination of patient (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-7535-76e81a739eaa",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/704f87b2-d596-a0b4-7535-76e81a739eaa"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "704f87b2-d596-a0b4-7535-76e81a739eaa",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2022-12-19T04:00:18-05:00",
+          "start": "2022-12-19T03:29:18-05:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-8e4e-e1ee7828083c",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/704f87b2-d596-a0b4-8e4e-e1ee7828083c"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "704f87b2-d596-a0b4-8e4e-e1ee7828083c",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2024-04-21T13:44:18-04:00",
+          "start": "2024-04-21T13:29:18-04:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "code": "444814009",
+                "display": "Viral sinusitis (disorder)",
+                "system": "http://snomed.info/sct"
+              }
+            ]
+          }
+        ],
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185345009",
+                "display": "Encounter for symptom (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for symptom (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-c1c7-c7c7120eb890",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/704f87b2-d596-a0b4-c1c7-c7c7120eb890"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "704f87b2-d596-a0b4-c1c7-c7c7120eb890",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2024-10-19T01:44:18-04:00",
+          "start": "2024-10-19T01:29:18-04:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "code": "444814009",
+                "display": "Viral sinusitis (disorder)",
+                "system": "http://snomed.info/sct"
+              }
+            ]
+          }
+        ],
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185345009",
+                "display": "Encounter for symptom (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for symptom (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-1eda-a1cbfddff944",
+      "request": {
+        "method": "PUT",
+        "url": "DiagnosticReport/704f87b2-d596-a0b4-1eda-a1cbfddff944"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "LAB",
+                "display": "Laboratory",
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "code": "58410-2",
+              "display": "CBC panel - Blood by Automated count",
+              "system": "http://loinc.org"
+            }
+          ],
+          "text": "CBC panel - Blood by Automated count"
+        },
+        "effectiveDateTime": "2024-12-09T03:29:18-05:00",
+        "encounter": {
+          "reference": "Encounter/704f87b2-d596-a0b4-7390-c278a9ddad3a"
+        },
+        "id": "704f87b2-d596-a0b4-1eda-a1cbfddff944",
+        "issued": "2024-12-09T03:29:18.834-05:00",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "resourceType": "DiagnosticReport",
+        "resultsInterpreter": [
+          {
+            "display": "Reviewing clinician (synthetic)"
+          }
+        ],
+        "status": "final",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:704f87b2-d596-a0b4-c71a-2d3dbb6474a5",
+      "request": {
+        "method": "PUT",
+        "url": "DiagnosticReport/704f87b2-d596-a0b4-c71a-2d3dbb6474a5"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "LAB",
+                "display": "Laboratory",
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "code": "57698-3",
+              "display": "Lipid panel with direct LDL - Serum or Plasma",
+              "system": "http://loinc.org"
+            }
+          ],
+          "text": "Lipid panel with direct LDL - Serum or Plasma"
+        },
+        "effectiveDateTime": "2024-12-09T03:29:18-05:00",
+        "encounter": {
+          "reference": "Encounter/704f87b2-d596-a0b4-7390-c278a9ddad3a"
+        },
+        "id": "704f87b2-d596-a0b4-c71a-2d3dbb6474a5",
+        "issued": "2024-12-09T03:29:18.834-05:00",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "resourceType": "DiagnosticReport",
+        "resultsInterpreter": [
+          {
+            "display": "Reviewing clinician (synthetic)"
+          }
+        ],
+        "status": "final",
+        "subject": {
+          "reference": "Patient/704f87b2-d596-a0b4-d685-b24f27a70d52"
+        }
+      }
+    }
+  ],
+  "meta": {
+    "tag": [
+      {
+        "code": "HTEST",
+        "display": "test health data",
+        "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+      }
+    ]
+  },
+  "resourceType": "Bundle",
+  "type": "transaction"
+}

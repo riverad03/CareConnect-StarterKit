@@ -1,0 +1,22 @@
+{
+  "title": "record_coverage_check output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "recorded",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log."
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false
+}

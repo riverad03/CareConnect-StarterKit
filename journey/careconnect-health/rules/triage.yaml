@@ -1,0 +1,64 @@
+# Triage rules for the CareConnect Health scenario (step 4, module 05).
+#
+# FICTIONAL AND DEMO-ONLY. NOT CLINICAL GUIDANCE. These phrases exist to show
+# how a triage workflow attaches an urgency level to a nurse's queue. Don't use
+# them, or anything derived from them, to decide real patient care.
+#
+# How module 05 uses this file:
+# - The level comes from these rules (a plain whole-word, case-insensitive
+#   phrase match), never from the model.
+# - Any phrase in red-flags.yaml gives the first (highest) level.
+# - The matched rules are recorded by ID only (for example red_flag:chest_pain),
+#   never the patient's words.
+
+# Highest first. priority is the Genesys Cloud routing priority set on the
+# conversation in the Nurse Line queue (higher is answered sooner; 0 leaves it).
+levels:
+  - id: emergency
+    label: Emergency
+    priority: 50
+  - id: urgent
+    label: Urgent
+    priority: 20
+  - id: routine
+    label: Routine
+    priority: 0
+
+# Which level red flags (rules/red-flags.yaml) give.
+red_flag_level: emergency
+
+# Phrases for a lower level than red flags. Each has a stable ID (recorded)
+# and a label (shown to the nurse as the reason).
+phrase_level: urgent
+phrase_rules:
+  - id: high_fever
+    label: high fever
+    phrases: [high fever, fever of 103, fever of 104, burning up]
+  - id: fall
+    label: a fall
+    phrases: [i fell, had a fall, fell down, fell over]
+  - id: vomiting
+    label: can't keep fluids down
+    phrases: [keep throwing up, can't keep anything down, cannot keep anything down, vomiting all day]
+  - id: severe_pain
+    label: severe pain
+    phrases: [severe pain, worst pain, unbearable pain]
+  - id: blood_sugar
+    label: blood sugar out of range
+    phrases: [blood sugar is high, blood sugar is low, sugar is over 300]
+
+# When no phrase matches. Keyed by module 01's intent ID or module 03's handoff
+# category; the highest level among the ones that apply wins.
+defaults:
+  intents:
+    symptom_report: routine
+  handoff_categories:
+    red_flag: emergency
+  # Module 01's reason codes: a red flag the front door caught (on voice there's no text to match).
+  reason_codes:
+    red_flag: emergency
+  # Anything else that reached the Nurse Line.
+  otherwise: routine
+
+# Module 05's Nurse Line: a module 01 queue key (organization.yaml#queues).
+queue: nurse_line

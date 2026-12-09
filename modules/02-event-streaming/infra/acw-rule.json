@@ -1,0 +1,16 @@
+{
+  "_comment": "Filter and trim for after-call-work events. Read by eventbridge.tf and tests/test_rule.py. The pattern's wrapupCode list is filled in by Terraform.",
+  "pattern": {
+    "source": [{"prefix": "aws.partner/genesys.com/cloud/"}],
+    "detail-type": ["v2.detail.events.conversation.{id}.acw"],
+    "detail": {"eventBody": {"wrapupCode": []}}
+  },
+  "input_paths": {
+    "event_id": "$.id",
+    "conversation_id": "$.detail.eventBody.conversationId",
+    "participant_id": "$.detail.eventBody.participantId",
+    "wrapup_code_id": "$.detail.eventBody.wrapupCode",
+    "event_time_ms": "$.detail.eventBody.eventTime"
+  },
+  "input_template": "{\"event_id\": <event_id>, \"conversation_id\": <conversation_id>, \"participant_id\": <participant_id>, \"wrapup_code_id\": <wrapup_code_id>, \"event_time_ms\": <event_time_ms>}"
+}

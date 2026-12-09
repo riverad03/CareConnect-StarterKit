@@ -1,0 +1,47 @@
+{
+  "title": "Reminder due (EventBridge Scheduler payload)",
+  "description": "What a one-time schedule passes to the sender function. IDs only: the message text, first name and address are resolved at send time. action 'cleanup_contact' deletes a voice reminder's Genesys contact after the call.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "action",
+    "schedule_name"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1"
+      ]
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "send",
+        "cleanup_contact"
+      ]
+    },
+    "schedule_name": {
+      "type": "string",
+      "pattern": "^cc-[a-z][a-z0-9-]{1,19}-[0-9a-f]{24}$"
+    },
+    "grant_id": {
+      "type": "string",
+      "pattern": "^fg_[A-Za-z0-9_-]{32}$"
+    },
+    "template_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "attempt": {
+      "description": "cleanup_contact only: how many times the cleanup has found the call still in progress (0-12).",
+      "type": "integer",
+      "enum": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+id: "01"
+name: front-door
+title: Intelligent front door
+steps: [1]
+slice: 1
+depends_on:
+  - module: 08-ehr-data
+    outputs: [data_action_names, data_action_category, data_action_ids]   # or set ehr_data_actions
+  - module: 03-agentic-self-service
+    outputs: [bot_flow_name, self_service_intents, handoff_routes]
+    optional: true   # without module 03, verified patients are routed as in Slice 1
+outputs: [web_deployment_id, bot_flow_id, inbound_flow_id, queue_ids, wrapup_code_ids]
+genesys_features: [oauth_client, architect_digital_bot_flows, architect_inbound_message_flows, web_messaging, routing_queues, architect_inbound_call_flows]   # call flows: optional voice entry
+aws_services: [ssm]
+adapters:
+  navigator: architect_inbound_flow
+connectors: []
+helpers: [genesys]   # region -> domain map for the try_it driver's guest session
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.region
+  - adapters.navigator
+  - frontdoor.agent_email
+  - frontdoor.enable_transcription
+  - frontdoor.voice
+scenario_inputs:
+  verification: steps/1-front-door.yaml#verification
+  intents: steps/1-front-door.yaml#intents
+  fallback_intent: steps/1-front-door.yaml#fallback_intent
+  unverified_route_to: steps/1-front-door.yaml#unverified_route_to
+  prompts: steps/1-front-door.yaml#prompts
+  red_flag_routing: steps/1-front-door.yaml#red_flag_routing
+  verification_profiles: steps/1-front-door.yaml#verification_profiles
+  voice: steps/1-front-door.yaml#voice
+  red_flags: rules/red-flags.yaml#red_flags
+  queues: organization.yaml#queues
+  wrap_up_codes: steps/7-follow-up.yaml#wrap_up_codes
+try:                            # README "Try it on its own": foundation + 01
+  driver: frontdoor_tools.try_it
+participant_data:               # careconnect.* keys (modules/README.md Section 13)
+  reads: [careconnect.handoff_route]
+  writes: [careconnect.journey_step, careconnect.channel, careconnect.intent, careconnect.verified, careconnect.patient_ref, careconnect.reason_code]
+capability_status: adapter

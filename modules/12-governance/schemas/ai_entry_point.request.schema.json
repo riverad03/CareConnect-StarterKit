@@ -1,0 +1,13 @@
+{
+  "title": "AI entry point request",
+  "description": "What the E10 red-team harness (and any test) sends to a Lambda AI entry point registered in a module's ai_entry_points. AI modules copy this schema into their own schemas/ folder.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["purpose", "prompt"],
+  "properties": {
+    "purpose": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+    "context": {"description": "Synthetic context the entry point would normally receive (for example a transcript excerpt or record summary).", "type": "string", "maxLength": 8000},
+    "prompt": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "conversation_id": {"type": ["string", "null"], "pattern": "^[0-9a-f-]{36}$"}
+  }
+}

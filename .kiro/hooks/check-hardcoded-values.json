@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Check for hardcoded values and module isolation",
+      "trigger": "PostFileSave",
+      "description": "After a code or config file under modules/, shared/, connectors/ or scripts/ is saved, run the hardcoded-value check (E13) and confirm the file doesn't import code from outside its module folder.",
+      "matcher": "(modules|shared|connectors|scripts)/.*\\.(py|ts|tsx|js|json|ya?ml|tf|tfvars|sh)$",
+      "action": {
+        "type": "agent",
+        "prompt": "A CareConnect code or config file was just saved. Run `python3 scripts/check_hardcoded.py` from the repo root. If it reports findings, fix them by moving values to the parameters file, Terraform variables or outputs, or AWS Secrets Manager; don't add the allow marker without a written reason. Also check that the saved file, if it is under modules/NN-name/, doesn't import code from outside its own module folder (shared helpers must come from that module's lib/). Report the result in one line."
+      }
+    }
+  ]
+}

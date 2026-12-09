@@ -1,0 +1,41 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+build/
+
+# Terraform (state is local only; keep the folder until teardown)
+.terraform/
+.build/
+*.auto.tfvars.json
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+.terraform.lock.hcl.bak
+
+# Deployment parameters (only the example and schema are committed)
+params/*.yaml
+!params/example.yaml
+!params/capabilities.yaml
+*.tfvars
+!example.tfvars
+
+# Secrets and local env
+.env
+.env.*
+
+# Rendered diagrams (scripts/render_diagrams.py); architecture.mmd is the source.
+# Committed once the Developer Center publishing format is agreed.
+modules/*/architecture.png
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

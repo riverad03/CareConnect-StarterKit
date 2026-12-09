@@ -1,0 +1,64 @@
+{
+  "title": "CareConnect participant data (careconnect.* keys)",
+  "description": "Every Genesys Cloud participant-data key a CareConnect module reads or writes (modules/README.md Section 13). Values are IDs, codes and short labels, never patient names or dates of birth. Modules declare the keys they use under participant_data in module.yaml; scripts/check_manifests.py checks them against this schema and the code. JSON Schema draft 2020-12.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "careconnect.journey_step": {
+      "type": "string",
+      "description": "Marks a CareConnect conversation and the step it reached: \"1\" (front door) or \"2\" (handed to the AVA). Written by 01 (flows); read by 06 (only marked calls are analyzed) and 11."
+    },
+    "careconnect.channel": {
+      "type": "string",
+      "description": "Entry channel: \"voice\" (set by the voice flow only). Written by 01; no module reads it (people see it in Genesys Cloud)."
+    },
+    "careconnect.intent": {
+      "type": "string",
+      "description": "The front door intent ID from the scenario pack (a step 1 intent or the red-flag intent). Written by 01; read by 02, 05 and 11."
+    },
+    "careconnect.verified": {
+      "type": "string",
+      "description": "Whether the patient passed verification: \"true\" or \"false\". Written by 01; read by 02 and 11."
+    },
+    "careconnect.patient_ref": {
+      "type": "string",
+      "description": "Opaque patient reference from module 08's verification, set only on a match. Never a name or a date of birth. Written by 01; read by 05 and 10."
+    },
+    "careconnect.reason_code": {
+      "type": "string",
+      "description": "The scenario's reason code for the contact (for example the red-flag reason). Written by 01; read by 05 and 11."
+    },
+    "careconnect.handoff_route": {
+      "type": "string",
+      "description": "Where the AVA hands off: a module 01 queue key from the scenario's handoff_routes. Written by 03; read by 01 (its flow transfers there) and 11."
+    },
+    "careconnect.handoff_category": {
+      "type": "string",
+      "description": "Why the AVA handed off: one of the scenario's handoff_categories. Written by 03; read by 05 and 11."
+    },
+    "careconnect.handoff_summary": {
+      "type": "string",
+      "description": "The AVA's short handoff note, with no identifiers. Written by 03; read by 05 (part of the triage summary input)."
+    },
+    "careconnect.triage_level": {
+      "type": "string",
+      "description": "Triage level ID from the scenario's triage_levels. Written by 05; read by people (the nurse's workspace)."
+    },
+    "careconnect.triage_level_label": {
+      "type": "string",
+      "description": "The triage level's label. Written by 05; read by people."
+    },
+    "careconnect.triage_reasons": {
+      "type": "string",
+      "description": "The matched rule labels, comma-separated, or the scenario's default reason. Written by 05; read by people."
+    },
+    "careconnect.triage_summary": {
+      "type": "string",
+      "description": "The governed, AI-labeled note for the nurse, or the scenario's \"unavailable\" text. Written by 05; read by people."
+    },
+    "careconnect.triage_status": {
+      "type": "string",
+      "description": "\"ok\" or \"summary_unavailable\". Written by 05; read by people."
+    }
+  }
+}

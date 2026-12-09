@@ -1,0 +1,64 @@
+# Step 7: Event-driven follow-up (modules 02 and 10)
+#
+# What happens after a conversation wraps up: which care-plan tasks are
+# created and which reminders are scheduled. Module 02 creates the tasks
+# (Slice 1); module 10 sends the reminders (Slice 3).
+
+step: 7
+title: Event-driven follow-up
+
+# Keyed by the wrap-up code the agent sets on the conversation. Module 01
+# creates a Genesys Cloud wrap-up code per key, named "<name> (<deployment>)",
+# on the CareConnect queues. Module 02 creates the tasks when it's used.
+# due_in_hours must be at most 8760 (Genesys workitems are due within 365 days).
+wrap_up_codes:
+  refill_requested:
+    name: Refill requested
+    tasks:
+      - id: confirm_refill_with_pharmacy
+        title: Confirm the refill reached the pharmacy
+        due_in_hours: 24
+    reminders:
+      - template: refill_ready
+        send_after_hours: 48
+
+  appointment_booked:
+    name: Appointment booked
+    tasks:
+      - id: send_visit_prep
+        title: Send visit preparation instructions
+        due_in_hours: 24
+    reminders:
+      - template: appointment_reminder
+        send_after_hours: 24
+
+  nurse_follow_up:
+    name: Nurse follow-up
+    tasks:
+      - id: nurse_callback
+        title: Nurse callback to check on symptoms
+        due_in_hours: 24
+    reminders:
+      - template: symptom_check_in
+        send_after_hours: 72
+
+  general_inquiry:
+    name: General inquiry
+    tasks: []
+    reminders: []
+
+# Wrap-up codes not listed above create no tasks or reminders.
+unknown_wrap_up_code: ignore
+# Module 10 holds reminders to this daily window in the patient's time zone.
+# Ignored when the parameters file sets reminders.demo_delay_minutes.
+contact_hours:
+  timezone: America/New_York
+  start: "09:00"
+  end: "20:00"
+
+# Message templates. Placeholders are filled by module 10 from the EHR store
+# at send time; templates never contain clinical details.
+templates:
+  refill_ready: "Hi {first_name}, this is CareConnect Health. Your refill request has been sent to your pharmacy. Reply HELP for help."
+  appointment_reminder: "Hi {first_name}, a reminder from CareConnect Health about your upcoming appointment. Reply HELP for help."
+  symptom_check_in: "Hi {first_name}, CareConnect Health checking in. How are you feeling? If this is an emergency, call 911."

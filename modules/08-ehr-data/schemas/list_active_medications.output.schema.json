@@ -1,0 +1,49 @@
+{
+  "title": "list_active_medications output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "medications": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "title": "medication",
+        "type": "object",
+        "properties": {
+          "medication_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "display": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "authored_on": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        },
+        "required": [
+          "medication_id",
+          "display"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false
+}

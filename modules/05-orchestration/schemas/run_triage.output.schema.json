@@ -1,0 +1,11 @@
+{
+  "title": "run_triage output",
+  "description": "What the triage endpoint returns to the workflow. status ok: triage ran and the result is on the conversation. triage_unavailable: a step failed and the conversation got the highest level. error: the result couldn't be written; the conversation is still in the Nurse Line queue. level is a scenario level ID.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "level"],
+  "properties": {
+    "status": {"type": "string", "enum": ["ok", "triage_unavailable", "error"]},
+    "level": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"}
+  }
+}

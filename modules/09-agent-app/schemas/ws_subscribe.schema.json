@@ -1,0 +1,28 @@
+{
+  "title": "subscribe (app -> module 09)",
+  "description": "First message after connecting. The token is the signed-in agent's Genesys Cloud access token; it is checked and never stored or logged.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action",
+    "conversation_id",
+    "token"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "subscribe"
+      ]
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "token": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 4096
+    }
+  }
+}

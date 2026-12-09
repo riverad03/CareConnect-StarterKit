@@ -1,0 +1,49 @@
+{
+  "Name": "${name}",
+  "Description": "CareConnect: mask patient identifiers in logs (module fallback; module 12 publishes the canonical policy)",
+  "Version": "2021-06-01",
+  "Statement": [
+    {
+      "Sid": "audit",
+      "DataIdentifier": [
+        "arn:aws:dataprotection::aws:data-identifier/Name",
+        "arn:aws:dataprotection::aws:data-identifier/DateOfBirth",
+        "arn:aws:dataprotection::aws:data-identifier/Address",
+        "arn:aws:dataprotection::aws:data-identifier/ZipCode-US",
+        "arn:aws:dataprotection::aws:data-identifier/PhoneNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/EmailAddress",
+        "arn:aws:dataprotection::aws:data-identifier/Ssn-US",
+        "arn:aws:dataprotection::aws:data-identifier/DriversLicense-US",
+        "arn:aws:dataprotection::aws:data-identifier/PassportNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/MedicareBeneficiaryNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/HealthInsuranceClaimNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/NationalProviderId-US",
+        "arn:aws:dataprotection::aws:data-identifier/NationalDrugCode-US",
+        "arn:aws:dataprotection::aws:data-identifier/DrugEnforcementAgencyNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/HealthcareProcedureCode-US"
+      ],
+      "Operation": {"Audit": {"FindingsDestination": {}}}
+    },
+    {
+      "Sid": "redact",
+      "DataIdentifier": [
+        "arn:aws:dataprotection::aws:data-identifier/Name",
+        "arn:aws:dataprotection::aws:data-identifier/DateOfBirth",
+        "arn:aws:dataprotection::aws:data-identifier/Address",
+        "arn:aws:dataprotection::aws:data-identifier/ZipCode-US",
+        "arn:aws:dataprotection::aws:data-identifier/PhoneNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/EmailAddress",
+        "arn:aws:dataprotection::aws:data-identifier/Ssn-US",
+        "arn:aws:dataprotection::aws:data-identifier/DriversLicense-US",
+        "arn:aws:dataprotection::aws:data-identifier/PassportNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/MedicareBeneficiaryNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/HealthInsuranceClaimNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/NationalProviderId-US",
+        "arn:aws:dataprotection::aws:data-identifier/NationalDrugCode-US",
+        "arn:aws:dataprotection::aws:data-identifier/DrugEnforcementAgencyNumber-US",
+        "arn:aws:dataprotection::aws:data-identifier/HealthcareProcedureCode-US"
+      ],
+      "Operation": {"Deidentify": {"MaskConfig": {}}}
+    }
+  ]
+}

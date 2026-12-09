@@ -1,0 +1,453 @@
+{
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:7a34ee60-16d2-c2ad-5930-cbffb39f65a3",
+      "request": {
+        "method": "PUT",
+        "url": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+      },
+      "resource": {
+        "address": [
+          {
+            "city": "Wrentham",
+            "country": "US",
+            "line": [
+              "330 Howell Junction"
+            ],
+            "postalCode": "00000",
+            "state": "MA"
+          }
+        ],
+        "birthDate": "1996-03-29",
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "code": "en-US",
+                  "display": "English (United States)",
+                  "system": "urn:ietf:bcp:47"
+                }
+              ],
+              "text": "English (United States)"
+            }
+          }
+        ],
+        "gender": "female",
+        "id": "7a34ee60-16d2-c2ad-5930-cbffb39f65a3",
+        "identifier": [
+          {
+            "system": "http://hospital.smarthealthit.org",
+            "type": {
+              "coding": [
+                {
+                  "code": "MR",
+                  "display": "Medical Record Number",
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203"
+                }
+              ],
+              "text": "Medical Record Number"
+            },
+            "value": "7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+          }
+        ],
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "name": [
+          {
+            "family": "Gleichner",
+            "given": [
+              "Marlys",
+              "Robyn"
+            ],
+            "use": "official"
+          }
+        ],
+        "resourceType": "Patient",
+        "telecom": [
+          {
+            "system": "phone",
+            "use": "home",
+            "value": "555-786-6354"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:f48ac41b-85eb-5412-a419-9c0b45ae2990",
+      "request": {
+        "method": "PUT",
+        "url": "Coverage/f48ac41b-85eb-5412-a419-9c0b45ae2990"
+      },
+      "resource": {
+        "beneficiary": {
+          "reference": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+        },
+        "id": "f48ac41b-85eb-5412-a419-9c0b45ae2990",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "payor": [
+          {
+            "display": "Aetna"
+          }
+        ],
+        "resourceType": "Coverage",
+        "status": "active",
+        "type": {
+          "text": "Aetna"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:7a34ee60-16d2-c2ad-5ecc-ad3db1e5a549",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/7a34ee60-16d2-c2ad-5ecc-ad3db1e5a549"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "203646004",
+              "display": "Adolescent idiopathic scoliosis (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Adolescent idiopathic scoliosis (disorder)"
+        },
+        "id": "7a34ee60-16d2-c2ad-5ecc-ad3db1e5a549",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2006-12-30T04:47:08-05:00",
+        "recordedDate": "2006-12-30T04:47:08-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:7a34ee60-16d2-c2ad-1911-38490f48dc79",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/7a34ee60-16d2-c2ad-1911-38490f48dc79"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "7a34ee60-16d2-c2ad-1911-38490f48dc79",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2023-03-22T14:10:10-04:00",
+          "start": "2023-03-22T13:55:10-04:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "code": "195662009",
+                "display": "Acute viral pharyngitis (disorder)",
+                "system": "http://snomed.info/sct"
+              }
+            ]
+          }
+        ],
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185345009",
+                "display": "Encounter for symptom (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for symptom (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:7a34ee60-16d2-c2ad-9eea-6fb6d8dfa37d",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/7a34ee60-16d2-c2ad-9eea-6fb6d8dfa37d"
+      },
+      "resource": {
+        "class": {
+          "code": "IMP",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "7a34ee60-16d2-c2ad-9eea-6fb6d8dfa37d",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2022-02-17T02:48:36-05:00",
+          "start": "2022-02-16T02:48:36-05:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "code": "183996000",
+                "display": "Sterilization requested (situation)",
+                "system": "http://snomed.info/sct"
+              }
+            ]
+          }
+        ],
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "305408004",
+                "display": "Admission to surgical department (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Admission to surgical department (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:7a34ee60-16d2-c2ad-acc3-ada046378675",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/7a34ee60-16d2-c2ad-acc3-ada046378675"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "7a34ee60-16d2-c2ad-acc3-ada046378675",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2024-12-27T02:35:53-05:00",
+          "start": "2024-12-27T01:55:10-05:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "162673000",
+                "display": "General examination of patient (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "General examination of patient (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:7a34ee60-16d2-c2ad-ef48-5e66c2a3e6be",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/7a34ee60-16d2-c2ad-ef48-5e66c2a3e6be"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "7a34ee60-16d2-c2ad-ef48-5e66c2a3e6be",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2025-01-10T02:10:10-05:00",
+          "start": "2025-01-10T01:55:10-05:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "code": "66383009",
+                "display": "Gingivitis (disorder)",
+                "system": "http://snomed.info/sct"
+              }
+            ]
+          }
+        ],
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:7a34ee60-16d2-c2ad-fd6d-2ed177c981fa",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/7a34ee60-16d2-c2ad-fd6d-2ed177c981fa"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "7a34ee60-16d2-c2ad-fd6d-2ed177c981fa",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2023-08-07T15:10:10-04:00",
+          "start": "2023-08-07T14:55:10-04:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "code": "195662009",
+                "display": "Acute viral pharyngitis (disorder)",
+                "system": "http://snomed.info/sct"
+              }
+            ]
+          }
+        ],
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/7a34ee60-16d2-c2ad-5930-cbffb39f65a3"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185345009",
+                "display": "Encounter for symptom (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for symptom (procedure)"
+          }
+        ]
+      }
+    }
+  ],
+  "meta": {
+    "tag": [
+      {
+        "code": "HTEST",
+        "display": "test health data",
+        "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+      }
+    ]
+  },
+  "resourceType": "Bundle",
+  "type": "transaction"
+}

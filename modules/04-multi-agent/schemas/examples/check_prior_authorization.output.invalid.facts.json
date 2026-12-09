@@ -1,0 +1,5 @@
+{
+  "status": "ok",
+  "determination": "required",
+  "facts": [{"id": "knee_osteoarthritis", "present": false}]
+}

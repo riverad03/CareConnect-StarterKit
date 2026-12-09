@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars and fill in. In the CareConnect repo, scripts/params.py
+# writes careconnect.auto.tfvars.json from the parameters file instead.
+#
+# Needs module 12-governance deployed first (its Genesys OAuth secret), with the
+# same deployment name. The OAuth client needs analytics:conversationDetail:view.
+deployment_name = "demo"
+aws_region      = "us-east-1"
+genesys_region  = "us-east-1"
+# Without module 12 deployed, set these yourself:
+# genesys_secret_arn         = "<Secrets Manager ARN with {client_id, client_secret}>"
+# genesys_secret_kms_key_arn = "<KMS key ARN that encrypts that secret>"
+
+insights_source                 = "details_jobs"   # lakehouse: not built yet
+insights_schedule               = "rate(1 hour)"
+insights_lookback_hours         = 3
+insights_curated_retention_days = 30
+insights_results_retention_days = 7

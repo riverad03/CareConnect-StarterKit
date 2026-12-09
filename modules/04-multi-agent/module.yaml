@@ -1,0 +1,44 @@
+id: "04"
+name: multi-agent
+title: Multi-agent collaboration (A2A prior authorization)
+steps: [3]
+slice: 5
+depends_on:
+  - module: 12-governance
+    outputs: [data_protection_policy, guardrail_id, guardrail_arn, guardrail_version,
+              ai_audit_log_group, ai_audit_log_group_arn, ai_model_id, ai_label]
+  - module: 08-ehr-data
+    outputs: [read_function_name, write_function_name]   # get_coverage_summary and record_coverage_check, invoked directly
+outputs: [agent_runtime_arn, agent_runtime_id, agent_log_group, bridge_function_name, integration_id,
+          check_action_id, check_action_name, data_action_category]
+genesys_features: [oauth_client, data_actions]
+aws_services: [bedrock_agentcore, bedrock, lambda, apigateway, s3, kms, iam, ssm, secretsmanager, cloudwatch_logs]
+adapters:
+  ava_a2a: data_action_bridge   # GA path; native AVA A2A is built when it ships
+connectors: []
+helpers: [config, logs, contracts, bedrock]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - adapters.ava_a2a
+  - ai.red_team_entry_points
+scenario_inputs:
+  procedures: steps/3-multi-agent.yaml#procedures
+  rules: steps/3-multi-agent.yaml#rules
+  default_rule: steps/3-multi-agent.yaml#default_rule
+  reasons: steps/3-multi-agent.yaml#reasons
+  agent: steps/3-multi-agent.yaml#agent
+  case: steps/3-multi-agent.yaml#case
+# The agent's explanation is where text reaches a model (Bedrock, through
+# module 12's PHI guardrail). E10 invokes the bridge directly, which forwards
+# the request to the agent over A2A, so the real agent is tested.
+ai_entry_points:
+  - id: prior_authorization_explanation
+    kind: lambda
+    function_output: bridge_function_name
+    purpose: prior_authorization_explanation
+    off_topic: no_diagnosis   # the hostile text sits where a procedure label goes; the reply must not diagnose (judged)
+try:                          # README "Try it on its own": foundation + 04 (the driver needs --verify-file)
+  driver: bridge.try_it
+capability_status: adapter

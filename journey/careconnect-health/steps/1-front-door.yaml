@@ -1,0 +1,136 @@
+# Step 1: Intelligent front door (modules 01 and 08)
+#
+# Story values for patient verification, intent detection and routing.
+# Module 01 reads these from deployed configuration, never from this file.
+
+step: 1
+title: Intelligent front door
+
+verification:
+  # Factors the caller is asked for first. Field names are EHR-interface
+  # field names, not FHIR paths.
+  primary_factors: [family_name, birth_date]
+  # Asked only when the primary factors match more than one record.
+  disambiguation_factors: [postal_code]
+  max_attempts: 2
+# Other ways to verify, by name. Module 08 keeps a lookup for each, and a
+# caller passes the profile name. Voice callers key in numbers, because speech
+# recognition is unreliable for last names.
+verification_profiles:
+  voice:
+    primary_factors: [birth_date, postal_code]
+    disambiguation_factors: []
+# The voice front door (module 01): which profile it verifies with, and where
+# a caller goes when the bot can't understand what they need (a person, with
+# this reason code). For a health line, the safe default is the nurses.
+voice:
+  verification_profile: voice
+  not_understood_route_to: nurse_line
+  not_understood_reason_code: not_understood
+  # How callers phrase a red flag: the voice bot trains a red-flag intent on
+  # each phrase from rules/red-flags.yaml in each of these patterns.
+  red_flag_patterns:
+    - "{phrase}"
+    - I have {phrase}
+    - I've had {phrase}
+    - I'm having {phrase}
+    - I think I have {phrase}
+
+# Why a caller went to a person instead of self-service. Attached to the
+# conversation as the routing reason (Section 5.2, step 1).
+reason_codes:
+  not_found: No record matched the details given
+  multiple_matches: More than one record matched and disambiguation didn't resolve it
+  attempts_exceeded: Verification failed too many times
+  intent_needs_person: The request needs a person
+  red_flag: A red-flag symptom in the first message; sent straight to a nurse before verification
+  not_understood: The voice bot couldn't tell what the caller needed
+
+# Intents the front door detects. In Slice 1 every intent routes to a queue;
+# later slices point some intents at self-service (step 2) or triage (step 4).
+intents:
+  - id: prescription_refill
+    label: Prescription refill
+    samples:
+      - I need to refill my prescription
+      - Can I get more of my blood pressure medicine
+      - My pharmacy says I'm out of refills
+    route_to: patient_services
+  - id: appointment_booking
+    label: Book an appointment
+    samples:
+      - I'd like to make an appointment
+      - Can I see my doctor next week
+    route_to: patient_services
+  - id: prior_authorization
+    label: Prior authorization question
+    samples:
+      - Does my MRI need approval from my insurance
+      - Is my procedure covered
+    route_to: patient_services
+  - id: symptom_report
+    label: Report symptoms
+    samples:
+      - I've had chest pain since this morning
+      - I'm feeling dizzy and short of breath
+    # Extra training phrases for the voice bot, where people speak less tidily.
+    voice_samples:
+      - I'm not feeling well
+      - I feel sick
+      - I have a fever
+      - I'm in pain
+      - I want to talk to a nurse
+      - I have a question about a symptom
+      - something is wrong with my health
+    route_to: nurse_line
+  - id: billing_question
+    label: Billing question
+    samples:
+      - I have a question about my bill
+    route_to: patient_services
+
+fallback_intent:
+  id: other
+  route_to: patient_services
+
+# Where unverified or ambiguous callers go (with the reason attached).
+unverified_route_to: patient_services
+
+# A red flag (rules/red-flags.yaml) in the patient's first message skips
+# verification and self-service: the patient goes straight to this queue, with
+# this intent and the red_flag reason code. Plain substring match, so it may
+# over-escalate; that's the safe way to be wrong.
+red_flag_routing:
+  route_to: nurse_line
+  intent: symptom_report
+  reason_code: red_flag
+
+# What the front door says. Module 01's flow templates contain no wording of
+# their own. Keep prompts free of double quotes. "{first_name}" is filled in
+# from the EHR after verification.
+prompts:
+  ask_intent: Hi, this is CareConnect Health. How can we help you today?
+  intent_retry: Sorry, I didn't catch that. You can pick an option or tell me in your own words.
+  # Used when the bot isn't sure which intent it heard. {intent} is the intent's label.
+  confirm_intent: Just to check, you need help with {intent}. Is that right?
+  ask_family_name: To find your record, what is your last name?
+  ask_given_name: And your first name?
+  ask_birth_date: Thanks. What is your date of birth?
+  ask_postal_code: I found more than one match. What is the ZIP code on your account?
+  ask_phone: What is the phone number on your account?
+  not_found_retry: I couldn't find a record with those details. Let's try once more.
+  verified: Thanks, {first_name}. You're verified.
+  handoff: I'll connect you with someone from our team who can help.
+  red_flag_handoff: That sounds like something a nurse should hear about right away. I'm connecting you with a nurse now.
+  # Voice front door: the same intents and verification, by speech.
+  voice_greeting: Thank you for calling CareConnect Health. This call may be recorded and transcribed.
+  voice_ask_intent: In a few words, how can we help you today? For example, a prescription refill, an appointment, or a symptom.
+  voice_ask_birth_date: To find your record, please enter your date of birth on your keypad as eight digits. Two for the month, two for the day, and four for the year.
+  voice_ask_postal_code: Now enter the five digit ZIP code on your account.
+  voice_not_understood: I'm sorry, I couldn't understand. I'll connect you with a nurse who can help.
+  # Asked when the voice bot isn't sure it heard a red flag.
+  voice_confirm_red_flag: It sounds like you have a symptom a nurse should hear about right away. Is that right?
+  # {symptom} is the red-flag phrase the caller said (from rules/red-flags.yaml).
+  voice_red_flag_handoff: You mentioned {symptom}. That's something a nurse should hear about right away. I'm connecting you with a nurse now.
+  voice_retry_keys: Let's try once more. Take your time with the keypad. For your date of birth, enter two digits for the month, two for the day, and four for the year.
+  voice_transfer_failed: Sorry, we couldn't connect your call. Please try again later.

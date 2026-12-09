@@ -1,0 +1,7 @@
+{
+  "determination": "required",
+  "reason_code": "needs_review",
+  "explanation": "Your plan needs approval in advance for this.",
+  "ai_generated": false,
+  "record_id": null
+}

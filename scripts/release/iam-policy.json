@@ -1,0 +1,37 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CareConnectReleaseScansReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "logs:DescribeLogGroups",
+        "logs:FilterLogEvents",
+        "logs:GetDataProtectionPolicy",
+        "tag:GetResources",
+        "ssm:DescribeParameters",
+        "events:ListEventSources",
+        "cloudtrail:LookupEvents",
+        "bedrock:GetGuardrail",
+        "iam:SimulateCustomPolicy",
+        "kms:DescribeKey",
+        "kms:GetKeyRotationStatus",
+        "dynamodb:DescribeTable",
+        "s3:GetEncryptionConfiguration",
+        "lambda:GetFunctionConfiguration",
+        "secretsmanager:DescribeSecret",
+        "iam:ListRoles",
+        "iam:ListRoleTags",
+        "iam:ListRolePolicies",
+        "iam:GetRolePolicy",
+        "iam:ListAttachedRolePolicies",
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetTrailStatus",
+        "cloudtrail:GetEventSelectors"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

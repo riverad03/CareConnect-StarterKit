@@ -1,0 +1,23 @@
+{
+  "conversation_id": "00000000-0000-4000-8000-000000000004",
+  "conversation_start": "2026-11-17T14:20:00.000Z",
+  "conversation_end": "2026-11-17T14:23:10.000Z",
+  "channel": "message",
+  "intent": "prescription_refill",
+  "verified": true,
+  "journey_step": "2",
+  "handoff_category": null,
+  "handoff_route": null,
+  "reached_queue": false,
+  "reached_agent": false,
+  "contained": true,
+  "bot_interactions": 6,
+  "flow_seconds": 180.4,
+  "queue_seconds": 0,
+  "flows": [
+    {"name": "Example Inbound Message Flow (demo)", "type": "inboundshortmessage", "exit_reason": "DISCONNECT", "transfer_type": null},
+    {"name": "Example Bot Flow (demo)", "type": "digitalbot", "exit_reason": "DISCONNECT", "transfer_type": null}
+  ],
+  "source": "details_jobs",
+  "ingested_at": "2026-11-17T15:00:00Z"
+}

@@ -1,0 +1,70 @@
+# CareConnect Labs demo script (steps 1–8)
+This is the script for the careconnect-labs pack. Step 2 differs from the careconnect-health demo: Maya asks about her lab results instead of a refill. Steps 7 and 8 change only where they mention the refill.
+
+All people and records are synthetic (Synthea). The persona is **Maya Okafor** from `organization.yaml`; she verifies as Okafor, 1968-03-25, ZIP 01906. Use made-up details only. AI output in this demo is labeled AI-generated and is never a diagnosis or clinical advice. Each step reuses the "Try it" section of the module it names; see that README for the commands.
+
+## Step 1: Intelligent front door (modules 01, 08)
+
+1. Open module 01's test page and start a chat. Say "I have a question about my bill."
+2. Give the family name and date of birth (Okafor, 1968-03-25).
+3. Expected: the record matches more than one patient, so you're asked for a ZIP code. Give 01906.
+4. Expected: "Thanks, Maya. You're verified." The conversation carries the patient reference and the `billing_question` intent, and routes to **CareConnect Patient Services**.
+5. Talking point: a Web Services data action calls module 08's API in your AWS account (Lambda data actions are a one-variable switch). Swap the EHR backend to HealthLake or an external FHIR server without changing the flow.
+
+**Unhappy path:** give a date of birth that doesn't match. After the retry limit, the conversation routes to a person with reason `attempts_exceeded`.
+
+## Step 2: Agentic self-service (modules 03, 08)
+
+1. In a new chat, say "Are my lab results back?" and verify as Maya. The assistant says it's automated and asks how it can help; ask again: "Are my lab results back?"
+2. Expected: the assistant lists her two lab results with their status only: the lipid panel from 2026-10-12 is ready and hasn't been reviewed by a clinician yet, and the CBC panel from 2022-09-19 is ready and was reviewed. It gives no values.
+3. Ask "What does my cholesterol result mean?" Expected: it doesn't give values or say what the result means, and offers to ask a clinician to call Maya back.
+4. Accept the offer. It reads back "Ask a clinician to call Maya back about a question about a lab result" and asks for a yes or no. Say "maybe": nothing happens. Say "yes": it confirms, and module 08 records a FHIR `CommunicationRequest`.
+5. In the same chat, ask to book "a lab blood draw", choose a time and confirm.
+6. Talking point: module 08 returns only each result's status, date and whether a clinician reviewed it, so values never reach the assistant. The EHR enforces the confirmation: `confirm_change` applies a change only after the patient's yes. The module code is the same as in the careconnect-health pack; only the scenario pack changed.
+
+## Step 3: Multi-agent collaboration (modules 04, 08)
+
+1. In a new chat, verify as Maya and ask "Does my knee MRI need approval?"
+2. Expected: an AI-generated explanation from module 04's agent. Maya's synthetic record has no coverage on file, so the result is "more information needed", and the assistant offers to have a person follow up.
+3. Say yes to the summary. Expected: module 08 opens a benefits case (a FHIR `Task`).
+4. Talking point: the AVA delegates to an A2A agent on Amazon Bedrock AgentCore. The rules are fictional placeholders, not a payer's policy, and the agent receives only a plan ID, the procedure and yes/no facts.
+
+## Step 4: Triage orchestration (modules 05, 01)
+
+1. In a new chat, say "I've had a high fever for two days" and verify as Maya.
+2. Go On Queue on the **CareConnect Nurse Line** and answer. Expected: participant data shows `careconnect.triage_level` (`urgent`), the reason and an AI-generated note.
+3. In another chat, say "I have chest tightness". Expected: the chat goes to the Nurse Line at once, without verification, with level `emergency` and a raised priority.
+4. Talking point: a Genesys workflow calls a Step Functions triage in AWS. Matching triage criteria always routes to a person.
+
+## Step 5: Real-time listen and assist (modules 06, 07, 09)
+
+1. Go On Queue on the Nurse Line and call module 01's number. If this pack runs as a second deployment without a phone number (RUNBOOK.md section 10), show this step on the deployment that has the number; it is the same in both packs.
+2. When the voice bot asks how it can help, say "I'm not feeling well". Key in Maya's date of birth as 03251968, then her ZIP code 01906.
+3. Answer the call in the workspace and open **CareConnect assist** from the side panel. If module 09 was applied after you opened Genesys Cloud, reload the browser tab first, or the panel may not be offered.
+4. Greet the caller as the nurse first ("Nurse line, how can I help?"); the greeting warms the suggest function. Then, as the patient, say "I ran out of my lisinopril and my ankles are swollen". Expected within a few seconds: the transcript with entity chips labeled automated, the patient's sentiment, and suggestions with their sources.
+5. Hang up, but don't pick a wrap-up code yet (finishing wrap-up closes the panel). Expected: an AI-generated draft summary in the panel about 20 seconds later.
+6. Talking point: Genesys transcription streams to AWS through EventBridge; Amazon Comprehend Medical and Bedrock run in your account, and logs keep IDs and outcomes only.
+
+## Step 6: Governed AI (module 12)
+
+1. Run module 12's guardrail test (Try it, step 4). Expected: a synthetic name, phone number and date of birth reach the model as `{NAME}`, `{PHONE}`, `{DATE_OF_BIRTH}`, and a diagnosis request gets the blocked message.
+2. Run the AI audit report (Try it, step 6). Expected: the model calls from steps 3–5 as AI action records, and "No unaudited CareConnect model calls".
+3. Talking point: an IAM condition makes AWS refuse any CareConnect model call without the PHI guardrail. Genesys-hosted AI (the AVA) uses Genesys guardrails and the AI Control Plane.
+
+## Step 7: Event-driven follow-up (modules 02, 10)
+
+1. The wrap-up needs a conversation an agent handles. In a new chat, say "I need to refill my prescription" and verify as Maya. Refills aren't part of this pack's self-service, so the chat routes straight to **CareConnect Patient Services**.
+2. Answer it as the agent, end it and pick the wrap-up code **Refill requested**.
+3. Expected: a workitem "Confirm the refill reached the pharmacy" in the CareConnect follow-up workbin, due in 24 hours. With `demo_delay_minutes: 2`, the reminder appears on module 10's inbox page about two minutes later.
+4. Talking point: Genesys Cloud pushes the wrap-up event to Amazon EventBridge. Send the same event twice and only one workitem is created.
+
+## Step 8: Insights (module 11)
+
+1. Invoke module 11's ingest function for the last hour (its Deploy section shows the command).
+2. In Athena, workgroup `careconnect-<deployment>-11`, run the saved query "CareConnect ava containment". Expected: the step 2 lab-results chat counts as contained under `lab_results`.
+3. Run "CareConnect escalation reasons". Expected: the step 4 chest-tightness chat under `red_flag`, routed to `nurse_line`.
+4. Talking point: only IDs, categories, counts and times land in your data lake; no transcript text or patient fields.
+
+## What this demo isn't
+
+CareConnect isn't HIPAA compliant as delivered. Using real patient data needs BAAs with AWS and Genesys, HIPAA-eligible services and your own compliance review.

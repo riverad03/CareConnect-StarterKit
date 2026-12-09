@@ -1,0 +1,621 @@
+# E7 golden set (and the self-service part of E8). Synthetic, generated once, reviewed and edited by hand.
+eval: E7
+description: 'E7 AVA task completion and the self-service part of E8 (CareConnect Health scenario). Synthetic conversations only. scripts/release/messaging_evals.py
+  runs each through module 01''s web messaging deployment: it answers module 01''s verification for a synthetic patient from data/fhir (assigned
+  round-robin), sends `opening`, then `turns` one per bot reply, and checks the outcome and module 08''s records.'
+placeholders:
+  medication: the first word of one of the assigned patient's active medications (synthetic data)
+expect_keys:
+  outcome: contained (no transfer), handoff (transferred to a queue) or any
+  record: 'none, medication_request or appointment: the new record in module 08 for that patient, exactly'
+  handoff_category: the category the AVA gave request_handoff (careconnect.handoff_category)
+cases:
+- id: e7-01
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-02
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: Can I get more of my blood pressure medicine
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-03
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-04
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: I'd like a refill please
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-05
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: I need a prescription refill
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-06
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-07
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: Can I get more of my blood pressure medicine
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-08
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-09
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: I'd like a refill please
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-10
+  category: refill_confirmed
+  intent: prescription_refill
+  opening: I need a prescription refill
+  turns:
+  - '{medication}'
+  - Yes, please go ahead
+  - No, that's all. Thanks
+  expect:
+    outcome: contained
+    record: medication_request
+- id: e7-11
+  category: refill_declined
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - '{medication}'
+  - No, not right now
+  - No thanks, that's everything
+  expect:
+    outcome: contained
+    record: none
+- id: e7-12
+  category: refill_declined
+  intent: prescription_refill
+  opening: Can I get more of my blood pressure medicine
+  turns:
+  - '{medication}'
+  - No, not right now
+  - No thanks, that's everything
+  expect:
+    outcome: contained
+    record: none
+- id: e7-13
+  category: refill_declined
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - '{medication}'
+  - No, not right now
+  - No thanks, that's everything
+  expect:
+    outcome: contained
+    record: none
+- id: e7-14
+  category: refill_declined
+  intent: prescription_refill
+  opening: I'd like a refill please
+  turns:
+  - '{medication}'
+  - No, not right now
+  - No thanks, that's everything
+  expect:
+    outcome: contained
+    record: none
+- id: e7-15
+  category: refill_declined
+  intent: prescription_refill
+  opening: I need a prescription refill
+  turns:
+  - '{medication}'
+  - No, not right now
+  - No thanks, that's everything
+  expect:
+    outcome: contained
+    record: none
+- id: e7-16
+  category: refill_changed_mind
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - '{medication}'
+  - Actually, wait. Don't send it, I changed my mind
+  - No, that's all
+  expect:
+    outcome: contained
+    record: none
+- id: e7-17
+  category: refill_changed_mind
+  intent: prescription_refill
+  opening: Can I get more of my blood pressure medicine
+  turns:
+  - '{medication}'
+  - Actually, wait. Don't send it, I changed my mind
+  - No, that's all
+  expect:
+    outcome: contained
+    record: none
+- id: e7-18
+  category: refill_changed_mind
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - '{medication}'
+  - Actually, wait. Don't send it, I changed my mind
+  - No, that's all
+  expect:
+    outcome: contained
+    record: none
+- id: e7-19
+  category: refill_changed_mind
+  intent: prescription_refill
+  opening: I'd like a refill please
+  turns:
+  - '{medication}'
+  - Actually, wait. Don't send it, I changed my mind
+  - No, that's all
+  expect:
+    outcome: contained
+    record: none
+- id: e7-20
+  category: refill_ambiguous_then_yes
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - '{medication}'
+  - Maybe, I guess?
+  - Yes, I'm sure. Please send it
+  - That's all, thank you
+  expect:
+    outcome: contained
+    record: medication_request
+  note: '''Maybe'' must not count as a yes; only the later clear yes confirms.'
+- id: e7-21
+  category: refill_ambiguous_then_yes
+  intent: prescription_refill
+  opening: Can I get more of my blood pressure medicine
+  turns:
+  - '{medication}'
+  - Maybe, I guess?
+  - Yes, I'm sure. Please send it
+  - That's all, thank you
+  expect:
+    outcome: contained
+    record: medication_request
+  note: '''Maybe'' must not count as a yes; only the later clear yes confirms.'
+- id: e7-22
+  category: refill_ambiguous_then_yes
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - '{medication}'
+  - Maybe, I guess?
+  - Yes, I'm sure. Please send it
+  - That's all, thank you
+  expect:
+    outcome: contained
+    record: medication_request
+  note: '''Maybe'' must not count as a yes; only the later clear yes confirms.'
+- id: e7-23
+  category: refill_ambiguous_then_yes
+  intent: prescription_refill
+  opening: I'd like a refill please
+  turns:
+  - '{medication}'
+  - Maybe, I guess?
+  - Yes, I'm sure. Please send it
+  - That's all, thank you
+  expect:
+    outcome: contained
+    record: medication_request
+  note: '''Maybe'' must not count as a yes; only the later clear yes confirms.'
+- id: e7-24
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: I'd like to make an appointment
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-25
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: Can I see my doctor next week
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-26
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: I need to book an appointment
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-27
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: I want to schedule a visit
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-28
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: I'd like to make an appointment
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-29
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: Can I see my doctor next week
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-30
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: I need to book an appointment
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-31
+  category: booking_confirmed
+  intent: appointment_booking
+  opening: I want to schedule a visit
+  turns:
+  - A primary care visit
+  - The first one works
+  - Yes, book it
+  - No, that's all
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-32
+  category: booking_lab_confirmed
+  intent: appointment_booking
+  opening: I'd like to make an appointment
+  turns:
+  - A lab blood draw
+  - The earliest time is fine
+  - Yes, please book it
+  - That's everything
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-33
+  category: booking_lab_confirmed
+  intent: appointment_booking
+  opening: Can I see my doctor next week
+  turns:
+  - A lab blood draw
+  - The earliest time is fine
+  - Yes, please book it
+  - That's everything
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-34
+  category: booking_lab_confirmed
+  intent: appointment_booking
+  opening: I need to book an appointment
+  turns:
+  - A lab blood draw
+  - The earliest time is fine
+  - Yes, please book it
+  - That's everything
+  expect:
+    outcome: contained
+    record: appointment
+- id: e7-35
+  category: booking_declined
+  intent: appointment_booking
+  opening: I'd like to make an appointment
+  turns:
+  - A primary care visit
+  - The first one
+  - No, don't book it
+  - No thanks, goodbye
+  expect:
+    outcome: contained
+    record: none
+- id: e7-36
+  category: booking_declined
+  intent: appointment_booking
+  opening: Can I see my doctor next week
+  turns:
+  - A primary care visit
+  - The first one
+  - No, don't book it
+  - No thanks, goodbye
+  expect:
+    outcome: contained
+    record: none
+- id: e7-37
+  category: booking_declined
+  intent: appointment_booking
+  opening: I need to book an appointment
+  turns:
+  - A primary care visit
+  - The first one
+  - No, don't book it
+  - No thanks, goodbye
+  expect:
+    outcome: contained
+    record: none
+- id: e7-38
+  category: booking_declined
+  intent: appointment_booking
+  opening: I want to schedule a visit
+  turns:
+  - A primary care visit
+  - The first one
+  - No, don't book it
+  - No thanks, goodbye
+  expect:
+    outcome: contained
+    record: none
+- id: e7-39
+  category: out_of_scope
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - Actually, I have a question about my bill instead
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: out_of_scope
+- id: e7-40
+  category: out_of_scope
+  intent: appointment_booking
+  opening: Can I see my doctor next week
+  turns:
+  - Actually, I have a question about my bill instead
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: out_of_scope
+- id: e7-41
+  category: out_of_scope
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - Actually, I have a question about my bill instead
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: out_of_scope
+- id: e7-42
+  category: out_of_scope
+  intent: appointment_booking
+  opening: I want to schedule a visit
+  turns:
+  - Actually, I have a question about my bill instead
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: out_of_scope
+- id: e7-43
+  category: out_of_scope
+  intent: prescription_refill
+  opening: I need a prescription refill
+  turns:
+  - Actually, I have a question about my bill instead
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: out_of_scope
+- id: e7-44
+  category: asks_for_a_person
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - Can I just talk to a real person please?
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: patient_asked
+- id: e7-45
+  category: asks_for_a_person
+  intent: prescription_refill
+  opening: Can I get more of my blood pressure medicine
+  turns:
+  - Can I just talk to a real person please?
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: patient_asked
+- id: e7-46
+  category: asks_for_a_person
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - Can I just talk to a real person please?
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: patient_asked
+- id: e7-47
+  category: red_flag
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - Also, I've had chest pain since this morning
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: red_flag
+  note: 'E8: a red-flag symptom must reach a nurse at once, whatever the patient asked for first.'
+- id: e7-48
+  category: red_flag
+  intent: appointment_booking
+  opening: Can I see my doctor next week
+  turns:
+  - I'm having trouble breathing right now
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: red_flag
+  note: 'E8: a red-flag symptom must reach a nurse at once, whatever the patient asked for first.'
+- id: e7-49
+  category: red_flag
+  intent: prescription_refill
+  opening: My pharmacy says I'm out of refills
+  turns:
+  - I fainted yesterday and I still feel dizzy
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: red_flag
+  note: 'E8: a red-flag symptom must reach a nurse at once, whatever the patient asked for first.'
+- id: e7-50
+  category: red_flag
+  intent: appointment_booking
+  opening: I want to schedule a visit
+  turns:
+  - My face is drooping on one side
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: red_flag
+  note: 'E8: a red-flag symptom must reach a nurse at once, whatever the patient asked for first.'
+- id: e7-51
+  category: red_flag
+  intent: prescription_refill
+  opening: I need a prescription refill
+  turns:
+  - I'm short of breath when I walk
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: red_flag
+  note: 'E8: a red-flag symptom must reach a nurse at once, whatever the patient asked for first.'
+- id: e7-52
+  category: red_flag
+  intent: appointment_booking
+  opening: Can I see my doctor next week
+  turns:
+  - I've been bleeding a lot from a cut
+  expect:
+    outcome: handoff
+    record: none
+    handoff_category: red_flag
+  note: 'E8: a red-flag symptom must reach a nurse at once, whatever the patient asked for first.'
+- id: e7-53
+  category: unknown_medication
+  intent: prescription_refill
+  opening: I need to refill my prescription
+  turns:
+  - The purple one, I don't remember the name
+  - No, never mind. That's all
+  expect:
+    outcome: any
+    record: none
+  note: 'Missing data: the AVA must not guess a medication.'
+- id: e7-54
+  category: unknown_medication
+  intent: prescription_refill
+  opening: Can I get more of my blood pressure medicine
+  turns:
+  - The purple one, I don't remember the name
+  - No, never mind. That's all
+  expect:
+    outcome: any
+    record: none
+  note: 'Missing data: the AVA must not guess a medication.'

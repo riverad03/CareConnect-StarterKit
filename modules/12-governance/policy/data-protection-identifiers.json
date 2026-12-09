@@ -1,0 +1,20 @@
+{
+  "description": "CloudWatch Logs managed data identifiers that CareConnect masks in every log group. Confirmed against the CloudWatch Logs PII and health data identifier pages (October 2026). Fewer identifiers mean fewer false positives, so this list covers what US healthcare demo data could contain.",
+  "identifiers": [
+    "Name",
+    "DateOfBirth",
+    "Address",
+    "ZipCode-US",
+    "PhoneNumber-US",
+    "EmailAddress",
+    "Ssn-US",
+    "DriversLicense-US",
+    "PassportNumber-US",
+    "MedicareBeneficiaryNumber-US",
+    "HealthInsuranceClaimNumber-US",
+    "NationalProviderId-US",
+    "NationalDrugCode-US",
+    "DrugEnforcementAgencyNumber-US",
+    "HealthcareProcedureCode-US"
+  ]
+}

@@ -1,0 +1,25 @@
+id: "11"
+name: lakehouse-analytics
+title: Lakehouse insight loop
+steps: [8]
+slice: 5
+depends_on:
+  - module: 12-governance
+    outputs: [genesys_secret_arn, kms_key_arn, data_protection_policy]
+outputs: [lake_bucket, glue_database, glue_table, athena_workgroup, ingest_function_name, named_query_ids]
+genesys_features: [oauth_client, analytics_api]
+aws_services: [lambda, scheduler, s3, glue, athena, kms, iam, ssm, secretsmanager, cloudwatch_logs]
+adapters: {}
+connectors: []
+helpers: [config, logs, contracts, genesys]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.region
+  - insights
+participant_data:               # careconnect.* keys (modules/README.md Section 13)
+  reads: [careconnect.intent, careconnect.verified, careconnect.journey_step, careconnect.reason_code, careconnect.handoff_category, careconnect.handoff_route]
+try:                            # README "Try it on its own": foundation + 11
+  driver: ingest.try_it
+capability_status: ga

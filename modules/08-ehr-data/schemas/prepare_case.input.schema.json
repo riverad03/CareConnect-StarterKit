@@ -1,0 +1,37 @@
+{
+  "title": "prepare_case input",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference returned by verify_patient."
+    },
+    "procedure_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "description": "The scenario's procedure ID, as passed to check_prior_authorization."
+    },
+    "determination": {
+      "type": "string",
+      "enum": [
+        "not_required",
+        "required",
+        "more_information_needed"
+      ],
+      "description": "The result check_prior_authorization returned."
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Genesys Cloud conversation ID, from the flow, so the person following up can find the conversation. Required, because Genesys Cloud requires an AVA's flow inputs to match the data action's required fields."
+    }
+  },
+  "required": [
+    "patient_ref",
+    "procedure_id",
+    "determination",
+    "conversation_id"
+  ],
+  "additionalProperties": false
+}

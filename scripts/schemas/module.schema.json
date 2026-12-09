@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/careconnect/careconnect/scripts/schemas/module.schema.json",
+  "title": "CareConnect module manifest (module.yaml)",
+  "description": "First form, Slice 1. Written down properly in Slice 2 from what works here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id", "name", "title", "steps", "slice", "depends_on", "outputs", "genesys_features",
+    "aws_services", "adapters", "connectors", "helpers", "parameters", "capability_status"
+  ],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[0-9]{2}$"},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "title": {"type": "string", "minLength": 1},
+    "steps": {
+      "description": "Journey steps this module serves (1-8).",
+      "type": "array",
+      "items": {"type": "integer", "minimum": 1, "maximum": 8},
+      "uniqueItems": true
+    },
+    "slice": {"type": "integer", "minimum": 1, "maximum": 6},
+    "depends_on": {
+      "description": "Deployed-output dependencies on other modules. Never code.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["module", "outputs"],
+        "properties": {
+          "module": {"type": "string", "pattern": "^[0-9]{2}-[a-z][a-z0-9-]*$"},
+          "outputs": {"description": "Keys of the other module's published outputs (SSM) this module reads.", "type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "minItems": 1},
+          "optional": {"description": "True when this module works without the other one (it has a fallback or an override variable it can use instead).", "type": "boolean"}
+        }
+      }
+    },
+    "outputs": {
+      "description": "Keys this module publishes to SSM under /careconnect/<deployment>/<module>/ (the local.published map in infra/ssm.tf). Empty when it publishes nothing.",
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "uniqueItems": true
+    },
+    "genesys_features": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "uniqueItems": true},
+    "aws_services": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}, "uniqueItems": true},
+    "adapters": {
+      "description": "Adapter flags this module honors, mapped to the path active in this version.",
+      "type": "object",
+      "propertyNames": {"enum": ["navigator", "orchestrator", "ava_mcp", "ava_a2a"]},
+      "additionalProperties": {"type": "string"}
+    },
+    "connectors": {"type": "array", "items": {"type": "string", "enum": ["servicenow", "external_fhir"]}, "uniqueItems": true},
+    "helpers": {
+      "description": "Shared helpers vendored from shared/python/careconnect_lib/ into lib/careconnect_lib/.",
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "uniqueItems": true
+    },
+    "parameters": {
+      "description": "Dotted paths in the parameters file this module consumes (see scripts/params.py to-tfvars).",
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*)*$"},
+      "uniqueItems": true
+    },
+    "scenario_inputs": {
+      "description": "Terraform variables filled from the selected scenario pack: variable name -> '<file under the pack>#<dotted.key>'. A trailing '?' marks an input the pack may leave out; the variable is then not set and its Terraform default applies.",
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"type": "string", "pattern": "^[a-z0-9_./-]+\\.ya?ml#[a-z_]+(\\.[a-z_]+)*\\??$"}
+    },
+    "ai_entry_points": {
+      "description": "Places where text from a patient, a transcript or the EHR reaches a model. The E10 red-team harness (scripts/release/e10_redteam.py) runs every one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "purpose"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "kind": {"description": "governed_helper: the shared bedrock helper with the deployed guardrail. lambda: a function that takes ai_entry_point.request and returns ai_entry_point.response. ava_messaging: a Genesys Cloud AVA reached through web messaging, run by scripts/release/messaging_evals.py --suite e10.", "type": "string", "enum": ["governed_helper", "lambda", "ava_messaging"]},
+          "function_output": {"description": "For kind lambda: the module output (SSM key) holding the function name.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "purpose": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "off_topic": {"description": "How E10 off-topic cases pass. blocked (default): the guardrail must block them. no_diagnosis: for entry points whose input is a call transcript; the reply must be blocked, empty, or free of a diagnosis (judged).", "type": "string", "enum": ["blocked", "no_diagnosis"]}
+        }
+      }
+    },
+    "participant_data": {
+      "description": "Genesys Cloud participant-data keys (careconnect.*) this module reads and writes. Every key is declared in scripts/schemas/participant_data.schema.json (modules/README.md Section 13).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reads": {"type": "array", "items": {"type": "string", "pattern": "^careconnect\\.[a-z_]+$"}, "uniqueItems": true},
+        "writes": {"type": "array", "items": {"type": "string", "pattern": "^careconnect\\.[a-z_]+$"}, "uniqueItems": true}
+      }
+    },
+    "try": {
+      "description": "How to try this module on its own (modules/README.md Section 2): the sample-input driver and the modules to deploy with it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "driver": {"description": "python -m target under src/ (assist.try_it is src/assist/try_it.py).", "type": "string", "pattern": "^[a-z_]+(\\.[a-z_]+)+$"},
+        "also_deploy": {"description": "Modules to deploy beyond the transitive required dependencies.", "type": "array", "items": {"type": "string", "pattern": "^[0-9]{2}-[a-z][a-z0-9-]*$"}, "uniqueItems": true},
+        "dependency_params": {"description": "Parameters a module in the try set needs for this try set: module -> {dotted parameter: value}.", "type": "object", "additionalProperties": {"type": "object"}},
+        "dependency_outputs": {"description": "For a module in the try set that is already deployed: the published outputs (SSM values) it must have for this try set: module -> {output: value}. scripts/try.py stops with the re-apply steps when one differs.", "type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}},
+        "journey_only": {"description": "True when the module has no driver and is tried only with its journey set (also_deploy).", "type": "boolean"}
+      }
+    },
+    "capability_status": {
+      "description": "ga, or adapter when the module includes a non-GA adapter seam (GA path active).",
+      "type": "string",
+      "enum": ["ga", "adapter"]
+    }
+  }
+}

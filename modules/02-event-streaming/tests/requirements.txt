@@ -1,0 +1,6 @@
+# Test dependencies for this module, used by the copy-out test (eval E2).
+# The Lambda function itself needs only the Python 3.12 runtime (boto3 included).
+pytest==9.1.1
+boto3==1.35.49
+moto[dynamodb]==5.2.4
+jsonschema==4.26.0

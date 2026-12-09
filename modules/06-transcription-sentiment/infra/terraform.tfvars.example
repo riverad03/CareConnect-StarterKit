@@ -1,0 +1,19 @@
+# Copy to terraform.tfvars and fill in. In the CareConnect repo, scripts/params.py
+# writes careconnect.auto.tfvars.json from the parameters file instead.
+
+deployment_name = "demo"
+aws_region      = "us-east-1"                            # a Region with Amazon Comprehend Medical
+genesys_org_id  = "00000000-0000-0000-0000-000000000000" # your Genesys Cloud org ID
+genesys_region  = "us-east-1"                            # your Genesys Cloud region
+
+# Module 12's outputs. Leave null when 12-governance is deployed with the same
+# deployment name (read from SSM).
+genesys_secret_arn         = null
+genesys_secret_kms_key_arn = null
+
+# false = AWS-only mode: no Genesys integration, partner bus or org check. Use it
+# to try 06 (and 07) on their own with src/transcripts/try_it.py.
+transcription_genesys_events = true
+
+retention_hours       = 24
+min_entity_confidence = 0.6

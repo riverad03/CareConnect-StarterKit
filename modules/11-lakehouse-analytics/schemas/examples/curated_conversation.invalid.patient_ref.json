@@ -1,0 +1,8 @@
+{
+  "conversation_id": "00000000-0000-4000-8000-000000000001",
+  "conversation_start": "2026-11-17T14:00:00.000Z",
+  "contained": true,
+  "source": "details_jobs",
+  "ingested_at": "2026-11-17T15:00:00Z",
+  "patient_ref": "pr_EXAMPLE-patient-ref-000000000000"
+}

@@ -1,0 +1,85 @@
+# Copy to terraform.tfvars and fill in. In the CareConnect repo, scripts/params.py
+# writes careconnect.auto.tfvars.json from the parameters file and the scenario
+# pack instead.
+#
+# Needs modules 12-governance and 08-ehr-data deployed first, with module 08's
+# write data actions on and not secure (ehr.write_operations: true,
+# ehr.secure_write_actions: false).
+
+deployment_name = "demo"
+aws_region      = "us-east-1"
+genesys_region  = "us-east-1"
+# Without modules 12 and 08 deployed, set these yourself:
+# genesys_secret_arn         = "<Secrets Manager ARN with {client_id, client_secret}>"
+# genesys_secret_kms_key_arn = "<KMS key ARN that encrypts that secret>"
+# ehr_data_actions = {
+#   ids                      = { get_patient_context = "<data action ID>", confirm_change = "<data action ID>" }
+#   names                    = { get_patient_context = "<data action name>", confirm_change = "<data action name>" }
+#   write_operations_enabled = true
+# }
+
+# Write your own assistant. These are placeholders.
+ava_spec = {
+  name                 = "Example Assistant"
+  role                 = "An automated assistant for verified customers. It handles a few requests with its tools and connects people to a person otherwise."
+  instructions         = ["Say you're an automated assistant.", "Never change a record without the customer's explicit yes."]
+  red_flag_instruction = "If the customer mentions any of these, call request_handoff with red_flag immediately:"
+  guardrails           = ["Block requests about any other person."]
+  events = {
+    user_exit                    = "Thanks, goodbye."
+    escalation                   = "Connecting you with our team now."
+    guardrails                   = "I can't help with that here."
+    guardrails_threshold_crossed = "I'm connecting you with our team."
+  }
+  service_error = "Apologize and offer a person."
+  tools = {
+    get_patient_context        = { description = "Get the customer's first name.", input_instructions = ["Call once at the start."], output_instruction = "Greet by first name." }
+    list_active_medications    = { description = "List items the customer can renew.", input_instructions = ["Call when asked."], output_instruction = "List them." }
+    prepare_medication_request = { description = "Prepare a renewal. Changes nothing yet.", input_instructions = ["Use an ID from the list."], output_instruction = "Read the summary back and ask yes or no." }
+    list_available_slots       = { description = "List open times.", input_instructions = ["Ask which service first."], output_instruction = "Offer up to three." }
+    prepare_appointment        = { description = "Hold a time. Changes nothing yet.", input_instructions = ["Use a slot ID from the list."], output_instruction = "Read it back and ask yes or no." }
+    confirm_change             = { description = "Apply a prepared change after a clear yes.", input_instructions = ["Only after a clear yes."], output_instruction = "Say it's done." }
+    request_handoff            = { description = "Connect the customer to a person.", input_instructions = ["Pick the category that fits."], output_instruction = "Say you're connecting them." }
+  }
+  input_types = {
+    medication_id = "The chosen item's ID."
+    slot_id       = "The chosen time's ID."
+    service_id    = "The service needed."
+    confirmation_id   = "The ID from the last prepare step."
+    patient_confirmed = "True only after a clear yes."
+    category          = "Why the customer needs a person."
+    summary           = "A short note, no identifiers."
+  }
+}
+
+self_service = {
+  intents            = ["renewal", "booking"]          # module 01 intent IDs
+  handoff_categories = ["out_of_scope", "patient_asked", "red_flag"]
+  handoff_routes     = { red_flag = "urgent_queue", default = "general_queue" }   # module 01 queue keys
+}
+
+appointment_services = [{ id = "consultation", label = "Consultation" }]
+red_flags            = ["chest pain", "trouble breathing"]
+# Only if ava_spec.tools words prepare_communication_request (module 08 needs communication_requests):
+# request_topics = [{ id = "billing_question", label = "a billing question" }]
+
+# Optional: what the AVA adds when module 04 (multi-agent) is deployed. Leave
+# out (null) to keep the AVA as it is.
+# delegation = {
+#   intents      = ["example_check"]
+#   role         = "It also checks whether a procedure needs approval in advance."
+#   instructions = ["Use example_check when the patient asks whether a procedure needs approval."]
+#   check_tool = {
+#     name               = "check_prior_authorization"   # module 04's data action
+#     description        = "Check whether a procedure needs approval under the patient's plan."
+#     input_instructions = ["Pick the procedure_id that matches the question."]
+#     output_instruction = "Tell the patient the explanation. If case_offer is true, offer a person to follow up."
+#   }
+#   case_tool = {
+#     description        = "Prepare a case for a person to follow up. This doesn't save anything yet."
+#     input_instructions = ["Use the procedure_id you checked and the determination returned."]
+#     output_instruction = "Read the summary back and ask for a clear yes before confirm_change."
+#   }
+#   input_types = { procedure_id = "The procedure the patient asked about.", determination = "The result returned." }
+# }
+# delegation_procedures = [{ id = "example_scan", label = "an example scan" }]

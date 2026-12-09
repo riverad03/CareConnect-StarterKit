@@ -1,0 +1,18 @@
+{
+  "title": "CallSummarized event detail",
+  "description": "Published once by module 07 when a call's draft summary is ready (or couldn't be produced). No text: module 09 reads the summary from module 07's assist table (pk CALL#<conversation_id>, sk SUM). AI-generated draft for the nurse to review, never a diagnosis.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "conversation_id", "status", "sections", "follow_up_count", "guardrail", "truncated", "ai_generated", "created_at"],
+  "properties": {
+    "schema_version": {"type": "string", "enum": ["1"]},
+    "conversation_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "status": {"description": "ready: a summary is stored. unavailable: the guardrail blocked it or the model's answer wasn't usable.", "type": "string", "enum": ["ready", "unavailable"]},
+    "sections": {"description": "Section keys present in the stored summary, in display order.", "type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$"}},
+    "follow_up_count": {"type": "integer"},
+    "guardrail": {"type": "string", "enum": ["none", "masked", "blocked"]},
+    "truncated": {"description": "True when the call was longer than the summary's transcript limit and its middle was left out.", "type": "boolean"},
+    "ai_generated": {"type": "boolean", "enum": [true]},
+    "created_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"}
+  }
+}

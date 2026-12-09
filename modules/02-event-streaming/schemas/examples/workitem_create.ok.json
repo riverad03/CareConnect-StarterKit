@@ -1,0 +1,8 @@
+{
+  "name": "Call back to check in",
+  "typeId": "6a3b9c2e-8f0d-4a4b-9c7e-1d2f3a4b5c6d",
+  "workbinId": "7b4c0d3f-9a1e-4b5c-8d8f-2e3a4b5c6d7e",
+  "dateDue": "2026-10-29T15:04:05Z",
+  "externalTag": "cc-0123456789abcdef0123456789abcdef",
+  "description": "Follow-up for conversation 0b7a3c6e-2f4d-4a8b-9c1e-5d6f7a8b9c0d. Intent: example_intent. Patient verified: yes. Created by CareConnect step 7."
+}

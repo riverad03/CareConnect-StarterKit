@@ -1,0 +1,40 @@
+id: "09"
+name: agent-app
+title: Embedded agent app
+steps: [5]
+slice: 3
+depends_on:
+  - module: 12-governance
+    outputs: [ai_label, data_protection_policy]
+    optional: true   # without module 12, the label defaults to AI-generated and the module's own data protection policy applies
+  # 01, 06 and 07 are optional: without each (and its override variable), a stand-in (infra/standins.tf).
+  - module: 01-front-door
+    outputs: [queue_ids]
+    optional: true
+  - module: 06-transcription-sentiment
+    outputs: [transcript_table_name, transcript_table_arn, transcript_kms_key_arn, insights_bus_name, insights_bus_arn]
+    optional: true
+  - module: 07-agent-assist
+    outputs: [assist_table_name, assist_table_arn, assist_kms_key_arn, assist_bus_name, assist_bus_arn]
+    optional: true
+outputs: [app_url, websocket_url, oauth_client_id, socket_function_name, push_function_name, connections_table_name,
+          feed_insights_bus_name, feed_assist_bus_name, feed_transcript_table_name, feed_assist_table_name, widget_queue_id]
+genesys_features: [oauth_client, client_app_interaction_widget]
+aws_services: [s3, cloudfront, apigateway_websocket, lambda, eventbridge, dynamodb, sqs, kms, iam, ssm, cloudwatch_logs]
+adapters: {}
+connectors: []
+helpers: [config, logs, contracts, genesys]   # genesys: src/agent_app/try_it.py only
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.region
+  - frontdoor.agent_email
+scenario_inputs:
+  app_text: steps/5-listen-assist.yaml#app
+  summary_sections: prompts/agent-assist.yaml#summary_sections
+  widget_queue: steps/5-listen-assist.yaml#widget_queue
+try:                            # README "Try it on its own": foundation + 09; answering the conversation is the lesson
+  driver: agent_app.try_it
+  also_deploy: [12-governance]  # the driver creates its callback with module 12's OAuth client
+capability_status: ga

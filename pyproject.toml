@@ -1,0 +1,27 @@
+[project]
+name = "careconnect-tooling"
+version = "0.1.0"
+description = "Repo tooling for CareConnect (checks, helper sync, data generation, release scans). Not a distributable package."
+requires-python = "==3.12.*"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["scripts/tests", "shared/python/tests"]
+addopts = "-q"
+
+[dependency-groups]
+dev = [
+    # Exact pins (tech steering). Versions as resolved by uv together with Checkov's constraints.
+    "boto3==1.35.49",
+    "checkov==3.3.30",
+    "detect-secrets==1.5.0",
+    "jsonschema==4.26.0",
+    "moto[kms,logs,resourcegroupstaggingapi,ssm]==5.2.4",
+    "playwright==1.64.1",
+    "pytest==9.1.1",
+    "pyyaml==6.0.3",
+    "websockets==17.3",
+]

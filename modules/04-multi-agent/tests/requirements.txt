@@ -1,0 +1,8 @@
+# Test dependencies for this module, used by the copy-out test (eval E2).
+# The agent's own (deployed) dependencies are locked in src/requirements.txt.
+pytest==9.1.1
+jsonschema==4.26.0
+bedrock-agentcore[a2a]==1.26.0
+a2a-sdk[http-server]==0.3.26
+httpx==0.28.1
+moto[s3]==5.2.4

@@ -1,0 +1,91 @@
+{
+  "title": "Curated conversation",
+  "description": "One row per Genesys Cloud conversation in the data lake (curated/dt=<day>/<conversation_id>.json). Only the fields the ready-made queries need: IDs, times, channel, the front door's outcome fields, handoff category and route, containment, flow outcomes, counts and durations. Never message text, free-text summaries, the patient reference, names or contact details.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "conversation_id",
+    "conversation_start",
+    "contained",
+    "source",
+    "ingested_at"
+  ],
+  "properties": {
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "conversation_start": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "conversation_end": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "channel": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z]{1,20}$",
+      "description": "The customer's media type: message, voice, chat, email, callback."
+    },
+    "intent": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "Module 01's careconnect.intent."
+    },
+    "verified": {
+      "type": ["boolean", "null"],
+      "description": "Module 01's careconnect.verified."
+    },
+    "journey_step": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z0-9_]{1,40}$"
+    },
+    "reason_code": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "Module 01's careconnect.reason_code (why the front door routed the conversation)."
+    },
+    "handoff_category": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "Module 03's careconnect.handoff_category."
+    },
+    "handoff_route": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "reached_queue": {"type": "boolean"},
+    "reached_agent": {"type": "boolean"},
+    "contained": {
+      "type": "boolean",
+      "description": "No queue and no agent: resolved by automation, or the patient left."
+    },
+    "bot_interactions": {"type": "integer"},
+    "flow_seconds": {"type": "number"},
+    "queue_seconds": {"type": "number"},
+    "flows": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "maxLength": 200},
+          "type": {"type": ["string", "null"], "maxLength": 60},
+          "exit_reason": {"type": ["string", "null"], "maxLength": 60},
+          "transfer_type": {"type": ["string", "null"], "maxLength": 60}
+        }
+      }
+    },
+    "source": {
+      "type": "string",
+      "enum": ["details_jobs", "lakehouse"]
+    },
+    "ingested_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

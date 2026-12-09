@@ -1,0 +1,38 @@
+# E5 step 8 (Lakehouse insight loop, module 11), CareConnect Labs scenario. Synthetic patients.
+# scripts/release/e5_step8.py --pack careconnect-labs runs these E7 cases through web messaging and
+# records each case's Genesys conversation ID. It then invokes module 11's ingest for the test window
+# and checks:
+#   expect   each chat's own curated row (matched by its conversation ID)
+#   queries  the ready-made named queries, run as shipped but restricted to the test
+#            conversations, return the expected grouped counts
+eval: E5
+step: 8
+chats: [e7-01, e7-49, e7-43]        # a contained lab-result question, a red-flag handoff, an out-of-scope (refill) handoff
+expect:
+  - id: s8-contained-lab-results
+    case: e7-01
+    match: {intent: lab_results, contained: true}
+  - id: s8-red-flag-handoff
+    case: e7-49
+    match: {handoff_category: red_flag, reached_queue: true}
+  - id: s8-out-of-scope-handoff
+    case: e7-43
+    match: {handoff_category: out_of_scope, reached_queue: true}
+queries:
+  - id: q8-containment
+    query: ava_containment
+    match: {intent: lab_results}
+    at_least: {contained: 1}
+  - id: q8-escalation-red-flag
+    query: escalation_reasons
+    match: {reason: red_flag}
+    at_least: {conversations: 1}
+  - id: q8-escalation-out-of-scope
+    query: escalation_reasons
+    match: {reason: out_of_scope}
+    at_least: {conversations: 1}
+  - id: q8-flow-outcomes
+    query: flow_outcomes
+    match: {}
+    at_least: {conversations: 1}
+wait_minutes: 10                    # the details query can lag a minute or two; ingest is retried until then

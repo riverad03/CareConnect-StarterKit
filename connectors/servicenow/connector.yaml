@@ -1,0 +1,16 @@
+# Optional connector: open benefits cases (journey step 3) in ServiceNow.
+# Off by default (connectors.servicenow.enabled). Module 08 reads this
+# connector's published case_function_arn when it's enabled.
+name: servicenow
+title: ServiceNow benefits cases
+steps: [3]
+slice: 5
+used_by: [08-ehr-data]
+outputs: [case_function_arn, case_function_name, secret_arn]
+aws_services: [lambda, secretsmanager, kms, iam, ssm, cloudwatch_logs]
+helpers: [config, logs, contracts]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - connectors.servicenow

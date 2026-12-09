@@ -1,0 +1,19 @@
+flowchart LR
+  subgraph G["Genesys Cloud org"]
+    AG["Agent picks a<br/>CareConnect wrap-up code"] -->|"1"| INT["Amazon EventBridge integration<br/>topic: ...conversation.{id}.acw"]
+    API["Platform API<br/>conversations, workitems"]
+    WB["Workbin: CareConnect follow-up"]
+  end
+  subgraph A["Your AWS account"]
+    INT -->|"2"| PB["Partner event bus"]
+    PB -->|"3. filter + trim"| R["Rule + input transformer"]
+    R -->|"4"| F["Lambda followup"]
+    F -->|"5"| T[("DynamoDB idempotency<br/>+ KMS key")]
+    F -->|"6"| API
+    API --> WB
+    F -->|"7"| CB["CareConnect bus<br/>FollowUpPlanned"]
+    R -.->|"delivery failures"| Q[("SQS DLQ")]
+    F -.->|"after 2 retries"| Q
+    S["Module 12 secret<br/>Genesys OAuth client"] -.-> F
+  end
+  CB -.-> M10["Module 10 reminders"]

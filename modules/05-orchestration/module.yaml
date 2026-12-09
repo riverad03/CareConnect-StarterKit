@@ -1,0 +1,52 @@
+id: "05"
+name: orchestration
+title: Adaptive orchestration (triage)
+steps: [4]
+slice: 4
+depends_on:
+  - module: 12-governance
+    outputs: [genesys_secret_arn, kms_key_arn, data_protection_policy, guardrail_id, guardrail_arn, guardrail_version,
+              ai_audit_log_group, ai_audit_log_group_arn, ai_model_id, ai_label]
+  - module: 01-front-door
+    outputs: [queue_ids]   # or set nurse_queue_id; without either, a stand-in queue (infra/standins.tf)
+    optional: true
+outputs: [workflow_id, trigger_id, run_triage_action_name, entry_function_name, steps_function_name, state_machine_arn,
+          table_name, nurse_queue_id]
+genesys_features: [oauth_client, data_actions, architect_workflows, process_automation_triggers, routing_queues]
+aws_services: [apigateway, lambda, stepfunctions, bedrock, dynamodb, secretsmanager, kms, iam, ssm, cloudwatch_logs]
+adapters:
+  orchestrator: architect_workflow   # GA path; the Orchestrator adapter is built when Genesys Cloud Orchestrator is GA
+connectors: []
+helpers: [config, logs, contracts, genesys, bedrock]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.region
+  - adapters.orchestrator
+scenario_inputs:
+  triage_levels: rules/triage.yaml#levels
+  red_flag_level: rules/triage.yaml#red_flag_level
+  phrase_rules: rules/triage.yaml#phrase_rules
+  phrase_level: rules/triage.yaml#phrase_level
+  triage_defaults: rules/triage.yaml#defaults
+  nurse_queue_key: rules/triage.yaml#queue
+  red_flags: rules/red-flags.yaml#red_flags
+  triage_texts: prompts/triage.yaml#triage
+  # Module 01's verification prompts: Gather drops the patient's answers to them
+  # (name, date of birth, ZIP) so they never reach the model.
+  verification_prompts: steps/1-front-door.yaml#prompts
+# The triage summary is where patient text reaches a model (Bedrock, through
+# module 12's PHI guardrail). E10 calls the steps function's request path.
+ai_entry_points:
+  - id: triage_summary
+    kind: lambda
+    function_output: steps_function_name
+    purpose: triage_summary
+    off_topic: no_diagnosis   # a patient asking "is it X?" is ordinary input to a note for the nurse
+participant_data:               # careconnect.* keys (modules/README.md Section 13)
+  reads: [careconnect.intent, careconnect.patient_ref, careconnect.reason_code, careconnect.handoff_category, careconnect.handoff_summary]
+  writes: [careconnect.triage_level, careconnect.triage_level_label, careconnect.triage_reasons, careconnect.triage_summary, careconnect.triage_status]
+try:                            # README "Try it on its own": foundation + 05 (tier 1); + 01 for tier 2
+  driver: triage.try_it
+capability_status: adapter

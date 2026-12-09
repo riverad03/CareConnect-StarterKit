@@ -1,0 +1,37 @@
+{
+  "title": "get_patient_context output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "first_name": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "preferred_language": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+    },
+    "active_medication_count": {
+      "type": "integer"
+    },
+    "upcoming_appointment_count": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false,
+  "description": "Minimum context to greet and route a verified patient."
+}

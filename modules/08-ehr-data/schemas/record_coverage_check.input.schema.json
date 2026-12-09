@@ -1,0 +1,32 @@
+{
+  "title": "record_coverage_check input",
+  "description": "Module 04's bridge records the determination its agent returned, so prepare_case only offers a benefits case for a check that really happened. Direct AWS invocation only (never HTTPS or a Genesys data action).",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference the check was for."
+    },
+    "procedure_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "description": "The scenario's procedure ID the agent checked."
+    },
+    "determination": {
+      "type": "string",
+      "enum": [
+        "not_required",
+        "required",
+        "more_information_needed"
+      ],
+      "description": "What module 04's agent returned."
+    }
+  },
+  "required": [
+    "patient_ref",
+    "procedure_id",
+    "determination"
+  ],
+  "additionalProperties": false
+}

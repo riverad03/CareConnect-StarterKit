@@ -1,0 +1,26 @@
+{
+  "title": "confirm_change output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "applied",
+        "rejected"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "record_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,64}$"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false
+}

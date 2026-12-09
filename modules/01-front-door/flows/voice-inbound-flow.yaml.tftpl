@@ -1,0 +1,470 @@
+# ---------------------------------------------------------------------------
+# CareConnect 01-front-door: voice inbound call flow template (Archy YAML).
+#
+# 1. Greet, mark the call as CareConnect's (module 06 listens for the marker).
+# 2. Voice bot (voice-bot-flow.yaml.tftpl): what the caller needs, by speech.
+#    - red flag: straight to red_flag_routing's queue, unverified
+#    - not understood: to the voice not-understood queue, with its reason code
+# 3. Verify by keypad: each keyed factor, then module 08's verify_patient with
+#    the voice verification profile, up to max_attempts. Speech recognition is
+#    unreliable for names, so voice uses numbers (module 01 requirement 9).
+# 4. Attach careconnect.* participant data and transfer to the intent's queue,
+#    or to the unverified queue with the reason.
+# The caller's keyed answers stay in this flow: never spoken back, never
+# participant data, never logged.
+# ---------------------------------------------------------------------------
+inboundCall:
+  name: ${jsonencode(flow_name)}
+  description: ${jsonencode(description)}
+  division: Home
+  startUpRef: "/inboundCall/tasks/task[Main_1]"
+  defaultLanguage: en-us
+  supportedLanguages:
+    en-us:
+      defaultLanguageSkill:
+        noValue: true
+      textToSpeech:
+        # Call Bot Flow needs Genesys Enhanced TTS; the built-in engine can't run bot flows.
+        Genesys Enhanced TTS:
+          voice: ${jsonencode(tts_voice)}
+  initialGreeting:
+    tts: ${jsonencode(greeting)}
+  # Keypad timing. Without these, Collect Input can give up before the caller
+  # starts typing (found in a test call, 16 Nov 2026).
+  settingsActionDefaults:
+    collectInput:
+      interDigitTimeout:
+        lit:
+          seconds: ${keypad_inter_digit_seconds}
+      noEntryTimeout:
+        lit:
+          seconds: ${keypad_no_entry_seconds}
+  variables:
+    - stringVariable:
+        name: Flow.intent
+        initialValue:
+          lit: ${jsonencode(fallback_intent_id)}
+    - stringVariable:
+        name: Flow.route_queue
+        initialValue:
+          lit: ${jsonencode(not_understood.queue)}
+    - booleanVariable:
+        name: Flow.understood
+        initialValue:
+          lit: false
+    - booleanVariable:
+        name: Flow.red_flag
+        initialValue:
+          lit: false
+    - stringVariable:
+        name: Flow.symptom
+        initialValue:
+          lit: ""
+    - booleanVariable:
+        name: Flow.verified
+        initialValue:
+          lit: false
+    - stringVariable:
+        name: Flow.patient_ref
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.reason_code
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.v_status
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.v_first_name
+        initialValue:
+          lit: ""
+    - integerVariable:
+        name: Flow.v_attempt
+        initialValue:
+          lit: 0
+%{ for f in keypad ~}
+    - stringVariable:
+        name: ${jsonencode("Flow.k_${f.factor}")}
+        initialValue:
+          lit: ""
+%{ endfor ~}
+  tasks:
+    - task:
+        name: Main
+        refId: Main_1
+        actions:
+          # Mark the call as CareConnect's, so module 06 (and module 02 at
+          # wrap-up) know it belongs to the demo. No patient data here.
+          - setParticipantData:
+              name: Mark the CareConnect call
+              attributes:
+                - attribute:
+                    name:
+                      lit: careconnect.journey_step
+                    value:
+                      lit: "1"
+                - attribute:
+                    name:
+                      lit: careconnect.channel
+                    value:
+                      lit: voice
+          - callBotFlow:
+              name: Voice front door bot
+              botFlow:
+                ${jsonencode(bot_flow_name)}:
+                  ver_latestPublished:
+                    inputs: {}
+                    outputs:
+                      Flow.out_intent:
+                        var: Flow.intent
+                      Flow.out_route_queue:
+                        var: Flow.route_queue
+                      Flow.out_understood:
+                        var: Flow.understood
+                      Flow.out_red_flag:
+                        var: Flow.red_flag
+                      Flow.out_symptom:
+                        var: Flow.symptom
+          - decision:
+              name: Red flag?
+              condition:
+                exp: Flow.red_flag
+              outputs:
+                "yes":
+                  actions:
+                    - jumpToTask:
+                        name: Go to the red-flag transfer
+                        targetTaskRef: "/inboundCall/tasks/task[Red flag]"
+          - decision:
+              name: Understood?
+              condition:
+                exp: Flow.understood
+              outputs:
+                "no":
+                  actions:
+                    - jumpToTask:
+                        name: Go to the not-understood transfer
+                        targetTaskRef: "/inboundCall/tasks/task[Not understood]"
+          - jumpToTask:
+              name: Verify the caller
+              targetTaskRef: "/inboundCall/tasks/task[Verify]"
+    - task:
+        name: Verify
+        refId: Verify
+        actions:
+          - loop:
+              name: Verification attempts
+              loopCount:
+                lit: ${max_attempts}
+              currentIndex:
+                var: Flow.v_attempt
+              outputs:
+                loop:
+                  actions:
+%{ for f in keypad ~}
+                    - collectInput:
+                        name: ${jsonencode("Key in ${f.factor}")}
+                        inputData: ${jsonencode("Flow.k_${f.factor}")}
+                        # Exactly this many digits. (A range with min = max crashes Archy 2.43.)
+                        digits:
+                          exact: ${f.digits}
+                        inputAudio:
+                          tts: ${jsonencode(f.prompt)}
+                        outputs:
+                          success:
+                            actions: []
+                          failure:
+                            actions:
+                              - updateData:
+                                  name: ${jsonencode("Nothing keyed for ${f.factor}")}
+                                  statements:
+                                    - string:
+                                        variable: ${jsonencode("Flow.k_${f.factor}")}
+                                        value:
+                                          lit: ""
+%{ endfor ~}
+                    # Only call the EHR with complete entries; a short or missing entry is a retry.
+                    - decision:
+                        name: Every entry complete?
+                        condition:
+                          exp: ${jsonencode(join(" and ", [for f in keypad : "Length(Flow.k_${f.factor}) == ${f.digits}"]))}
+                        outputs:
+                          "no":
+                            actions:
+                              - updateData:
+                                  name: Mark the entry incomplete
+                                  statements:
+                                    - string:
+                                        variable: Flow.v_status
+                                        value:
+                                          lit: incomplete
+                          "yes":
+                            actions:
+                              - updateData:
+                                  name: Clear the last status
+                                  statements:
+                                    - string:
+                                        variable: Flow.v_status
+                                        value:
+                                          lit: ""
+                    - decision:
+                        name: Ready to verify?
+                        condition:
+                          exp: Flow.v_status != "incomplete"
+                        outputs:
+                          "yes":
+                            actions:
+                              - callData:
+                                  name: Verify with the EHR
+                                  timeout:
+                                    lit:
+                                      seconds: 10
+                                  category:
+                                    ${jsonencode(data_action_category)}:
+                                      dataAction:
+                                        ${jsonencode(data_actions.verify_patient)}:
+                                          inputs:
+%{ for f in keypad ~}
+                                            ${f.factor}:
+                                              exp: ${jsonencode(f.expression)}
+%{ endfor ~}
+                                            profile:
+                                              lit: ${jsonencode(profile)}
+                                          successOutputs:
+                                            status:
+                                              var: Flow.v_status
+                                            patient_ref:
+                                              var: Flow.patient_ref
+                                  outputs:
+                                    failure:
+                                      actions:
+                                        - updateData:
+                                            name: Fail closed
+                                            statements:
+                                              - string:
+                                                  variable: Flow.v_status
+                                                  value:
+                                                    lit: error
+                                    timeout:
+                                      actions:
+                                        - updateData:
+                                            name: Fail closed
+                                            statements:
+                                              - string:
+                                                  variable: Flow.v_status
+                                                  value:
+                                                    lit: error
+                    - decision:
+                        name: Verified?
+                        condition:
+                          exp: Flow.v_status == "matched"
+                        outputs:
+                          "yes":
+                            actions:
+                              - updateData:
+                                  name: Mark verified
+                                  statements:
+                                    - boolean:
+                                        variable: Flow.verified
+                                        value:
+                                          lit: true
+                              - loopExit:
+                                  name: Stop asking
+                          "no":
+                            actions:
+                              - decision:
+                                  name: Stop on errors or unresolved matches
+                                  condition:
+                                    exp: Flow.v_status == "error" or Flow.v_status == "multiple_matches"
+                                  outputs:
+                                    "yes":
+                                      actions:
+                                        - loopExit:
+                                            name: Stop asking
+                              - decision:
+                                  name: Attempts left?
+                                  condition:
+                                    exp: Flow.v_attempt < ${max_attempts - 1}
+                                  outputs:
+                                    "yes":
+                                      actions:
+                                        - playAudio:
+                                            name: Let them try again
+                                            audio:
+                                              tts: ${jsonencode(prompts.voice_retry_keys)}
+          - decision:
+              name: Verified after the loop?
+              condition:
+                exp: Flow.verified
+              outputs:
+                "yes":
+                  actions:
+                    - callData:
+                        name: Get patient context
+                        timeout:
+                          lit:
+                            seconds: 10
+                        category:
+                          ${jsonencode(data_action_category)}:
+                            dataAction:
+                              ${jsonencode(data_actions.get_patient_context)}:
+                                inputs:
+                                  patient_ref:
+                                    exp: Flow.patient_ref
+                                successOutputs:
+                                  first_name:
+                                    var: Flow.v_first_name
+                        outputs:
+                          failure:
+                            actions: []
+                          timeout:
+                            actions: []
+                    - playAudio:
+                        name: Greet the verified caller
+                        audio:
+                          exp: ${jsonencode("ToAudioTTS(${join(" + Flow.v_first_name + ", [for part in split("{first_name}", prompts.verified) : jsonencode(part)])})")}
+                    - setParticipantData:
+                        name: Attach the patient reference
+                        attributes:
+                          - attribute:
+                              name:
+                                lit: careconnect.patient_ref
+                              value:
+                                exp: Flow.patient_ref
+                "no":
+                  actions:
+                    - updateData:
+                        name: Route to a person with the reason
+                        statements:
+                          - string:
+                              variable: Flow.patient_ref
+                              value:
+                                lit: ""
+                          - string:
+                              variable: Flow.route_queue
+                              value:
+                                lit: ${jsonencode(unverified_queue)}
+                          - string:
+                              variable: Flow.reason_code
+                              value:
+                                exp: ${jsonencode("If(Flow.v_status == \"multiple_matches\", \"multiple_matches\", If(Flow.v_status == \"error\", \"not_found\", \"attempts_exceeded\"))")}
+                    - setParticipantData:
+                        name: Attach the reason
+                        attributes:
+                          - attribute:
+                              name:
+                                lit: careconnect.reason_code
+                              value:
+                                exp: Flow.reason_code
+          - setParticipantData:
+              name: Attach the front door outcome
+              attributes:
+                - attribute:
+                    name:
+                      lit: careconnect.intent
+                    value:
+                      exp: Flow.intent
+                - attribute:
+                    name:
+                      lit: careconnect.verified
+                    value:
+                      exp: ToString(Flow.verified)
+          - transferToAcd:
+              name: Transfer to the queue
+              targetQueue:
+                exp: FindQueue(Flow.route_queue)
+              preTransferAudio:
+                tts: ${jsonencode(handoff)}
+              failureTransferAudio:
+                tts: ${jsonencode(failure)}
+              priority:
+                lit: 0
+              preferredAgents:
+                noValue: true
+              languageSkill:
+                noValue: true
+          - disconnect:
+              name: Disconnect after the transfer
+    - task:
+        name: Red flag
+        refId: Red flag
+        actions:
+          - setParticipantData:
+              name: Attach the red-flag routing
+              attributes:
+                - attribute:
+                    name:
+                      lit: careconnect.intent
+                    value:
+                      lit: ${jsonencode(red_flag.intent)}
+                - attribute:
+                    name:
+                      lit: careconnect.verified
+                    value:
+                      lit: "false"
+                - attribute:
+                    name:
+                      lit: careconnect.reason_code
+                    value:
+                      lit: ${jsonencode(red_flag.reason_code)}
+          # Name the symptom when the caller used a red-flag phrase; otherwise the general message.
+          - playAudio:
+              name: Tell the caller a nurse is coming
+              audio:
+                exp: ${jsonencode("ToAudioTTS(If(Flow.symptom != \"\", ${join(" + Flow.symptom + ", [for part in split("{symptom}", red_flag.voice_message) : jsonencode(part)])}, ${jsonencode(red_flag.message)}))")}
+          - transferToAcd:
+              name: Transfer straight to a person
+              targetQueue:
+                lit:
+                  name: ${jsonencode(red_flag.queue)}
+              failureTransferAudio:
+                tts: ${jsonencode(failure)}
+              priority:
+                lit: 0
+              preferredAgents:
+                noValue: true
+              languageSkill:
+                noValue: true
+          - disconnect:
+              name: Disconnect after the red-flag transfer
+    - task:
+        name: Not understood
+        refId: Not understood
+        actions:
+          - setParticipantData:
+              name: Attach the not-understood routing
+              attributes:
+                - attribute:
+                    name:
+                      lit: careconnect.intent
+                    value:
+                      lit: ${jsonencode(fallback_intent_id)}
+                - attribute:
+                    name:
+                      lit: careconnect.verified
+                    value:
+                      lit: "false"
+                - attribute:
+                    name:
+                      lit: careconnect.reason_code
+                    value:
+                      lit: ${jsonencode(not_understood.reason_code)}
+          - transferToAcd:
+              name: Transfer to a person
+              targetQueue:
+                lit:
+                  name: ${jsonencode(not_understood.queue)}
+              preTransferAudio:
+                tts: ${jsonencode(not_understood.message)}
+              failureTransferAudio:
+                tts: ${jsonencode(failure)}
+              priority:
+                lit: 0
+              preferredAgents:
+                noValue: true
+              languageSkill:
+                noValue: true
+          - disconnect:
+              name: Disconnect after the not-understood transfer

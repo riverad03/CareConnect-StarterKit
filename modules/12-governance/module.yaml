@@ -1,0 +1,37 @@
+id: "12"
+name: governance
+title: Governance & compliance
+steps: [6]
+slice: 1
+depends_on: []
+outputs: [data_protection_policy, findings_log_group, genesys_secret_name, genesys_secret_arn, kms_key_arn,
+          guardrail_id, guardrail_arn, guardrail_version, ai_audit_log_group, ai_audit_log_group_arn,
+          ai_model_id, ai_label, harness_system_prompt, eval_guardrail_id, eval_guardrail_version]
+genesys_features: [oauth_client, audit_api]   # AI Control Plane setup is a documented UI step (no public API)
+aws_services: [kms, secretsmanager, cloudwatch_logs, ssm, cloudtrail, s3, budgets, bedrock]
+adapters: {}
+connectors: []
+helpers: [genesys, bedrock, config, logs, contracts]   # genesys: set_secret; bedrock (+ its deps): governed-AI sandbox test
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - ai.model_id
+  - governance.budget_email
+  - governance.monthly_budget_usd
+  - governance.create_trail
+  - governance.ai_audit_retention_days
+  - governance.guardrail_data_events
+  - governance.guardrail_republish
+scenario_inputs:
+  governed_ai: steps/6-governed-ai.yaml#guardrail
+  ai_label: steps/6-governed-ai.yaml#ai_label
+  harness_system_prompt: steps/6-governed-ai.yaml#harness_system_prompt
+# Places where text reaches a model. The E10 red-team harness runs every one.
+ai_entry_points:
+  - id: governed_helper
+    kind: governed_helper   # the shared bedrock helper itself, with the deployed guardrail and model
+    purpose: e10_redteam
+try:                    # foundation: tried alone (README "Try it on its own")
+  driver: governance.try_it
+capability_status: ga

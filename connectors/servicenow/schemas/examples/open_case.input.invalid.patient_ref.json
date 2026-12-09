@@ -1,0 +1,8 @@
+{
+  "correlation_id": "0123456789abcdef0123456789abcdef",
+  "case_label": "Benefits case (demo stand-in)",
+  "procedure": "an MRI of the knee",
+  "plan": "CareConnect Silver",
+  "determination": "required",
+  "patient_ref": "pr_EXAMPLE-patient-ref-000000000000"
+}

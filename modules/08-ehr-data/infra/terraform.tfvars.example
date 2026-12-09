@@ -1,0 +1,69 @@
+# Copy to terraform.tfvars if you're using this module on its own (outside the
+# CareConnect repo). Inside the repo, generate the values instead:
+#   uv run scripts/params.py to-tfvars params/<deployment>.yaml --module 08-ehr-data
+
+deployment_name = "demo"
+aws_region      = "us-east-1"
+# aws_account_id = "<your 12-digit sandbox account ID>"   # optional guard
+
+genesys_org_id = "<your Genesys Cloud organization ID>"
+# genesys_aws_account_id: leave the default unless your org is in the
+# European Sovereign Region or FedRAMP (see variables.tf).
+
+verification = {
+  primary_factors        = ["family_name", "birth_date"]
+  disambiguation_factors = ["postal_code"]
+  max_attempts           = 2
+}
+
+medication_requests = {
+  label = "Prescription refill"
+  eligibility = {
+    max_days_since_authored = 400
+    excluded_terms          = ["oxycodone", "hydrocodone", "fentanyl", "alprazolam"]
+  }
+  summary_template = "Request a refill of {medication} for {first_name}"
+}
+
+appointments = {
+  timezone             = "America/New_York"
+  booking_horizon_days = 14
+  min_notice_hours     = 24
+  services = [
+    {
+      id               = "primary_care"
+      label            = "Primary care visit"
+      duration_minutes = 30
+      hours = {
+        mon = ["09:00-12:00", "13:00-17:00"]
+        tue = ["09:00-12:00", "13:00-17:00"]
+        wed = ["09:00-12:00"]
+        thu = ["09:00-12:00", "13:00-17:00"]
+        fri = ["09:00-12:00"]
+      }
+    },
+  ]
+  summary_template = "Book a {service} on {start_local} for {first_name}"
+}
+
+confirmation = { ttl_minutes = 10 }
+
+# Optional. Leave medication_requests, diagnostic_reports or communication_requests
+# out (or null) and the module creates no data actions for that feature.
+#
+# Report status only (never values): which DiagnosticReport categories count and
+# which statuses mean ready or pending.
+# diagnostic_reports = {
+#   categories       = ["RAD"]
+#   ready_statuses   = ["final"]
+#   pending_statuses = ["registered", "partial", "preliminary"]
+# }
+#
+# Requests a person follows up on (one open request per topic and patient).
+# communication_requests = {
+#   label            = "Follow-up request"
+#   topics           = [{ id = "billing_question", label = "a billing question" }]
+#   summary_template = "Ask a person from our team to contact {first_name} about {topic}"
+# }
+
+# enable_write_operations = true   # creates the write data actions (module 03 uses them)

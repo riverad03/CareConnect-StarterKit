@@ -1,0 +1,32 @@
+{
+  "title": "get_followup_contact output",
+  "description": "Minimum necessary for a reminder: first name, and a phone number for voice and SMS. Open messaging gets no address.",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log."
+    },
+    "first_name": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "address": {
+      "description": "Phone number as stored in the EHR (voice and SMS only).",
+      "type": "string",
+      "maxLength": 40
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false
+}

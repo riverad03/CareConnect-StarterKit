@@ -1,0 +1,34 @@
+{
+  "title": "verify_patient output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "matched",
+        "multiple_matches",
+        "not_found"
+      ]
+    },
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference returned by verify_patient."
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "needs_disambiguation": {
+      "type": "boolean",
+      "description": "True when asking for a disambiguation factor could resolve multiple matches."
+    }
+  },
+  "required": [
+    "status",
+    "needs_disambiguation"
+  ],
+  "additionalProperties": false,
+  "description": "No patient data is returned unless status is matched."
+}

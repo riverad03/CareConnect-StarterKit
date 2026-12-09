@@ -1,0 +1,43 @@
+{
+  "title": "prepare_communication_request output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "not_eligible",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "enum": [
+        "session_not_found",
+        "not_configured",
+        "unknown_topic",
+        "already_requested"
+      ],
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Plain-language description of the change, to read back to the patient."
+    },
+    "confirmation_id": {
+      "type": "string",
+      "pattern": "^cf_[A-Za-z0-9_-]{32}$",
+      "description": "One-time confirmation ID returned by a prepare operation."
+    },
+    "expires_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false,
+  "description": "ready includes summary, confirmation_id and expires_at. Otherwise reason_code explains why."
+}

@@ -1,0 +1,128 @@
+# CareConnect deployment parameters (example)
+#
+# Copy this file to params/<your-deployment>.yaml and edit it. Your copy is
+# git-ignored. Validate it before every deploy:
+#
+#   uv run scripts/params.py validate params/<your-deployment>.yaml
+#
+# Never put secret values here. Store secrets in AWS Secrets Manager and
+# reference them by name. Schema: params/schema.json
+
+deployment:
+  # Short lowercase name. Used in resource names and SSM paths:
+  # careconnect-<name>-NN-... and /careconnect/<name>/...
+  name: demo
+
+aws:
+  region: us-east-1
+  # Optional guard: set to your 12-digit sandbox account ID so a deploy fails
+  # if your credentials point at a different account. Leave null to skip.
+  account_id: null
+
+genesys:
+  # Genesys Cloud region as used by CX as Code.
+  region: us-east-1
+  # Your Genesys Cloud organization ID (Admin > Organization Settings).
+  # Required by modules that Genesys Cloud calls into (for example 08-ehr-data).
+  org_id: null
+  # Secrets Manager secret holding {"client_id": "...", "client_secret": "..."}
+  # for a Genesys OAuth client-credentials client.
+  oauth_secret_name: careconnect/demo/genesys-oauth
+
+scenario:
+  # Folder under journey/. Swap it to change the story, not the code.
+  pack: careconnect-health
+
+ehr:
+  # dynamodb (default, low idle cost), healthlake (about $0.27/hour while it
+  # exists) or external_fhir (needs connectors.external_fhir; synthetic data only).
+  backend: dynamodb
+  # Module 03 (Slice 4): create the write data actions the AVA uses.
+  write_operations: false
+  # Secure data actions keep inputs and outputs out of Genesys Cloud flow
+  # execution data, but digital bot flows (where the AVA runs) can't call them.
+  # Module 03 on web messaging needs false.
+  secure_write_actions: true
+
+channels:
+  # How module 10 delivers follow-up reminders:
+  #   open_messaging (default): Genesys Cloud delivers to a demo inbox page the module hosts.
+  #   voice: an agentless outbound campaign calls (needs outbound PSTN calling in your org).
+  #   sms: an agentless SMS (needs an SMS number in your org).
+  # Web messaging can't receive messages after the visitor's session ends, so it isn't a reminder channel.
+  reminder: open_messaging
+
+reminders:
+  # Demo only: send every reminder to your own phone instead of the synthetic patient's.
+  demo_recipient: null
+  # Demo only: send reminders this many minutes after wrap-up instead of hours or days later.
+  demo_delay_minutes: null
+  caller_id_number: null      # voice: an org phone number (E.164)
+  sms_from_number: null       # sms: an org SMS number (E.164)
+
+insights:
+  # Module 11: where conversation data comes from.
+  #   details_jobs (default): Genesys Cloud analytics conversation details jobs (works in any org).
+  #   lakehouse: Lakehouse data extraction files (needs the org's Lakehouse product; not built yet).
+  source: details_jobs
+  schedule: rate(1 hour)       # EventBridge Scheduler expression
+  lookback_hours: 3            # each run re-reads this many hours, so late or missed runs lose nothing
+  curated_retention_days: 30
+  results_retention_days: 7
+adapters:
+  # Capabilities that aren't GA yet. Each stays on its GA path in v1.
+  # See params/capabilities.yaml for which paths are built.
+  navigator: architect_inbound_flow
+  orchestrator: architect_workflow
+  ava_mcp: lambda_data_actions
+  ava_a2a: data_action_bridge
+
+frontdoor:
+  # Module 01: your Genesys Cloud user's email, to be added to the CareConnect
+  # queues so you can answer demo conversations (null = nobody).
+  agent_email: null
+  # Voice transcription on the CareConnect queues (module 06, step 5).
+  enable_transcription: false
+  voice:
+    number: null              # an org number (E.164) for a minimal voice entry to the Nurse Line
+    route_to: nurse_line
+    borrow_from_route: null   # demo only: take the number from this call route, give it back at teardown
+
+transcription:
+  # Module 06: receive Genesys Cloud transcription events (true, the journey).
+  # false is AWS-only mode for trying 06 or 07 on their own: no Genesys
+  # EventBridge integration, partner bus or org check; the driver sends samples.
+  genesys_events: true
+
+ai:
+  # Amazon Bedrock model (or inference profile) for governed AI calls. Every
+  # call goes through module 12's PHI guardrail. US cross-region inference
+  # profiles can process requests in other US Regions.
+  model_id: us.anthropic.claude-haiku-4-5-20251001-v1:0
+  # Direct red-team (E10) entry points, such as module 04's bridge. Leave off
+  # except in a test deployment where you run E10.
+  red_team_entry_points: false
+
+governance:
+  # Module 12 options, all opt-in.
+  # Email for a monthly cost alert on project=careconnect (null = no budget).
+  budget_email: null
+  monthly_budget_usd: 10
+  # Create a CloudTrail trail. Leave false if your account already has one.
+  create_trail: false
+  # How long AI action records (no prompt or response text) are kept.
+  ai_audit_retention_days: 90
+  # Record guardrail evaluations as CloudTrail data events (extra cost; only
+  # for the trail module 12 creates).
+  guardrail_data_events: false
+  # Raise by one to publish a new PHI guardrail version from the same
+  # configuration, then re-apply the AI modules (module 12 README). Never lower it.
+  guardrail_republish: 0
+
+connectors:
+  # Optional third-party connectors. All off by default; CareConnect runs
+  # end to end without them.
+  servicenow:
+    enabled: false
+  external_fhir:
+    enabled: false

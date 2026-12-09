@@ -1,0 +1,38 @@
+<!doctype html>
+<!--
+  CareConnect front door: local test page (demo only).
+  Rendered by infra/messaging.tf. Serve infra/.build with `python3 -m http.server 8000`
+  and open http://localhost:8000/test-page.html. No hosting, authentication or branding.
+  All patients are synthetic.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; color: #1b1b1b; }
+    .note { background: #f4f6f8; border-left: 4px solid #3a6ea5; padding: .75rem 1rem; }
+  </style>
+  <script>
+    (function (g, e, n, es, ys) {
+      g['_genesysJs'] = e;
+      g[e] = g[e] || function () { (g[e].q = g[e].q || []).push(arguments); };
+      g[e].t = 1 * new Date();
+      g[e].c = es;
+      ys = document.createElement('script'); ys.async = 1; ys.src = n; ys.charset = 'utf-8';
+      document.head.appendChild(ys);
+    })(window, 'Genesys', 'https://apps.${domain}/genesys-bootstrap/genesys.min.js', {
+      environment: '${environment}',
+      deploymentId: '${deployment_id}'
+    });
+  </script>
+</head>
+<body>
+  <main>
+    <h1>${title}</h1>
+    <p class="note">Demo only. Every patient in CareConnect is synthetic. Don't enter real personal or health information.</p>
+    <p>Open the chat button in the corner and tell the assistant what you need. It will ask for details to verify you against the synthetic EHR, then route you to a team.</p>
+  </main>
+</body>
+</html>

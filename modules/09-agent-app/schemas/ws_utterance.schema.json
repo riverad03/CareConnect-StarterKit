@@ -1,0 +1,125 @@
+{
+  "title": "utterance (module 09 -> app)",
+  "description": "One analyzed line of the transcript (module 06). Apply by utterance_id: a repeat replaces.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "conversation_id",
+    "utterance"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "utterance"
+      ]
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "utterance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "utterance_id",
+        "offset_ms",
+        "channel",
+        "text",
+        "entities"
+      ],
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$"
+        },
+        "offset_ms": {
+          "type": "integer"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "patient",
+            "nurse",
+            "unknown"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "entities": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "category",
+              "text"
+            ],
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": [
+                  "MEDICATION",
+                  "MEDICAL_CONDITION",
+                  "TEST_TREATMENT_PROCEDURE"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "sentiment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label",
+            "score"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "enum": [
+                "POSITIVE",
+                "NEGATIVE",
+                "NEUTRAL",
+                "MIXED"
+              ]
+            },
+            "score": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "call_sentiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "score"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "enum": [
+            "POSITIVE",
+            "NEGATIVE",
+            "NEUTRAL",
+            "MIXED"
+          ]
+        },
+        "score": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

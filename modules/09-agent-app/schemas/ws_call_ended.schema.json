@@ -1,0 +1,44 @@
+{
+  "title": "call_ended (module 09 -> app)",
+  "description": "The call's transcription session ended (module 06).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "conversation_id"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "call_ended"
+      ]
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "call_sentiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "score"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "enum": [
+            "POSITIVE",
+            "NEGATIVE",
+            "NEUTRAL",
+            "MIXED"
+          ]
+        },
+        "score": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

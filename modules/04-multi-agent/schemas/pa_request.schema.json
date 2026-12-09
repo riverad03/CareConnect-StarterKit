@@ -1,0 +1,45 @@
+{
+  "title": "Prior authorization check request (A2A DataPart)",
+  "description": "What the bridge sends the agent in one A2A DataPart. Exactly three fields, none of which identifies the patient. Anything else is refused before any work.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "procedure_id",
+    "plan_id",
+    "facts"
+  ],
+  "properties": {
+    "procedure_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "description": "The scenario's procedure ID."
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "The scenario's fictional plan ID, from module 08."
+    },
+    "facts": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Yes/no facts from module 08. A fact that isn't listed counts as no.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "present"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+          },
+          "present": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

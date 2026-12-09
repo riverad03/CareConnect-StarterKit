@@ -1,0 +1,32 @@
+# Which optional paths are built in this version of CareConnect.
+# Mirrors BUSINESS_INTENT.md Section 6.2. When a capability ships and its
+# adapter path is built and tested, add the path to "built" here.
+#
+# scripts/params.py rejects any parameters file that selects a path not listed
+# as built, so a deployment can't silently fall into an unimplemented branch.
+
+adapters:
+  navigator:
+    ga_path: architect_inbound_flow
+    built: [architect_inbound_flow]
+  orchestrator:
+    ga_path: architect_workflow
+    built: [architect_workflow]
+  ava_mcp:
+    ga_path: lambda_data_actions
+    built: [lambda_data_actions]
+  ava_a2a:
+    ga_path: data_action_bridge
+    built: [data_action_bridge]
+
+ehr_backends:
+  # HealthLake and external FHIR arrived in Slice 2.
+  built: [dynamodb, healthlake, external_fhir]
+
+connectors:
+  # Connectors that can be enabled. ServiceNow arrived in Slice 5.
+  built: [external_fhir, servicenow]
+insights_sources:
+  # Module 11's conversation data source. Lakehouse data extraction is GA, but it needs the
+  # org's Lakehouse product (not in the sandbox org yet); details jobs is the path until then.
+  built: [details_jobs]

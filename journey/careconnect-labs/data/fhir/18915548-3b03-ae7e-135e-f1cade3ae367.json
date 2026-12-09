@@ -1,0 +1,409 @@
+{
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:18915548-3b03-ae7e-135e-f1cade3ae367",
+      "request": {
+        "method": "PUT",
+        "url": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+      },
+      "resource": {
+        "address": [
+          {
+            "city": "Millbury",
+            "country": "US",
+            "line": [
+              "614 Bahringer Walk"
+            ],
+            "postalCode": "00000",
+            "state": "MA"
+          }
+        ],
+        "birthDate": "2024-02-16",
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "code": "en-US",
+                  "display": "English (United States)",
+                  "system": "urn:ietf:bcp:47"
+                }
+              ],
+              "text": "English (United States)"
+            }
+          }
+        ],
+        "gender": "male",
+        "id": "18915548-3b03-ae7e-135e-f1cade3ae367",
+        "identifier": [
+          {
+            "system": "http://hospital.smarthealthit.org",
+            "type": {
+              "coding": [
+                {
+                  "code": "MR",
+                  "display": "Medical Record Number",
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203"
+                }
+              ],
+              "text": "Medical Record Number"
+            },
+            "value": "18915548-3b03-ae7e-135e-f1cade3ae367"
+          }
+        ],
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "name": [
+          {
+            "family": "Braun",
+            "given": [
+              "Reggie"
+            ],
+            "use": "official"
+          }
+        ],
+        "resourceType": "Patient",
+        "telecom": [
+          {
+            "system": "phone",
+            "use": "home",
+            "value": "555-586-6151"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:e169d152-2164-562c-8091-f553635f44b4",
+      "request": {
+        "method": "PUT",
+        "url": "Coverage/e169d152-2164-562c-8091-f553635f44b4"
+      },
+      "resource": {
+        "beneficiary": {
+          "reference": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+        },
+        "id": "e169d152-2164-562c-8091-f553635f44b4",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "payor": [
+          {
+            "display": "Humana"
+          }
+        ],
+        "resourceType": "Coverage",
+        "status": "active",
+        "type": {
+          "text": "Humana"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:18915548-3b03-ae7e-5717-804b42e9ab15",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/18915548-3b03-ae7e-5717-804b42e9ab15"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "18915548-3b03-ae7e-5717-804b42e9ab15",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-03-07T12:23:18-05:00",
+          "start": "2026-03-07T12:08:18-05:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "code": "65363002",
+                "display": "Otitis media (disorder)",
+                "system": "http://snomed.info/sct"
+              }
+            ]
+          }
+        ],
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185345009",
+                "display": "Encounter for symptom (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for symptom (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:18915548-3b03-ae7e-6bb7-fe76d0d31bd6",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/18915548-3b03-ae7e-6bb7-fe76d0d31bd6"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "18915548-3b03-ae7e-6bb7-fe76d0d31bd6",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-01-23T12:23:18-05:00",
+          "start": "2026-01-23T12:08:18-05:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "410620009",
+                "display": "Well child visit (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Well child visit (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:18915548-3b03-ae7e-7682-05463e371513",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/18915548-3b03-ae7e-7682-05463e371513"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "18915548-3b03-ae7e-7682-05463e371513",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2025-06-20T13:23:18-04:00",
+          "start": "2025-06-20T13:08:18-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:18915548-3b03-ae7e-bc08-0b1ca122df59",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/18915548-3b03-ae7e-bc08-0b1ca122df59"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "18915548-3b03-ae7e-bc08-0b1ca122df59",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-07-24T13:23:18-04:00",
+          "start": "2026-07-24T13:08:18-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "410620009",
+                "display": "Well child visit (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Well child visit (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:18915548-3b03-ae7e-cdb0-eedf1de9535d",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/18915548-3b03-ae7e-cdb0-eedf1de9535d"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "18915548-3b03-ae7e-cdb0-eedf1de9535d",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2025-07-25T13:23:18-04:00",
+          "start": "2025-07-25T13:08:18-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "410620009",
+                "display": "Well child visit (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Well child visit (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:18915548-3b03-ae7e-c59b-500acd24b5cf",
+      "request": {
+        "method": "PUT",
+        "url": "DiagnosticReport/18915548-3b03-ae7e-c59b-500acd24b5cf"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "LAB",
+                "display": "Laboratory",
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "code": "58410-2",
+              "display": "CBC panel - Blood by Automated count",
+              "system": "http://loinc.org"
+            }
+          ],
+          "text": "CBC panel - Blood by Automated count"
+        },
+        "effectiveDateTime": "2024-02-16T12:08:18-05:00",
+        "id": "18915548-3b03-ae7e-c59b-500acd24b5cf",
+        "issued": "2024-02-16T12:08:18.953-05:00",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "resourceType": "DiagnosticReport",
+        "resultsInterpreter": [
+          {
+            "display": "Reviewing clinician (synthetic)"
+          }
+        ],
+        "status": "final",
+        "subject": {
+          "reference": "Patient/18915548-3b03-ae7e-135e-f1cade3ae367"
+        }
+      }
+    }
+  ],
+  "meta": {
+    "tag": [
+      {
+        "code": "HTEST",
+        "display": "test health data",
+        "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+      }
+    ]
+  },
+  "resourceType": "Bundle",
+  "type": "transaction"
+}

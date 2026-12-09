@@ -1,0 +1,21 @@
+{
+  "conversation_id": "00000000-0000-4000-8000-000000000003",
+  "conversation_start": "2026-11-17T14:10:00.000Z",
+  "conversation_end": "2026-11-17T14:14:30.000Z",
+  "channel": "message",
+  "intent": "symptom_report",
+  "verified": true,
+  "journey_step": "2",
+  "reason_code": null,
+  "handoff_category": "red_flag",
+  "handoff_route": "nurse_line",
+  "reached_queue": true,
+  "reached_agent": false,
+  "contained": false,
+  "bot_interactions": 3,
+  "flow_seconds": 95.2,
+  "queue_seconds": 41.0,
+  "flows": [{"name": "Example Bot Flow (demo)", "type": "digitalbot", "exit_reason": "TRANSFER", "transfer_type": "ACD"}],
+  "source": "details_jobs",
+  "ingested_at": "2026-11-17T15:00:00Z"
+}

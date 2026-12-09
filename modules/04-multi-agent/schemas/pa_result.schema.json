@@ -1,0 +1,43 @@
+{
+  "title": "Prior authorization check result (A2A DataPart)",
+  "description": "What the agent returns in one A2A DataPart. The determination comes from the scenario's rules; the explanation only phrases it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "determination",
+    "reason_code",
+    "explanation",
+    "ai_generated"
+  ],
+  "properties": {
+    "determination": {
+      "type": "string",
+      "enum": [
+        "not_required",
+        "required",
+        "more_information_needed"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$"
+    },
+    "explanation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600,
+      "description": "One or two sentences for the patient. Starts with the AI label when ai_generated is true; otherwise it's the scenario's fixed text."
+    },
+    "ai_generated": {
+      "type": "boolean"
+    },
+    "record_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "The AI action record (module 12's audit log) for the explanation call, if one was made."
+    }
+  }
+}

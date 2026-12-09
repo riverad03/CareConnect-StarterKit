@@ -1,0 +1,10 @@
+# Test dependencies for this module, used by the copy-out test (eval E2).
+# Template tests also need Terraform on PATH; they skip without it.
+pytest==9.1.1
+pyyaml==6.0.3
+# The try_it driver (src/frontdoor_tools): SSM outputs and a web messaging guest session.
+boto3==1.35.49
+websockets==17.3
+# Sandbox tests only (opt-in): a browser test against the Messenger widget
+# (drives your installed Google Chrome).
+playwright==1.64.1

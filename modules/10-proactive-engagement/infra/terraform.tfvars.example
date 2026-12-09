@@ -1,0 +1,35 @@
+# Copy to terraform.tfvars and fill in. In the CareConnect repo, scripts/params.py
+# writes careconnect.auto.tfvars.json from the parameters file instead.
+
+deployment_name = "demo"
+aws_region      = "us-east-1"
+genesys_org_id  = "00000000-0000-0000-0000-000000000000" # your Genesys Cloud org ID
+genesys_region  = "us-east-1"                            # your Genesys Cloud region
+
+# open_messaging (default), voice or sms.
+channels_reminder = "open_messaging"
+
+# Demo only.
+reminders_demo_delay_minutes = 2
+reminders_demo_recipient     = null # voice/SMS: your own phone, E.164
+
+# Voice: an org number for caller ID. SMS: an org SMS number.
+reminders_caller_id_number = null
+reminders_sms_from_number  = null
+
+templates = {
+  example_template = "Hi {first_name}, this is a reminder from Example Health."
+}
+
+contact_hours = {
+  timezone = "America/New_York"
+  start    = "09:00"
+  end      = "20:00"
+}
+
+# Outputs of the modules this one depends on. Leave null when they're deployed
+# with the same deployment name (read from SSM).
+followup_bus_name          = null # module 02
+followup_function_arn      = null # module 08
+genesys_secret_arn         = null # module 12
+genesys_secret_kms_key_arn = null # module 12

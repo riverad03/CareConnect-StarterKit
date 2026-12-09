@@ -1,0 +1,25 @@
+# How the committed synthetic data in fhir/ was generated.
+# Re-running with these settings reproduces the same files:
+#   uv run scripts/build_synthetic_data.py generate --pack careconnect-health
+
+synthea:
+  version: v4.0.0
+  asset: synthea-with-dependencies.jar
+  sha256: ed43c20ad40ba5c3bc724503a5af032715fe3c491620b766148e7c2361e6ecc1
+  population: 20
+  seed: 20261027
+  clinician_seed: 20261027
+  reference_date: "20261001"   # YYYYMMDD; fixes ages and record dates
+  # YYYYMMDD; fixes the simulation end (Synthea -e) so regeneration with Java 17
+  # reproduces these files. Without it Synthea simulates up to today.
+  end_date: "20261027"
+  state: Massachusetts
+  properties: synthea.properties
+
+trim:
+  # Resources kept per patient. Everything else Synthea generates is dropped.
+  recent_encounters: 5
+  medication_status: [active]
+  condition_status: [active]
+  # Synthea records social findings as Conditions; these aren't clinical problems.
+  exclude_condition_suffixes: ["(finding)", "(situation)", "(person)"]

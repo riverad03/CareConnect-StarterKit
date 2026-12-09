@@ -1,0 +1,49 @@
+{
+  "title": "open_case input",
+  "description": "What module 08's write function sends when a patient confirms a benefits case. Labels, the determination and IDs only: no patient identifiers. A person looks the patient up in the EHR stand-in.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "correlation_id",
+    "case_label",
+    "procedure",
+    "plan",
+    "determination"
+  ],
+  "properties": {
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "A hash of module 08's confirmation ID (never the confirmation itself). A retried confirmation finds the same record instead of opening a second one."
+    },
+    "case_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "procedure": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "The procedure's label from the scenario."
+    },
+    "plan": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "The fictional plan's label from the scenario."
+    },
+    "determination": {
+      "type": "string",
+      "enum": [
+        "not_required",
+        "required",
+        "more_information_needed"
+      ]
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

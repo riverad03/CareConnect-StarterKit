@@ -1,0 +1,36 @@
+outboundCall:
+  name: ${flow_name}
+  division: Home
+  startUpRef: "/outboundCall/tasks/task[Main_1]"
+  defaultLanguage: en-us
+  supportedLanguages:
+    en-us:
+      defaultLanguageSkill:
+        noValue: true
+      textToSpeech:
+        defaultEngine:
+          voice: Jill
+  # The dialer gives the flow its contact: Call.Contact.<column> reads that
+  # contact's columns (Archy checks the column names against the contact list).
+  settingsOutboundCall:
+    contactList:
+      lit:
+        name: ${contact_list_name}
+    wrapupCode:
+      lit:
+        name: ${wrapup_code_name}
+  tasks:
+    - task:
+        name: Main
+        refId: Main_1
+        actions:
+          - playAudio:
+              name: Read the reminder
+              audio:
+                exp: AudioPlaybackOptions(ToAudioTTS(Call.Contact.message), true)
+          - playAudio:
+              name: Goodbye
+              audio:
+                tts: Goodbye.
+          - disconnect:
+              name: Disconnect

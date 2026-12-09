@@ -1,0 +1,19 @@
+%% Module 04: multi-agent collaboration (A2A prior authorization). Numbered flows match the README.
+flowchart LR
+  subgraph G["Genesys Cloud org"]
+    AVA["AVA (module 03)<br/>tool: check_prior_authorization"] -->|"1"| DA["Web Services data action<br/>credential: shared API key"]
+  end
+  subgraph A["Your AWS account"]
+    DA -->|"2. HTTPS POST /prior-auth, x-careconnect-key"| API["API Gateway HTTP API<br/>throttled, access logs"]
+    API --> B["Lambda pa-bridge<br/>(A2A client)"]
+    B -->|"3. get_coverage_summary(patient_ref)"| EHR["Module 08 read function<br/>plan_id + yes/no facts"]
+    B -->|"7b. record_coverage_check (when a case can follow)"| EHRW["Module 08 write function<br/>recorded check for prepare_case"]
+    B -->|"4. A2A message/send, SigV4<br/>DataPart: procedure_id, plan_id, facts"| RT["AgentCore Runtime (A2A, port 9000)<br/>prior authorization agent"]
+    RT -->|"5. rules decide"| R["Scenario rules<br/>(S3, KMS)"]
+    RT -->|"6. governed explanation"| BR["Amazon Bedrock<br/>module 12 PHI guardrail"]
+    BR --> AUD["AI audit log (module 12)"]
+    RT --> CW["CloudWatch Logs<br/>field names and outcomes only"]
+    B --> CW
+  end
+  RT -->|"7. DataPart: determination, explanation"| B
+  B -->|"8. status, determination, explanation, case_offer"| DA

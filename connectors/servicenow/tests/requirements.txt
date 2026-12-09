@@ -1,0 +1,5 @@
+# Test dependencies for this connector, used by the copy-out test (eval E2).
+# The function itself needs only the Python 3.12 Lambda runtime (boto3 included).
+pytest==9.1.1
+jsonschema==4.26.0
+boto3==1.35.49

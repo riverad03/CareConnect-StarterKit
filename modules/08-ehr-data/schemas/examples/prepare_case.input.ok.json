@@ -1,0 +1,6 @@
+{
+  "patient_ref": "pr_EXAMPLE-patient-ref-000000000000",
+  "procedure_id": "knee_mri",
+  "determination": "required",
+  "conversation_id": "00000000-0000-4000-8000-000000000000"
+}

@@ -1,0 +1,470 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/careconnect/careconnect/params/schema.json",
+  "title": "CareConnect deployment parameters",
+  "description": "One file per deployment. Holds every environment-specific value. Never holds secret values: reference secrets by their AWS Secrets Manager name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "deployment",
+    "aws",
+    "genesys"
+  ],
+  "properties": {
+    "deployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "description": "Short lowercase name used in resource names and SSM paths.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,19}$"
+        }
+      }
+    },
+    "aws": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "region"
+      ],
+      "properties": {
+        "region": {
+          "type": "string",
+          "pattern": "^[a-z]{2}(-gov)?-[a-z]+-[0-9]$"
+        },
+        "account_id": {
+          "description": "Optional guard. When set, deploys fail if AWS credentials point at a different account.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{12}$",
+          "default": null
+        }
+      }
+    },
+    "genesys": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "region",
+        "oauth_secret_name"
+      ],
+      "properties": {
+        "region": {
+          "description": "Genesys Cloud region as used by CX as Code (for example us-east-1).",
+          "type": "string",
+          "pattern": "^[a-z]{2}-[a-z]+-[0-9]$"
+        },
+        "org_id": {
+          "description": "Genesys Cloud organization ID. Not a secret, but environment-specific. Used as the external ID on IAM roles Genesys Cloud assumes.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "default": null
+        },
+        "oauth_secret_name": {
+          "description": "Name of the AWS Secrets Manager secret holding the Genesys OAuth client ID and secret.",
+          "$ref": "#/$defs/secretName"
+        }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "pack": {
+          "description": "Folder name under journey/.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "default": "careconnect-health"
+        }
+      }
+    },
+    "ehr": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "backend": {
+          "type": "string",
+          "enum": [
+            "dynamodb",
+            "healthlake",
+            "external_fhir"
+          ],
+          "default": "dynamodb"
+        },
+        "write_operations": {
+          "description": "Create module 08's write data actions (prepare and confirm). Needed by module 03 (step 2 self-service).",
+          "type": "boolean",
+          "default": false
+        },
+        "secure_write_actions": {
+          "description": "Mark the write data actions as secure (inputs and outputs kept out of flow execution data). Genesys Cloud doesn't let digital bot flows call secure data actions, so module 03's web messaging AVA needs false.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "channels": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "reminder": {
+          "description": "How module 10 delivers reminders. open_messaging needs nothing extra; voice needs outbound PSTN calling and reminders.caller_id_number; sms needs reminders.sms_from_number.",
+          "type": "string",
+          "enum": [
+            "open_messaging",
+            "voice",
+            "sms"
+          ],
+          "default": "open_messaging"
+        }
+      }
+    },
+    "reminders": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "description": "Module 10 reminders.",
+      "properties": {
+        "demo_recipient": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\+[1-9][0-9]{7,14}$",
+          "default": null,
+          "description": "Demo only: send every reminder to this number (your own phone) instead of the patient's. Keep it in a git-ignored parameters file."
+        },
+        "demo_delay_minutes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1440,
+          "default": null,
+          "description": "Demo only: send each reminder this many minutes after wrap-up."
+        },
+        "caller_id_number": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\+[1-9][0-9]{7,14}$",
+          "default": null,
+          "description": "Voice: an org phone number shown as the caller ID."
+        },
+        "caller_id_name": {
+          "type": "string",
+          "maxLength": 40,
+          "default": "CareConnect Health"
+        },
+        "voice_site": {
+          "type": "string",
+          "default": "PureCloud Voice - AWS",
+          "description": "Voice: the Genesys Cloud telephony site the campaign dials from."
+        },
+        "sms_from_number": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\+[1-9][0-9]{7,14}$",
+          "default": null,
+          "description": "SMS: the org SMS number reminders are sent from."
+        }
+      }
+    },
+    "insights": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "description": "Module 11 (Lakehouse insight loop): where conversation data comes from, how often, and how long it's kept.",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "details_jobs",
+            "lakehouse"
+          ],
+          "default": "details_jobs",
+          "description": "details_jobs: Genesys Cloud analytics conversation details jobs (built). lakehouse: Lakehouse data extraction files (needs the org's Lakehouse data extraction product; not built yet)."
+        },
+        "schedule": {
+          "type": "string",
+          "pattern": "^(rate|cron)\\(.+\\)$",
+          "default": "rate(1 hour)",
+          "description": "EventBridge Scheduler expression for the ingest run."
+        },
+        "lookback_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48,
+          "default": 3,
+          "description": "details_jobs: how many hours back each run fetches. Overlap with the previous run, so late or missed runs lose nothing."
+        },
+        "curated_retention_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "default": 30
+        },
+        "results_retention_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "default": 7
+        }
+      }
+    },
+    "adapters": {
+      "description": "One flag per capability that is not yet GA. Each defaults to its GA path (BUSINESS_INTENT.md Section 6.2).",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "navigator": {
+          "type": "string",
+          "enum": [
+            "architect_inbound_flow",
+            "navigator"
+          ],
+          "default": "architect_inbound_flow"
+        },
+        "orchestrator": {
+          "type": "string",
+          "enum": [
+            "architect_workflow",
+            "orchestrator"
+          ],
+          "default": "architect_workflow"
+        },
+        "ava_mcp": {
+          "type": "string",
+          "enum": [
+            "lambda_data_actions",
+            "agentcore_gateway_mcp"
+          ],
+          "default": "lambda_data_actions"
+        },
+        "ava_a2a": {
+          "type": "string",
+          "enum": [
+            "data_action_bridge",
+            "native_a2a"
+          ],
+          "default": "data_action_bridge"
+        }
+      }
+    },
+    "frontdoor": {
+      "description": "Module 01 options.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "agent_email": {
+          "description": "Genesys Cloud user added to the CareConnect queues so you can answer demo conversations. null adds nobody.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "default": null
+        },
+        "enable_transcription": {
+          "type": "boolean",
+          "default": false,
+          "description": "Turn on Genesys voice transcription for the CareConnect queues (module 06). The org setting must allow queue-level transcription."
+        },
+        "voice": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "description": "Minimal voice entry (module 01, Slice 3): greet and transfer to a queue.",
+          "properties": {
+            "number": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^\\+[1-9][0-9]{7,14}$",
+              "default": null,
+              "description": "An org phone number (E.164) for the CareConnect call route. Null = no voice entry."
+            },
+            "route_to": {
+              "type": "string",
+              "default": "nurse_line",
+              "description": "Scenario queue ID the call goes to."
+            },
+            "borrow_from_route": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Demo only: name of another call route that holds the number. It's taken on deploy and given back on teardown."
+            }
+          }
+        }
+      }
+    },
+    "transcription": {
+      "description": "Module 06 options.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "genesys_events": {
+          "description": "Receive Genesys Cloud transcription events (module 06): the EventBridge integration, the partner event bus, its rule and the org transcription check. false is AWS-only mode for trying module 06 (and 07) on their own: the table, insights bus and analyzer stay, and module 06's driver sends the sample events.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "ai": {
+      "description": "Model settings for governed AI calls (module 12 and the AI modules).",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "model_id": {
+          "description": "Amazon Bedrock model or inference profile ID. US cross-region profiles can process requests in other US Regions.",
+          "type": "string",
+          "pattern": "^[a-z0-9.:-]+$",
+          "default": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        },
+        "red_team_entry_points": {
+          "description": "Turn on the direct red-team (E10) entry points in AI modules, such as module 04's bridge. Off by default; turn it on in a test deployment before running E10.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "governance": {
+      "description": "Module 12 options. All opt-in.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "budget_email": {
+          "description": "Email for the monthly CareConnect cost alert. Leave null for no budget.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "default": null
+        },
+        "monthly_budget_usd": {
+          "type": "number",
+          "minimum": 1,
+          "default": 10
+        },
+        "create_trail": {
+          "description": "Create a CloudTrail trail for management events. Leave false if the account already has one.",
+          "type": "boolean",
+          "default": false
+        },
+        "ai_audit_retention_days": {
+          "description": "Retention for module 12's AI action audit log group.",
+          "type": "integer",
+          "enum": [
+            1,
+            3,
+            5,
+            7,
+            14,
+            30,
+            60,
+            90,
+            120,
+            150,
+            180,
+            365
+          ],
+          "default": 90
+        },
+        "guardrail_data_events": {
+          "description": "Record guardrail evaluations as CloudTrail data events (extra cost). Applies only to the trail module 12 creates.",
+          "type": "boolean",
+          "default": false
+        },
+        "guardrail_republish": {
+          "description": "Raise by one to publish a new version of the PHI guardrail from the same configuration (module 12 README, 'Republish the guardrail'). Never lower it.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      }
+    },
+    "connectors": {
+      "description": "Optional third-party connectors. All off by default.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "servicenow": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "credentials_secret_name": {
+              "description": "An existing Secrets Manager secret with instance_url, username and password. Leave out to have the connector create an empty one for you to fill in.",
+              "$ref": "#/$defs/secretName"
+            },
+            "table": {
+              "description": "The table cases open in: incident (on every instance) or sn_customerservice_case (needs Customer Service Management).",
+              "type": "string",
+              "enum": [
+                "incident",
+                "sn_customerservice_case"
+              ],
+              "default": "incident"
+            }
+          }
+        },
+        "external_fhir": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "base_url": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "credentials_secret_name": {
+              "$ref": "#/$defs/secretName"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "secretName": {
+      "description": "An AWS Secrets Manager secret name (never the secret value).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9/_+=.@-]{1,512}$"
+    }
+  }
+}

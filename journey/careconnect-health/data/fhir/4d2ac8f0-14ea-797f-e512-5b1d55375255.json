@@ -1,0 +1,1127 @@
+{
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-e512-5b1d55375255",
+      "request": {
+        "method": "PUT",
+        "url": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+      },
+      "resource": {
+        "address": [
+          {
+            "city": "Lexington",
+            "country": "US",
+            "line": [
+              "538 Green Key"
+            ],
+            "postalCode": "02421",
+            "state": "MA"
+          }
+        ],
+        "birthDate": "1961-01-11",
+        "communication": [
+          {
+            "language": {
+              "coding": [
+                {
+                  "code": "en-US",
+                  "display": "English (United States)",
+                  "system": "urn:ietf:bcp:47"
+                }
+              ],
+              "text": "English (United States)"
+            }
+          }
+        ],
+        "gender": "female",
+        "id": "4d2ac8f0-14ea-797f-e512-5b1d55375255",
+        "identifier": [
+          {
+            "system": "http://hospital.smarthealthit.org",
+            "type": {
+              "coding": [
+                {
+                  "code": "MR",
+                  "display": "Medical Record Number",
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203"
+                }
+              ],
+              "text": "Medical Record Number"
+            },
+            "value": "4d2ac8f0-14ea-797f-e512-5b1d55375255"
+          }
+        ],
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "name": [
+          {
+            "family": "McGlynn",
+            "given": [
+              "Anh"
+            ],
+            "use": "official"
+          }
+        ],
+        "resourceType": "Patient",
+        "telecom": [
+          {
+            "system": "phone",
+            "use": "home",
+            "value": "555-452-7018"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:86343a68-6922-5e4d-be25-39a5ac8d9a3e",
+      "request": {
+        "method": "PUT",
+        "url": "Coverage/86343a68-6922-5e4d-be25-39a5ac8d9a3e"
+      },
+      "resource": {
+        "beneficiary": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "id": "86343a68-6922-5e4d-be25-39a5ac8d9a3e",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "payor": [
+          {
+            "display": "Medicare"
+          }
+        ],
+        "resourceType": "Coverage",
+        "status": "active",
+        "type": {
+          "text": "Medicare"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-30c7-678e9a2be2af",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-30c7-678e9a2be2af"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "433144002",
+              "display": "Chronic kidney disease stage 3 (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Chronic kidney disease stage 3 (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-30c7-678e9a2be2af",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2023-12-27T05:16:36-05:00",
+        "recordedDate": "2023-12-27T05:16:36-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-69e0-3d7fc15ca7cd",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-69e0-3d7fc15ca7cd"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "197927001",
+              "display": "Recurrent urinary tract infection (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Recurrent urinary tract infection (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-69e0-3d7fc15ca7cd",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "1979-01-30T20:22:57-05:00",
+        "recordedDate": "1979-01-30T20:22:57-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-745e-8f415e2e29bd",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-745e-8f415e2e29bd"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "431856006",
+              "display": "Chronic kidney disease stage 2 (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Chronic kidney disease stage 2 (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-745e-8f415e2e29bd",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2023-03-22T06:16:36-04:00",
+        "recordedDate": "2023-03-22T06:16:36-04:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-7490-753ffe32cbd0",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-7490-753ffe32cbd0"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "127013003",
+              "display": "Disorder of kidney due to diabetes mellitus (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Disorder of kidney due to diabetes mellitus (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-7490-753ffe32cbd0",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2020-03-04T05:16:36-05:00",
+        "recordedDate": "2020-03-04T05:16:36-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-8c65-8d8b463d6141",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-8c65-8d8b463d6141"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "59621000",
+              "display": "Essential hypertension (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Essential hypertension (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-8c65-8d8b463d6141",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2014-01-29T05:16:36-05:00",
+        "recordedDate": "2014-01-29T05:16:36-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-a047-79d5f53751f7",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-a047-79d5f53751f7"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "157141000119108",
+              "display": "Proteinuria due to type 2 diabetes mellitus (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Proteinuria due to type 2 diabetes mellitus (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-a047-79d5f53751f7",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2023-12-27T05:16:36-05:00",
+        "recordedDate": "2023-12-27T05:16:36-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-b12d-e32daf487701",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-b12d-e32daf487701"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "90781000119102",
+              "display": "Microalbuminuria due to type 2 diabetes mellitus (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Microalbuminuria due to type 2 diabetes mellitus (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-b12d-e32daf487701",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2023-03-22T06:16:36-04:00",
+        "recordedDate": "2023-03-22T06:16:36-04:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-d33a-c76a5c70a152",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-d33a-c76a5c70a152"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "431855005",
+              "display": "Chronic kidney disease stage 1 (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Chronic kidney disease stage 1 (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-d33a-c76a5c70a152",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "2020-03-04T05:16:36-05:00",
+        "recordedDate": "2020-03-04T05:16:36-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-dc6a-b018fcd68777",
+      "request": {
+        "method": "PUT",
+        "url": "Condition/4d2ac8f0-14ea-797f-dc6a-b018fcd68777"
+      },
+      "resource": {
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis",
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+              }
+            ]
+          }
+        ],
+        "clinicalStatus": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "code": "239873007",
+              "display": "Osteoarthritis of knee (disorder)",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "text": "Osteoarthritis of knee (disorder)"
+        },
+        "id": "4d2ac8f0-14ea-797f-dc6a-b018fcd68777",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "onsetDateTime": "1995-03-20T05:16:36-05:00",
+        "recordedDate": "1995-03-20T05:16:36-05:00",
+        "resourceType": "Condition",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-45ed-4bb06ac31159",
+      "request": {
+        "method": "PUT",
+        "url": "MedicationRequest/4d2ac8f0-14ea-797f-45ed-4bb06ac31159"
+      },
+      "resource": {
+        "authoredOn": "2026-10-14T06:16:36-04:00",
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "community",
+                "display": "Community",
+                "system": "http://terminology.hl7.org/CodeSystem/medicationrequest-category"
+              }
+            ],
+            "text": "Community"
+          }
+        ],
+        "dosageInstruction": [
+          {
+            "asNeededBoolean": false,
+            "doseAndRate": [
+              {
+                "doseQuantity": {
+                  "value": 1.0
+                },
+                "type": {
+                  "coding": [
+                    {
+                      "code": "ordered",
+                      "display": "Ordered",
+                      "system": "http://terminology.hl7.org/CodeSystem/dose-rate-type"
+                    }
+                  ]
+                }
+              }
+            ],
+            "sequence": 1,
+            "timing": {
+              "repeat": {
+                "frequency": 1,
+                "period": 1.0,
+                "periodUnit": "d"
+              }
+            }
+          }
+        ],
+        "encounter": {
+          "reference": "Encounter/4d2ac8f0-14ea-797f-fa24-5a02914459fa"
+        },
+        "id": "4d2ac8f0-14ea-797f-45ed-4bb06ac31159",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "code": "308136",
+              "display": "amLODIPine 2.5 MG Oral Tablet",
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm"
+            }
+          ],
+          "text": "amLODIPine 2.5 MG Oral Tablet"
+        },
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "reasonReference": [
+          {
+            "reference": "Condition/4d2ac8f0-14ea-797f-8c65-8d8b463d6141"
+          }
+        ],
+        "resourceType": "MedicationRequest",
+        "status": "active",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-8e2e-fa6a2768f6ec",
+      "request": {
+        "method": "PUT",
+        "url": "MedicationRequest/4d2ac8f0-14ea-797f-8e2e-fa6a2768f6ec"
+      },
+      "resource": {
+        "authoredOn": "2026-10-14T06:16:36-04:00",
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "community",
+                "display": "Community",
+                "system": "http://terminology.hl7.org/CodeSystem/medicationrequest-category"
+              }
+            ],
+            "text": "Community"
+          }
+        ],
+        "dosageInstruction": [
+          {
+            "asNeededBoolean": false,
+            "doseAndRate": [
+              {
+                "doseQuantity": {
+                  "value": 1.0
+                },
+                "type": {
+                  "coding": [
+                    {
+                      "code": "ordered",
+                      "display": "Ordered",
+                      "system": "http://terminology.hl7.org/CodeSystem/dose-rate-type"
+                    }
+                  ]
+                }
+              }
+            ],
+            "sequence": 1,
+            "timing": {
+              "repeat": {
+                "frequency": 1,
+                "period": 1.0,
+                "periodUnit": "d"
+              }
+            }
+          }
+        ],
+        "encounter": {
+          "reference": "Encounter/4d2ac8f0-14ea-797f-fa24-5a02914459fa"
+        },
+        "id": "4d2ac8f0-14ea-797f-8e2e-fa6a2768f6ec",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "code": "310798",
+              "display": "Hydrochlorothiazide 25 MG Oral Tablet",
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm"
+            }
+          ],
+          "text": "Hydrochlorothiazide 25 MG Oral Tablet"
+        },
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "reasonReference": [
+          {
+            "reference": "Condition/4d2ac8f0-14ea-797f-8c65-8d8b463d6141"
+          }
+        ],
+        "resourceType": "MedicationRequest",
+        "status": "active",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-fc42-9d3c532e98bc",
+      "request": {
+        "method": "PUT",
+        "url": "MedicationRequest/4d2ac8f0-14ea-797f-fc42-9d3c532e98bc"
+      },
+      "resource": {
+        "authoredOn": "1995-03-20T05:16:36-05:00",
+        "category": [
+          {
+            "coding": [
+              {
+                "code": "community",
+                "display": "Community",
+                "system": "http://terminology.hl7.org/CodeSystem/medicationrequest-category"
+              }
+            ],
+            "text": "Community"
+          }
+        ],
+        "id": "4d2ac8f0-14ea-797f-fc42-9d3c532e98bc",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "code": "849574",
+              "display": "Naproxen sodium 220 MG Oral Tablet",
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm"
+            }
+          ],
+          "text": "Naproxen sodium 220 MG Oral Tablet"
+        },
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "reasonReference": [
+          {
+            "reference": "Condition/4d2ac8f0-14ea-797f-dc6a-b018fcd68777"
+          }
+        ],
+        "resourceType": "MedicationRequest",
+        "status": "active",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-48a4-aed4a361d823",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/4d2ac8f0-14ea-797f-48a4-aed4a361d823"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "4d2ac8f0-14ea-797f-48a4-aed4a361d823",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-08-26T06:37:42-04:00",
+          "start": "2026-08-26T06:16:36-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-512b-fdff17f55569",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/4d2ac8f0-14ea-797f-512b-fdff17f55569"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "4d2ac8f0-14ea-797f-512b-fdff17f55569",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-07-01T07:03:13-04:00",
+          "start": "2026-07-01T06:16:36-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-784b-dc56d8fb957e",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/4d2ac8f0-14ea-797f-784b-dc56d8fb957e"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "4d2ac8f0-14ea-797f-784b-dc56d8fb957e",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-08-12T07:15:41-04:00",
+          "start": "2026-08-12T06:16:36-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-864d-cde70f95b176",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/4d2ac8f0-14ea-797f-864d-cde70f95b176"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "4d2ac8f0-14ea-797f-864d-cde70f95b176",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-07-15T06:50:34-04:00",
+          "start": "2026-07-15T06:16:36-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:4d2ac8f0-14ea-797f-fa24-5a02914459fa",
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/4d2ac8f0-14ea-797f-fa24-5a02914459fa"
+      },
+      "resource": {
+        "class": {
+          "code": "AMB",
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+        },
+        "id": "4d2ac8f0-14ea-797f-fa24-5a02914459fa",
+        "meta": {
+          "tag": [
+            {
+              "code": "HTEST",
+              "display": "test health data",
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+            }
+          ]
+        },
+        "period": {
+          "end": "2026-10-14T07:13:34-04:00",
+          "start": "2026-10-14T06:16:36-04:00"
+        },
+        "resourceType": "Encounter",
+        "status": "finished",
+        "subject": {
+          "reference": "Patient/4d2ac8f0-14ea-797f-e512-5b1d55375255"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "185349003",
+                "display": "Encounter for check up (procedure)",
+                "system": "http://snomed.info/sct"
+              }
+            ],
+            "text": "Encounter for check up (procedure)"
+          }
+        ]
+      }
+    }
+  ],
+  "meta": {
+    "tag": [
+      {
+        "code": "HTEST",
+        "display": "test health data",
+        "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+      }
+    ]
+  },
+  "resourceType": "Bundle",
+  "type": "transaction"
+}

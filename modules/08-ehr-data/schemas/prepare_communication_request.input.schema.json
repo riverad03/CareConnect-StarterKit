@@ -1,0 +1,21 @@
+{
+  "title": "prepare_communication_request input",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference returned by verify_patient."
+    },
+    "topic_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "One of the scenario's request topic IDs."
+    }
+  },
+  "required": [
+    "patient_ref",
+    "topic_id"
+  ],
+  "additionalProperties": false
+}

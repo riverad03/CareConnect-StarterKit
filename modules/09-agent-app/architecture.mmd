@@ -1,0 +1,26 @@
+%% Module 09: the agent app in the Genesys Cloud workspace, fed over an API Gateway WebSocket. Numbers match the README.
+flowchart LR
+  subgraph G["Genesys Cloud"]
+    W["Interaction Widget<br/>(queue + voice filter)"]
+    L["Login (PKCE)"]
+    API["Platform API"]
+  end
+  subgraph A["Module 09 in your AWS account"]
+    CF["CloudFront"] --> S3[("S3: React app + config.json")]
+    WS["API Gateway WebSocket"] --> SK["Lambda socket"]
+    SK -->|"4. who, and on this call?"| API
+    SK --> C[("Connections table<br/>IDs only, TTL")]
+    R["Rules"] --> P["Lambda push"]
+    P --> C
+    P -->|"7"| WS
+  end
+  subgraph M["Modules 06 and 07 (deployed outputs)"]
+    IB["Insights bus"] -->|"5"| R
+    AB["Assist bus"] -->|"5"| R
+    T[("Transcript and assist tables")]
+  end
+  W -->|"1. opens the app per call"| CF
+  W -->|"2. sign in (popup)"| L
+  W -->|"3. connect + subscribe"| WS
+  SK -->|"backlog"| T
+  P -->|"6. read text"| T

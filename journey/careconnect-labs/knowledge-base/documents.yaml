@@ -1,0 +1,108 @@
+# Knowledge base for step 5 agent assist (module 07).
+#
+# Fictional nurse-line procedures for the synthetic CareConnect Health
+# organization, written for this demo. They are NOT clinical guidance and must
+# not be used for real patient care. Module 07 uploads each document to its
+# Amazon Bedrock knowledge base at deploy; suggestions cite them by doc_id.
+documents:
+- doc_id: refill-requests
+  title: Medication refill requests
+  body: |
+    Demo content for the fictional CareConnect Health organization. Not clinical guidance.
+
+    Purpose: how the nurse line handles a request to refill an existing prescription.
+
+    Steps for the nurse:
+    1. Confirm which medication the patient means, using the medication list in the patient's record. Read back the name and strength.
+    2. Ask when the patient last took a dose and how many doses are left.
+    3. Check the record for an active prescription with refills remaining.
+    4. If refills remain, offer to send the refill request to the patient's pharmacy on file and confirm the pharmacy with the patient before submitting.
+    5. If no refills remain, create a refill authorization request for the prescribing clinician and tell the patient to expect a decision within one business day.
+    6. Tell the patient they will get a message when the pharmacy has the refill.
+    7. Document the request in the after-call note.
+
+    The nurse never changes a prescription. Dose changes are the prescribing clinician's decision.
+
+- doc_id: ran-out-of-medication
+  title: Patient has run out of a medication
+  body: |
+    Demo content for the fictional CareConnect Health organization. Not clinical guidance.
+
+    Purpose: what to do when a patient says they have run out of a regular medication.
+
+    Steps for the nurse:
+    1. Ask how long the patient has been without the medication and whether they have missed any doses.
+    2. Ask whether the patient has noticed anything new since running out. Note what the patient reports in their own words.
+    3. If the patient reports any red-flag symptom from the triage escalation procedure, follow that procedure first.
+    4. Otherwise start a same-day refill using the medication refill requests procedure and mark it urgent.
+    5. If the medication is on the CareConnect bridging list, the nurse may ask the on-call clinician for a short bridging supply. The nurse does not decide on bridging alone.
+    6. Offer a same-day callback from the on-call clinician when the patient has missed more than two days of doses or reports new symptoms.
+    7. Agree with the patient how they will be contacted, and record it in the after-call note.
+
+- doc_id: leg-ankle-swelling
+  title: Leg and ankle swelling, nurse-line questions
+  body: |
+    Demo content for the fictional CareConnect Health organization. Not clinical guidance.
+
+    Purpose: the questions a CareConnect nurse asks when a patient mentions swelling in the legs, ankles or feet. The nurse gathers information for the clinician. The nurse does not say what is causing the swelling.
+
+    Questions to ask:
+    1. When did the swelling start, and is it getting better, worse or staying the same?
+    2. Is it in one leg or both?
+    3. Is the area red, warm or painful?
+    4. Has the patient had any trouble breathing, chest pain, or shortness of breath when lying down? If yes, follow the triage escalation procedure.
+    5. Has the patient run out of or stopped any medication recently? If yes, also follow the ran-out-of-medication procedure.
+    6. Has the patient's weight changed quickly over the last few days?
+
+    Next steps:
+    - Swelling in one leg with redness, warmth or pain: follow the triage escalation procedure.
+    - Otherwise book a clinician review within 48 hours using the booking a follow-up procedure, and advise the patient to call back at once if anything gets worse.
+    - Record the answers in the after-call note.
+
+- doc_id: triage-escalation
+  title: Triage escalation procedure
+  body: |
+    Demo content for the fictional CareConnect Health organization. Not clinical guidance.
+
+    Red-flag symptoms, in patients' words: chest pain, chest pressure or chest tightness; trouble breathing, can't breathe or cannot breathe (also when lying down), short of breath or shortness of breath; fainted or passed out; numb on one side, face is drooping or slurred speech; confused; bleeding a lot; hurt myself or thoughts of self-harm.
+
+    Purpose: what the nurse does when a patient reports a red-flag symptom during a call.
+
+    Steps for the nurse:
+    1. Stay on the line with the patient.
+    2. If the patient may be in immediate danger, tell them to call emergency services now, or offer to connect them.
+    3. Otherwise transfer the call to the on-call clinician using the urgent transfer, and tell the patient why.
+    4. Do not end the call until the transfer is complete or emergency services are on the way.
+    5. Record the red-flag symptom, in the patient's words, and the action taken in the after-call note.
+
+    The nurse never keeps a patient with a red-flag symptom in self-service or on a routine pathway.
+
+- doc_id: booking-follow-up
+  title: Booking a follow-up appointment
+  body: |
+    Demo content for the fictional CareConnect Health organization. Not clinical guidance.
+
+    Purpose: how the nurse books a follow-up with a clinician during a call.
+
+    Steps for the nurse:
+    1. Choose the time frame the procedure asks for: same day, within 48 hours, or routine (within two weeks).
+    2. Offer the patient the first two available slots in that time frame, in person or by video.
+    3. Confirm the slot, the location or video link, and how the patient wants their reminder (message or phone).
+    4. Tell the patient what to bring: their medications or a list of them, and any readings they take at home.
+    5. Tell the patient to call back sooner if anything gets worse.
+    6. Record the booking in the after-call note.
+
+- doc_id: after-call-note
+  title: After-call documentation
+  body: |
+    Demo content for the fictional CareConnect Health organization. Not clinical guidance.
+
+    Purpose: what every nurse-line call note contains. AI-drafted notes are a starting point; the nurse reviews and corrects every note before saving it.
+
+    Sections:
+    1. Reason for call, in one sentence.
+    2. What the patient reported, in the patient's own words where possible: symptoms, medications mentioned, and when things started.
+    3. Actions taken during the call, such as a refill request, a booking, an escalation or advice given.
+    4. Follow-up: who will contact the patient, how, and by when.
+
+    The note records what was said. It does not state a diagnosis.

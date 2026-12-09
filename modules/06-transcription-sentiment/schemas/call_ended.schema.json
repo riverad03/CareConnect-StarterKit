@@ -1,0 +1,53 @@
+{
+  "title": "CallEnded event detail",
+  "description": "Published once by module 06 when Genesys Cloud ends the transcription session. Module 07 summarizes the call from the transcript table.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "conversation_id",
+    "utterances",
+    "ended_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1"
+      ]
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "utterances": {
+      "type": "integer"
+    },
+    "call_sentiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "score"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "enum": [
+            "POSITIVE",
+            "NEGATIVE",
+            "NEUTRAL",
+            "MIXED"
+          ]
+        },
+        "score": {
+          "type": "number"
+        }
+      }
+    },
+    "ended_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

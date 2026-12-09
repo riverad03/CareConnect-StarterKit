@@ -1,0 +1,29 @@
+# Copy to terraform.tfvars if you're using this module on its own (outside the
+# CareConnect repo). Inside the repo, generate the values instead:
+#   uv run scripts/params.py to-tfvars params/<deployment>.yaml --module 02-event-streaming
+
+deployment_name = "demo"
+aws_region      = "us-east-1"
+# aws_account_id = "<your 12-digit sandbox account ID>"   # optional guard
+genesys_org_id = "<your Genesys Cloud organization ID>"
+genesys_region = "us-east-1"
+
+# Wrap-up codes you already have. Leave unset to use module 01's, or, without
+# module 01, the stand-in codes and queue this module creates (infra/standins.tf).
+# wrapup_code_ids            = { case_escalated = "<wrap-up code ID>" }
+
+# Without module 12 deployed, set these yourself:
+# genesys_secret_arn         = "<Secrets Manager ARN with {client_id, client_secret}>"
+# genesys_secret_kms_key_arn = "<KMS key ARN that encrypts that secret>"
+
+follow_up = {
+  case_escalated = {
+    tasks     = [{ id = "call_back", title = "Call the customer back", due_in_hours = 24 }]
+    reminders = [{ template = "case_update", send_after_hours = 48 }]
+  }
+  question_answered = {
+    tasks     = []
+    reminders = []
+  }
+}
+unknown_wrap_up_code = "ignore"

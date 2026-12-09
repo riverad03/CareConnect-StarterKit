@@ -1,0 +1,13 @@
+{
+  "title": "request_handoff input",
+  "description": "What the AVA sends when it hands the patient to a person (data action contract and Lambda input). patient_ref and conversation_id come from the flow, never from the patient. category is one of the scenario's handoff categories (checked by the function against the deployed list). summary is the AVA's short note for the person taking over: it is written to Genesys Cloud participant data only, never stored or logged in AWS.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["conversation_id", "patient_ref", "category", "summary"],
+  "properties": {
+    "conversation_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "patient_ref": {"type": "string", "pattern": "^pr_[A-Za-z0-9_-]{32}$"},
+    "category": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "status": "ok",
+  "plan_id": "silver",
+  "facts": [
+    {"id": "knee_osteoarthritis", "present": "239873007"}
+  ]
+}

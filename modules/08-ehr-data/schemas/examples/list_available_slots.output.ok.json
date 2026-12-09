@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "service_label": "Primary care visit",
+  "slots": [
+    {
+      "slot_id": "primary_care|2026-11-03T14:00:00Z",
+      "start_local": "2026-11-03T09:00:00-05:00",
+      "display": "Tuesday, November 3, 9:00 AM"
+    }
+  ]
+}

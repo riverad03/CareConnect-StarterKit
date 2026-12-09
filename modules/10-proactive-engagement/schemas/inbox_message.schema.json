@@ -1,0 +1,40 @@
+{
+  "title": "Open messaging webhook body (what the demo inbox accepts)",
+  "description": "Genesys Cloud's Open NormalizedMessage for an outbound text, as POSTed to the module's webhook (verified 29 Oct 2026). The inbox keeps only text, time and conversation ID, for 24 hours.",
+  "type": "object",
+  "required": [
+    "type",
+    "direction",
+    "text",
+    "conversationId"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "Text"
+      ]
+    },
+    "direction": {
+      "type": "string",
+      "enum": [
+        "Outbound"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "conversationId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "channel": {
+      "type": "object"
+    }
+  }
+}

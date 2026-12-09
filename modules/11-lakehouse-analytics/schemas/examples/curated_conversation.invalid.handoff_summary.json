@@ -1,0 +1,9 @@
+{
+  "conversation_id": "00000000-0000-4000-8000-000000000002",
+  "conversation_start": "2026-11-17T14:05:00.000Z",
+  "contained": false,
+  "handoff_category": "out_of_scope",
+  "handoff_summary": "Patient asked about something the assistant can't do.",
+  "source": "details_jobs",
+  "ingested_at": "2026-11-17T15:00:00Z"
+}

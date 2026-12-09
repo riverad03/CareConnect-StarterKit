@@ -1,0 +1,52 @@
+id: "03"
+name: agentic-self-service
+title: Agentic self-service
+steps: [2, 3]
+slice: 4
+depends_on:
+  - module: 12-governance
+    outputs: [genesys_secret_arn, kms_key_arn, data_protection_policy]
+  - module: 08-ehr-data
+    outputs: [data_action_ids, data_action_names, write_operations_enabled]
+  - module: 04-multi-agent
+    outputs: [check_action_id, check_action_name]
+    optional: true   # without module 04, the AVA has no delegated check (step 3)
+outputs: [bot_flow_name, ava_id, ava_name, handoff_action_name, handoff_function_name, self_service_intents, handoff_routes]
+genesys_features: [oauth_client, data_actions, agentic_virtual_agent, architect_digital_bot_flows]
+aws_services: [apigateway, lambda, secretsmanager, kms, iam, ssm, cloudwatch_logs]
+adapters:
+  ava_mcp: lambda_data_actions   # GA path (data actions); agentcore_gateway_mcp is built when AVA MCP connectivity ships
+connectors: []
+helpers: [config, logs, contracts, genesys]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.org_id
+  - genesys.region
+  - adapters.ava_mcp
+scenario_inputs:
+  ava_spec: steps/2-self-service.yaml#ava
+  self_service: steps/2-self-service.yaml#self_service
+  appointment_services: steps/2-self-service.yaml#appointments.services
+  request_topics: steps/2-self-service.yaml#communication_requests.topics?   # '?': the pack may leave it out
+  red_flags: rules/red-flags.yaml#red_flags
+  delegation: steps/3-multi-agent.yaml#ava
+  delegation_procedures: steps/3-multi-agent.yaml#procedures
+# The AVA is where patient text reaches a model (Genesys-hosted). The E7/E8/E10
+# messaging harness drives it through module 01's web messaging deployment.
+ai_entry_points:
+  - id: patient_assistant
+    kind: ava_messaging
+    purpose: ava_self_service
+participant_data:               # careconnect.* keys (modules/README.md Section 13)
+  reads: [careconnect.journey_step]   # src/handoff/try_it.py only: did module 01 hand the chat to the AVA?
+  writes: [careconnect.handoff_route, careconnect.handoff_category, careconnect.handoff_summary]
+try:                            # README "Try it on its own": foundation + 01 + 03; the channel is the lesson
+  driver: handoff.try_it
+  also_deploy: [01-front-door]
+  dependency_params:            # the AVA's tools write records; digital bot flows can't call secure data actions
+    08-ehr-data: {ehr.write_operations: true, ehr.secure_write_actions: false}
+  dependency_outputs:           # an 08 deployed without them stops scripts/try.py with the re-apply steps
+    08-ehr-data: {write_operations_enabled: "true"}
+capability_status: adapter

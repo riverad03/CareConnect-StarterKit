@@ -1,0 +1,27 @@
+{
+  "title": "AI action record",
+  "description": "One record per governed model call, written by the shared bedrock helper to module 12's AI audit log group. Holds IDs, settings and outcomes only: no field can carry prompt text, response text or patient data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "record_id", "time", "deployment", "module", "purpose", "model_id", "guardrail_id", "guardrail_version", "guardrail", "outcome", "latency_ms"],
+  "properties": {
+    "schema_version": {"type": "string", "enum": ["1"]},
+    "record_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "time": {"description": "UTC, ISO 8601.", "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"},
+    "deployment": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,19}$"},
+    "module": {"description": "Calling module, for example 07-agent-assist.", "type": "string", "pattern": "^[0-9]{2}-[a-z][a-z0-9-]*$"},
+    "purpose": {"description": "Why the model was called, as a fixed identifier (for example agent_assist_suggestion).", "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+    "model_id": {"type": "string", "pattern": "^[A-Za-z0-9.:/_-]{1,200}$"},
+    "guardrail_id": {"type": "string", "pattern": "^[a-z0-9]{1,64}$"},
+    "guardrail_version": {"type": "string", "pattern": "^[0-9]{1,8}$"},
+    "guardrail": {"description": "What the guardrail did: none, masked identifiers, or blocked.", "type": "string", "enum": ["none", "masked", "blocked"]},
+    "outcome": {"type": "string", "enum": ["ok", "blocked", "error"]},
+    "error_type": {"description": "Exception class name when outcome is error. Never the message.", "type": ["string", "null"], "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+    "latency_ms": {"type": "integer"},
+    "input_tokens": {"type": ["integer", "null"]},
+    "output_tokens": {"type": ["integer", "null"]},
+    "bedrock_request_id": {"description": "Matches the requestID of the CloudTrail event.", "type": ["string", "null"], "pattern": "^[A-Za-z0-9-]{1,64}$"},
+    "conversation_id": {"description": "Genesys Cloud conversation ID, when the call is about one.", "type": ["string", "null"], "pattern": "^[0-9a-f-]{36}$"},
+    "patient_ref": {"description": "Opaque, session-scoped EHR reference, when the call is about a verified patient.", "type": ["string", "null"], "pattern": "^pr_[A-Za-z0-9_-]{32}$"}
+  }
+}

@@ -1,0 +1,17 @@
+# Scenario pack: CareConnect Health (v1)
+#
+# Everything story-specific for the CareConnect journey lives in this folder.
+# Module code never reads it directly; a loader deploys these values into
+# configuration and loads the synthetic data into the selected EHR backend.
+
+name: careconnect-health
+version: 0.1.0
+description: >
+  A synthetic health system. One patient contacts CareConnect Health and moves
+  through eight steps, from the front door to follow-up and analytics.
+synthetic: true
+industry: healthcare
+steps_covered: [1, 2, 3, 4, 5, 6, 7, 8]
+# Story words that belong to this pack only. The scenario-swap check (E3)
+# fails if any of them appears in module code.
+story_terms: [refill]

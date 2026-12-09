@@ -1,0 +1,23 @@
+{
+  "title": "open_case output",
+  "description": "The ServiceNow record's number (module 08 returns it as record_id), and whether this call opened it or found the one an earlier attempt opened.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "case_number"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "created",
+        "existing"
+      ]
+    },
+    "case_number": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,64}$"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "title": "Trimmed after-call-work event",
+  "description": "What the EventBridge rule's input transformer passes to the followup function. Built from a Genesys Cloud v2.detail.events.conversation.{id}.acw event. Only the five fields the function needs are passed; wrap-up notes, addresses, phone numbers, queue and user are left out before the function sees the event.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "conversation_id",
+    "participant_id",
+    "wrapup_code_id",
+    "event_time_ms"
+  ],
+  "properties": {
+    "event_id": {
+      "description": "EventBridge event ID.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "participant_id": {
+      "description": "The agent participant that wrapped up.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "wrapup_code_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "event_time_ms": {
+      "description": "When the agent submitted wrap-up (Genesys eventTime: milliseconds since the Unix epoch).",
+      "type": "integer"
+    }
+  }
+}

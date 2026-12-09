@@ -1,0 +1,24 @@
+{
+  "title": "list_available_slots input",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference returned by verify_patient."
+    },
+    "service_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,40}$"
+    },
+    "from_date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    }
+  },
+  "required": [
+    "patient_ref",
+    "service_id"
+  ],
+  "additionalProperties": false
+}

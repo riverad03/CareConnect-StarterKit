@@ -1,0 +1,24 @@
+{
+  "title": "get_followup_contact input",
+  "description": "AWS callers only (module 10), through the follow-up function. The channel decides which address, if any, is returned.",
+  "type": "object",
+  "properties": {
+    "grant_id": {
+      "type": "string",
+      "pattern": "^fg_[A-Za-z0-9_-]{32}$"
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "voice",
+        "sms",
+        "open_messaging"
+      ]
+    }
+  },
+  "required": [
+    "grant_id",
+    "channel"
+  ],
+  "additionalProperties": false
+}

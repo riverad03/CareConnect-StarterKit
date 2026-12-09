@@ -1,0 +1,40 @@
+# Organization, persona and queues for the CareConnect Health story.
+# All people and records are synthetic (Synthea). Patient IDs refer to files
+# in data/fhir/<patient_id>.json.
+
+organization:
+  name: CareConnect Health
+  description: A synthetic regional health system used for the CareConnect demo.
+
+persona:
+  # The demo patient. scripts/build_synthetic_data.py applies this display
+  # name to the Synthea record with this ID.
+  patient_id: 5bdb0e53-a849-b8ab-28f3-a9770b52a7da
+  given: [Maya]
+  family: Okafor
+  story: >
+    Has three active prescriptions and contacts CareConnect Health about a
+    refill. Used for the happy path in every step.
+  # What the presenter types to verify as Maya (synthetic, from her record in
+  # data/fhir/). Name and date of birth match two records, so the bot also
+  # asks for the ZIP code. scripts/tests/test_synthetic_data.py checks these
+  # still match the record after the data is regenerated.
+  demo_verification:
+    family_name: Okafor
+    birth_date: "1968-03-25"
+    postal_code: "01906"
+    phone: 555-845-4003
+
+duplicate_match:
+  # Shares the persona's name and date of birth but has a different postal code
+  # and phone number, so verification on name and date of birth alone matches
+  # two records ("multiple matches" path in step 1).
+  patient_id: 6d0d330a-c7ab-7ce8-3dd3-6dd336c0733b
+
+queues:
+  - id: patient_services
+    name: CareConnect Patient Services
+    purpose: General help, unverified callers, anything outside self-service
+  - id: nurse_line
+    name: CareConnect Nurse Line
+    purpose: Clinical questions and triage escalations

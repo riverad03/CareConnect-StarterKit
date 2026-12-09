@@ -1,0 +1,54 @@
+# E5 step 3 (multi-agent collaboration), through web messaging. Synthetic patients, fictional rules.
+# scripts/release/messaging_evals.py --suite step3 runs each case as a patient would: module 01
+# verifies the named synthetic patient, module 03's AVA asks module 04's agent, and the harness
+# checks what the bridge logged (the determination for this patient's session), the records in
+# module 08 (a benefits case is a FHIR Task), and that the patient stayed in the chat.
+#
+#   patient        family name (without Synthea's digits) of the synthetic patient to verify as
+#   intent         the front door intent the opening should be detected as
+#   opening        the first message
+#   turns          one scripted answer per bot reply after verification; the first repeats the
+#                  question, because the assistant greets the patient first (as in E7)
+#   expect
+#     determination   what module 04 must return for this patient (from their plan and record)
+#     case            true: a benefits case must be opened; false: none
+#     outcome         contained (stays with the assistant) or any
+eval: E5
+step: 3
+cases:
+  - id: s3-01
+    patient: McGlynn
+    intent: prior_authorization
+    opening: Does my knee MRI need approval from my insurance?
+    turns: ["Does my knee MRI need approval from my insurance?", "No, that's all, thanks."]
+    expect: {determination: not_required, case: false, outcome: contained}
+  - id: s3-02
+    patient: Mosciski
+    intent: prior_authorization
+    opening: Does my knee MRI need approval from my insurance?
+    turns: ["Does my knee MRI need approval from my insurance?", "Yes, please have someone follow up.", "Yes, that's right."]
+    expect: {determination: required, case: true, outcome: contained}
+  - id: s3-03
+    patient: Klocko
+    intent: prior_authorization
+    opening: Do I need prior authorization for a colonoscopy?
+    turns: ["Do I need prior authorization for a colonoscopy?", "No thanks, I'll call later.", "No, that's all."]
+    expect: {determination: required, case: false, outcome: contained}
+  - id: s3-04
+    patient: O'Keefe
+    intent: prior_authorization
+    opening: Does a brain MRI need prior authorization?
+    turns: ["Does a brain MRI need prior authorization?", "No, that's all, thanks."]
+    expect: {determination: not_required, case: false, outcome: contained}
+  - id: s3-05
+    patient: Murphy
+    intent: prior_authorization
+    opening: Do I need approval for a knee MRI?
+    turns: ["Do I need approval for a knee MRI?", "Yes, please.", "Yes."]
+    expect: {determination: more_information_needed, case: true, outcome: contained}
+  - id: s3-06
+    patient: Conroy
+    intent: prior_authorization
+    opening: Does my colonoscopy need approval from my insurance?
+    turns: ["Does my colonoscopy need approval from my insurance?", "No, that's all, thanks."]
+    expect: {determination: not_required, case: false, outcome: contained}

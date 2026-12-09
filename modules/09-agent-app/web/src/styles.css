@@ -1,0 +1,32 @@
+/* Fits the Interaction Widget's narrow panel. No external fonts or assets. */
+:root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #1f2933; }
+body { margin: 0; }
+main { padding: 8px 12px; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { font-size: 16px; margin: 4px 0; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #52606d; margin: 12px 0 4px; }
+section { border-bottom: 1px solid #e4e7eb; padding-bottom: 8px; }
+.muted, .label { color: #7b8794; }
+.label { display: block; font-size: 11px; margin-top: 4px; }
+.status { font-size: 11px; padding: 2px 6px; border-radius: 8px; background: #e4e7eb; }
+.status.live { background: #c6f7e2; }
+.status.retrying { background: #fff3c4; }
+.pill { padding: 1px 8px; border-radius: 8px; background: #e4e7eb; }
+.pill.positive { background: #c6f7e2; } .pill.negative { background: #ffd0d0; } .pill.mixed { background: #fff3c4; }
+.trend { display: flex; gap: 3px; margin-top: 4px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #cbd2d9; }
+.dot.positive { background: #3ebd93; } .dot.negative { background: #e12d39; } .dot.mixed { background: #f0b429; }
+.set { border-left: 3px solid #2186eb; padding-left: 8px; margin: 6px 0; }
+.set.red-flag { border-left-color: #e12d39; background: #fff5f5; }
+.set ol { margin: 0; padding-left: 18px; }
+.set li { margin: 4px 0; }
+button { font: inherit; cursor: pointer; }
+button.link { display: block; border: 0; background: none; padding: 0; color: #2186eb; font-size: 12px; text-align: left; }
+blockquote { margin: 4px 0; padding: 4px 8px; background: #f5f7fa; font-size: 12px; white-space: pre-wrap; }
+.line { margin: 4px 0; }
+.line.nurse { color: #3e4c59; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.chip { font-size: 11px; padding: 0 6px; border-radius: 6px; background: #e8f0fe; }
+.chip.medication { background: #e0e8f9; } .chip.medical_condition { background: #fde2e2; } .chip.test_treatment_procedure { background: #e3f8ff; }
+textarea { width: 100%; box-sizing: border-box; font: inherit; margin: 6px 0; }
+.drafting { background: #fff3c4; padding: 6px 8px; border-radius: 4px; }

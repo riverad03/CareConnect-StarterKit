@@ -1,0 +1,17 @@
+{
+  "status": "ok",
+  "reports": [
+    {
+      "report_id": "5a1c2b3d-0000-4000-8000-000000000001",
+      "display": "Example panel",
+      "ready": true,
+      "date": "2026-10-20",
+      "reviewed": true
+    },
+    {
+      "report_id": "5a1c2b3d-0000-4000-8000-000000000002",
+      "display": "Example test",
+      "ready": false
+    }
+  ]
+}

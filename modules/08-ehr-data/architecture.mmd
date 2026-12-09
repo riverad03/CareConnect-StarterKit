@@ -1,0 +1,28 @@
+%% Module 08: EHR behind Genesys Cloud data actions (default web_services transport). Numbers match the README.
+flowchart LR
+  subgraph G["Genesys Cloud org"]
+    F["Architect flow or AVA tool"] -->|"1"| DA["EHR data actions<br/>(schema contracts)"]
+    DA --> I["Web Services Data Actions integration<br/>credential: shared API key"]
+  end
+  subgraph A["Your AWS account"]
+    I -->|"2. HTTPS POST /read, x-careconnect-key"| API["API Gateway HTTP API<br/>throttled, access logs"]
+    API -->|"3"| LR["Lambda ehr-read"]
+    API -.->|"3. /write only when writes are enabled"| LW["Lambda ehr-write"]
+    LR -->|"4"| T[("DynamoDB<br/>records (default backend), lookups,<br/>sessions, confirmations, outbox<br/>KMS customer-managed key")]
+    LW -->|"4"| T
+    LR --> CW["CloudWatch Logs<br/>safe fields only"]
+    LW --> CW
+    S["SSM Parameter Store<br/>/careconnect/&lt;deployment&gt;/08-ehr-data/*"]
+    HL[("AWS HealthLake FHIR R4<br/>optional: ehr_backend = healthlake<br/>same KMS key")]
+    LR -.->|"4. records, SigV4"| HL
+    LW -.->|"4. records, SigV4"| HL
+  end
+  X[("External FHIR R4 server<br/>optional connector<br/>synthetic data only")]
+  LR -.->|"4. records, HTTPS"| X
+  LW -.->|"4. records, HTTPS"| X
+  L["Loader (your machine)<br/>synthetic FHIR bundles"] -->|"0"| T
+  AC["AWS callers (module 04 bridge, module 10)<br/>lambda:InvokeFunction"] -.-> LR
+  AC -.-> LW
+  AC -.-> LF["Lambda ehr-followup"]
+  LF --> T
+  LW -.->|"optional"| SN["ServiceNow connector"]

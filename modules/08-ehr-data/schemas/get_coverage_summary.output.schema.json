@@ -1,0 +1,51 @@
+{
+  "title": "get_coverage_summary output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "The scenario's fictional plan ID. Never the payer's name."
+    },
+    "facts": {
+      "type": "array",
+      "description": "Yes/no facts from the record, one per scenario fact. Never codes, dates or descriptions.",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "The scenario's fact ID."
+          },
+          "present": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "present"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false,
+  "description": "ok includes plan_id and facts. Otherwise reason_code explains why. Served to AWS callers (module 04), not as a Genesys data action."
+}

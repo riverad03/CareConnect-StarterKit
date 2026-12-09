@@ -1,0 +1,9 @@
+{
+  "text": "1. Ask whether the swelling is in one leg or both. [leg-ankle-swelling]",
+  "guardrail": "none",
+  "ai_generated": true,
+  "record_id": "4f1c9a7be2d84c35a6f0b1e2c3d4e5f6",
+  "sources": [
+    {"doc_id": "leg-ankle-swelling", "title": "Leg and ankle swelling, nurse-line questions", "passage": "Is it in one leg or both?"}
+  ]
+}

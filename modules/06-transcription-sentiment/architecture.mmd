@@ -1,0 +1,20 @@
+%% Module 06: Genesys voice transcription -> EventBridge -> Comprehend and Comprehend Medical. Numbers match the README.
+flowchart LR
+  subgraph G["Genesys Cloud org"]
+    C["Call on a CareConnect queue<br/>(transcription on, recording on)"] -->|"1"| VT["Voice transcription<br/>low latency"]
+    VT -->|"2"| INT["Amazon EventBridge integration<br/>topic: conversations.{id}.transcription"]
+    API["Platform API<br/>participant data"]
+  end
+  subgraph A["Your AWS account"]
+    INT -->|"3"| PB["Partner event bus"]
+    PB -->|"4. final utterances + session status"| R["Rule"]
+    R -->|"5"| F["Lambda analyzer"]
+    F -->|"6. first utterance only"| API
+    F -->|"7"| CP["Comprehend<br/>sentiment (patient)"]
+    F -->|"7"| CM["Comprehend Medical<br/>entities (both speakers)"]
+    F -->|"8"| T[("DynamoDB transcripts<br/>text + insights, 24 h, KMS key")]
+    F -->|"9. IDs + scores only"| IB["Insights bus<br/>UtteranceAnalyzed, CallEnded"]
+    R -.->|"failures"| Q[("SQS DLQ")]
+  end
+  IB -.-> M07["Modules 07 and 09"]
+  T -.-> M07

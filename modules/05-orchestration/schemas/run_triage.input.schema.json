@@ -1,0 +1,10 @@
+{
+  "title": "run_triage input",
+  "description": "What module 05's Architect workflow sends when a conversation enters the Nurse Line queue (data action contract and Lambda input). Only the conversation ID: the triage workflow reads everything else it needs from Genesys Cloud itself, so the workflow never handles patient text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["conversation_id"],
+  "properties": {
+    "conversation_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
+  }
+}

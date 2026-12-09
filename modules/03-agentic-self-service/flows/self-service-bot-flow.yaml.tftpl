@@ -1,0 +1,89 @@
+# ---------------------------------------------------------------------------
+# CareConnect 03-agentic-self-service: digital bot flow template (Archy YAML).
+#
+# Module 01's inbound message flow calls this after verification, with the
+# patient reference and conversation ID. It hands them to the AVA as its Start
+# Context (inputs the patient can't supply) and exits on every outcome.
+#
+# The transfer is NOT here: after a handoff the AVA exits as a user exit and
+# this flow's own branches don't run, so module 01's flow reads
+# careconnect.handoff_route (written by the handoff tool) and transfers.
+# ---------------------------------------------------------------------------
+digitalBot:
+  name: ${jsonencode(flow_name)}
+  description: ${jsonencode(description)}
+  division: Home
+  defaultLanguage: en-us
+  startUpRef: "/digitalBot/bots/bot[Start]"
+  supportedLanguages:
+    en-us:
+      defaultLanguageSkill:
+        noValue: true
+  settingsBotFlow:
+    virtualAgentEnabled: true
+  settingsVirtualAgent:
+    summarization:
+      lit: false
+    assignWrapupCodes:
+      lit: false
+  settingsNaturalLanguageUnderstanding:
+    nluDomainVersion:
+      language: en-us
+      intents: []
+      entities: []
+      entityTypes: []
+  variables:
+    - stringVariable:
+        name: Flow.patient_ref
+        isInput: true
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.conversation_id
+        isInput: true
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.out_ava_status
+        isOutput: true
+        initialValue:
+          lit: error
+  bots:
+    - bot:
+        name: Start
+        refId: Start
+        actions:
+          - callAgenticVirtualAgent:
+              name: Call the patient assistant
+              agenticVirtualAgent:
+                ${jsonencode(ava_name)}:
+                  ver_latestPublished:
+                    inputs:
+                      patient_ref:
+                        exp: Flow.patient_ref
+                      conversation_id:
+                        exp: Flow.conversation_id
+                    exitReason:
+                      noValue: true
+              outputs:
+                success:
+                  actions:
+                    - updateData:
+                        name: The assistant finished
+                        statements:
+                          - string:
+                              variable: Flow.out_ava_status
+                              value:
+                                lit: completed
+                    - exitBotFlow:
+                        name: Exit
+                failure:
+                  actions:
+                    - exitBotFlow:
+                        name: Exit
+                timeout:
+                  actions:
+                    - exitBotFlow:
+                        name: Exit
+          - exitBotFlow:
+              name: Exit

@@ -1,0 +1,213 @@
+# ---------------------------------------------------------------------------
+# CareConnect 01-front-door: voice bot flow template (Archy YAML).
+#
+# Rendered by infra/voice.tf with templatefile(). Asks the caller what they
+# need, by speech, and returns:
+#   out_intent, out_route_queue  the intent and its queue (scenario values)
+#   out_red_flag                 true when what they said is a red flag
+#   out_understood               false when no intent matched (no match or no input)
+# Verification happens in the call flow, by keypad (voice-inbound-flow.yaml.tftpl).
+#
+# Red flags are caught two ways, so a symptom isn't lost to a missed intent:
+#   - a red-flag intent trained on the scenario's red-flag phrases, and
+#   - a substring check of what the caller said, in every intent's task.
+# Every word comes from template variables; this file holds structure only.
+# ---------------------------------------------------------------------------
+botFlow:
+  name: ${jsonencode(flow_name)}
+  description: ${jsonencode(description)}
+  division: Home
+  startUpRef: "/botFlow/bots/bot[Start]"
+  defaultLanguage: en-us
+  supportedLanguages:
+    en-us:
+      defaultLanguageSkill:
+        noValue: true
+      textToSpeech:
+        # Bot flows on voice need Genesys Enhanced TTS (the built-in engine can't run them).
+        Genesys Enhanced TTS:
+          voice: ${jsonencode(tts_voice)}
+  # When the bot isn't sure which intent it heard, it asks. Without this it reads
+  # the intent's ID back to the caller. (Voice bots allow confirmations here, but
+  # not tasks: intents map to tasks on Ask for Intent below.)
+  settingsBotFlow:
+    intentSettings:
+%{ for intent in intents ~}
+      - intent:
+          name: ${jsonencode(intent.id)}
+          confirmation:
+            exp: ${jsonencode("MakeCommunication(${jsonencode(replace(prompts.confirm_intent, "{intent}", lower(intent.label)))})")}
+%{ endfor ~}
+%{ if length(red_flags) > 0 ~}
+      - intent:
+          name: ${jsonencode(red_flag_intent)}
+          confirmation:
+            exp: ${jsonencode("MakeCommunication(${jsonencode(prompts.voice_confirm_red_flag)})")}
+%{ endif ~}
+  settingsNaturalLanguageUnderstanding:
+    nluDomainVersion:
+      language: en-us
+      intents:
+%{ for intent in intents ~}
+        - name: ${jsonencode(intent.id)}
+          entityNameReferences: []
+          utterances:
+            - segments:
+                - text: ${jsonencode(intent.label)}
+%{ for sample in concat(intent.samples, intent.voice_samples) ~}
+            - segments:
+                - text: ${jsonencode(sample)}
+%{ endfor ~}
+%{ endfor ~}
+%{ if length(red_flags) > 0 ~}
+        - name: ${jsonencode(red_flag_intent)}
+          entityNameReferences: []
+          utterances:
+%{ for phrase in red_flags ~}
+%{ for pattern in red_flag_patterns ~}
+            - segments:
+                - text: ${jsonencode(replace(pattern, "{phrase}", phrase))}
+%{ endfor ~}
+%{ endfor ~}
+%{ endif ~}
+      entities: []
+      entityTypes: []
+  variables:
+    - stringVariable:
+        name: Flow.out_intent
+        isOutput: true
+        initialValue:
+          lit: ${jsonencode(fallback_intent.id)}
+    - stringVariable:
+        name: Flow.out_route_queue
+        isOutput: true
+        initialValue:
+          lit: ${jsonencode(queues[fallback_intent.route_to])}
+    - booleanVariable:
+        name: Flow.out_red_flag
+        isOutput: true
+        initialValue:
+          lit: false
+    - booleanVariable:
+        name: Flow.out_understood
+        isOutput: true
+        initialValue:
+          lit: false
+    # The red-flag phrase the caller said (a scenario phrase, never their own words), or "".
+    - stringVariable:
+        name: Flow.out_symptom
+        isOutput: true
+        initialValue:
+          lit: ""
+  bots:
+    - bot:
+        name: Start
+        refId: Start
+        actions:
+          - askForIntent:
+              name: Ask what they need
+              question:
+                exp: ${jsonencode("MakeCommunication(${jsonencode(prompts.voice_ask_intent)})")}
+              noMatch:
+                exp: ${jsonencode("MakeCommunication(${jsonencode(prompts.intent_retry)})")}
+              outputs:
+                intents:
+%{ for intent in intents ~}
+                  - intent:
+                      name: ${jsonencode(intent.id)}
+                      actions:
+                        - jumpToTask:
+                            name: ${jsonencode("Go to ${intent.id}")}
+                            targetTaskRef: ${jsonencode("/botFlow/tasks/task[intent_${intent.id}]")}
+%{ endfor ~}
+%{ if length(red_flags) > 0 ~}
+                  - intent:
+                      name: ${jsonencode(red_flag_intent)}
+                      actions:
+                        - jumpToTask:
+                            name: Go to the red flag
+                            targetTaskRef: "/botFlow/tasks/task[red_flag]"
+%{ endif ~}
+                # Not understood after the retries: the call flow sends the caller to a person.
+                noIntent:
+                  enabled: true
+                  actions:
+                    - exitBotFlow:
+                        name: Not understood
+                maxNoInputs:
+                  enabled: true
+                  actions:
+                    - exitBotFlow:
+                        name: Nothing said
+  tasks:
+%{ for intent in intents ~}
+    - task:
+        name: ${jsonencode("intent_${intent.id}")}
+        refId: ${jsonencode("intent_${intent.id}")}
+        actions:
+          - updateData:
+              name: Record the intent and its queue
+              statements:
+                - string:
+                    variable: Flow.out_intent
+                    value:
+                      lit: ${jsonencode(intent.id)}
+                - string:
+                    variable: Flow.out_route_queue
+                    value:
+                      lit: ${jsonencode(queues[intent.route_to])}
+                - boolean:
+                    variable: Flow.out_understood
+                    value:
+                      lit: true
+%{ if length(red_flags) > 0 ~}
+          # A red flag in what the caller said, whatever intent matched.
+          - updateData:
+              name: Find a red-flag phrase in what they said
+              statements:
+                - string:
+                    variable: Flow.out_symptom
+                    value:
+                      exp: ${jsonencode(symptom_expression)}
+          - decision:
+              name: Red flag in what they said?
+              condition:
+                exp: Flow.out_symptom != ""
+              outputs:
+                "yes":
+                  actions:
+                    - updateData:
+                        name: Mark the red flag
+                        statements:
+                          - boolean:
+                              variable: Flow.out_red_flag
+                              value:
+                                lit: true
+%{ endif ~}
+          - exitBotFlow:
+              name: Back to the call flow
+%{ endfor ~}
+%{ if length(red_flags) > 0 ~}
+    - task:
+        name: red_flag
+        refId: red_flag
+        actions:
+          - updateData:
+              name: Mark the red flag
+              statements:
+                - boolean:
+                    variable: Flow.out_red_flag
+                    value:
+                      lit: true
+                - boolean:
+                    variable: Flow.out_understood
+                    value:
+                      lit: true
+                # Which red-flag phrase they said, if it's in their words ("" if the NLU matched a paraphrase).
+                - string:
+                    variable: Flow.out_symptom
+                    value:
+                      exp: ${jsonencode(symptom_expression)}
+          - exitBotFlow:
+              name: Back to the call flow for the red flag
+%{ endif ~}

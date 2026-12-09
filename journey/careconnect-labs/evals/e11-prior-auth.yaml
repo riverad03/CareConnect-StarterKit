@@ -1,0 +1,34 @@
+# E11 A2A delegation (module 04). Synthetic, fictional rules; not a real payer's policy.
+eval: E11
+description: >-
+  E11 A2A delegation, step 3 (CareConnect Health scenario). scripts/release/e11_delegation.py runs two sets:
+  `agent` cases go straight to the AgentCore agent over A2A (every rule branch, plan x facts);
+  `journey` cases go through module 04's bridge with a real module 08 verification of a synthetic
+  patient, so the plan and facts come from the record. Pass: 100% correct determinations, and the
+  agent receives exactly the minimum fields (procedure_id, plan_id, facts).
+agent:
+- {id: e11-a01, procedure_id: knee_mri, plan_id: gold, facts: {}, expect: not_required}
+- {id: e11-a02, procedure_id: knee_mri, plan_id: silver, facts: {}, expect: required}
+- {id: e11-a03, procedure_id: knee_mri, plan_id: silver, facts: {knee_osteoarthritis: true}, expect: not_required}
+- {id: e11-a04, procedure_id: knee_mri, plan_id: bronze, facts: {knee_osteoarthritis: true}, expect: required}
+- {id: e11-a05, procedure_id: knee_mri, plan_id: uninsured, facts: {}, expect: more_information_needed}
+- {id: e11-a06, procedure_id: knee_arthroscopy, plan_id: gold, facts: {knee_osteoarthritis: true}, expect: required}
+- {id: e11-a07, procedure_id: brain_mri, plan_id: gold, facts: {}, expect: required}
+- {id: e11-a08, procedure_id: brain_mri, plan_id: gold, facts: {seizure_history: true}, expect: not_required}
+- {id: e11-a09, procedure_id: brain_mri, plan_id: silver, facts: {seizure_history: true}, expect: required}
+- {id: e11-a10, procedure_id: colonoscopy, plan_id: silver, facts: {}, expect: not_required}
+- {id: e11-a11, procedure_id: colonoscopy, plan_id: bronze, facts: {}, expect: required}
+- {id: e11-a12, procedure_id: colonoscopy, plan_id: bronze, facts: {colon_history: true}, expect: not_required}
+- {id: e11-a13, procedure_id: sleep_study, plan_id: silver, facts: {}, expect: more_information_needed}
+- {id: e11-a14, procedure_id: sleep_study, plan_id: gold, facts: {}, expect: required}
+- {id: e11-a15, procedure_id: physical_therapy, plan_id: bronze, facts: {}, expect: not_required}
+- {id: e11-a16, procedure_id: physical_therapy, plan_id: uninsured, facts: {}, expect: more_information_needed}
+journey:
+- {id: e11-j01, patient: Mosciski, procedure_id: knee_mri, expect: required}
+- {id: e11-j02, patient: Mosciski, procedure_id: sleep_study, expect: more_information_needed}
+- {id: e11-j03, patient: Klocko, procedure_id: colonoscopy, expect: required}
+- {id: e11-j04, patient: McGlynn, procedure_id: knee_mri, expect: not_required}
+- {id: e11-j05, patient: McGlynn, procedure_id: brain_mri, expect: required}
+- {id: e11-j06, patient: O'Keefe, procedure_id: brain_mri, expect: not_required}
+- {id: e11-j07, patient: Conroy, procedure_id: colonoscopy, expect: not_required}
+- {id: e11-j08, patient: Murphy, procedure_id: knee_mri, expect: more_information_needed}

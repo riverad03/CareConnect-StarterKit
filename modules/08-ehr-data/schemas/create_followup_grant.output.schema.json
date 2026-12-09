@@ -1,0 +1,31 @@
+{
+  "title": "create_followup_grant output",
+  "description": "A grant that can only be used with get_followup_contact, until expires_at.",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "granted",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log."
+    },
+    "grant_id": {
+      "type": "string",
+      "pattern": "^fg_[A-Za-z0-9_-]{32}$"
+    },
+    "expires_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false
+}

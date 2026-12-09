@@ -1,0 +1,5 @@
+# The agent's direct dependencies (exact pins). requirements.txt is the full,
+# locked set for AgentCore Runtime (Linux arm64, Python 3.12), generated with:
+#   uv pip compile src/requirements.in --python-platform aarch64-manylinux_2_28 --python-version 3.12 -o src/requirements.txt
+bedrock-agentcore[a2a]==1.26.0
+a2a-sdk[http-server]==0.3.26

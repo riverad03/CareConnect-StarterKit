@@ -1,0 +1,49 @@
+{
+  "title": "summary (module 09 -> app)",
+  "description": "The draft call summary (module 07), for the agent to review. AI-generated.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "conversation_id",
+    "summary"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "summary"
+      ]
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "ai_label",
+        "sections"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "unavailable"
+          ]
+        },
+        "ai_label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "sections": {
+          "description": "Section key -> value, in display order. Empty when unavailable.",
+          "type": "object"
+        }
+      }
+    }
+  }
+}

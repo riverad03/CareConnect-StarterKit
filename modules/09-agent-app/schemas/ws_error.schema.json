@@ -1,0 +1,27 @@
+{
+  "title": "error (module 09 -> app)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "code"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "error"
+      ]
+    },
+    "code": {
+      "type": "string",
+      "enum": [
+        "unauthorized",
+        "forbidden",
+        "invalid_request",
+        "unknown_action",
+        "unavailable"
+      ]
+    }
+  }
+}

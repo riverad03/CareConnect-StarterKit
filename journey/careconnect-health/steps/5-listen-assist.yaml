@@ -1,0 +1,24 @@
+# Step 5: real-time listen and assist, the nurse's screen (module 09).
+#
+# Wording the agent app shows. Story content: module code holds none of it.
+# Prompts and knowledge base documents for suggestions and summaries are in
+# prompts/agent-assist.yaml and knowledge-base/documents.yaml (module 07).
+step: 5
+title: Real-time listen and assist
+
+app:
+  title: CareConnect assist
+  speakers:
+    patient: Patient
+    nurse: Nurse
+    unknown: Speaker
+  automated_label: Automated analysis, not a diagnosis.
+  summary_label: AI-generated draft. Review and correct before use.
+  waiting_text: Waiting for the call transcript...
+  sign_in_text: Sign in with Genesys Cloud to see live assist for this call.
+  # Shown after hang-up until the draft arrives (about 20 seconds). Finishing
+  # wrap-up closes the panel, so the nurse waits for the draft first.
+  drafting_text: Drafting the call summary. Keep this call open (don't finish wrap-up) until it appears.
+
+# Which module 01 queue the agent app appears on (a key of module 01's queues).
+widget_queue: nurse_line

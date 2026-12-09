@@ -1,0 +1,15 @@
+{
+  "title": "create_followup_grant input",
+  "description": "AWS callers only (module 10), through the follow-up function. Exchanges a live patient_ref for a follow-up grant.",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$"
+    }
+  },
+  "required": [
+    "patient_ref"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,8 @@
+{
+  "procedure_id": "knee_mri",
+  "plan_id": "silver",
+  "facts": [
+    {"id": "knee_osteoarthritis", "present": true},
+    {"id": "seizure_history", "present": false}
+  ]
+}

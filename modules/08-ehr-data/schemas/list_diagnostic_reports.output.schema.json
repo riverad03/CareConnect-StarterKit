@@ -1,0 +1,65 @@
+{
+  "title": "list_diagnostic_reports output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "enum": [
+        "session_not_found",
+        "not_configured"
+      ],
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "reports": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "Newest first. Status only: never values, interpretations or conclusions.",
+      "items": {
+        "title": "report",
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "display": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The report's name (its code text), never its content."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "True when the report's status is one the scenario counts as ready."
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Ready reports only: the date the report was issued (else its effective date)."
+          },
+          "reviewed": {
+            "type": "boolean",
+            "description": "Ready reports only: true when the report names a results interpreter."
+          }
+        },
+        "required": [
+          "report_id",
+          "display",
+          "ready"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false,
+  "description": "ok includes reports. Otherwise reason_code explains why."
+}

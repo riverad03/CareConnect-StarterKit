@@ -1,0 +1,46 @@
+# Copy to terraform.tfvars and fill in. In the CareConnect repo, scripts/params.py
+# writes careconnect.auto.tfvars.json from the parameters file and the scenario
+# pack instead.
+#
+# Reads modules 12, 01, 06 and 07's outputs from SSM when they're deployed with
+# the same deployment name. All four are optional: without 01, 06 or 07 (and
+# without the variables below), the module creates small stand-ins of its own
+# (infra/standins.tf). Build the app first: `npm ci && npm run build` in ../web
+# with Node 22.
+
+deployment_name       = "demo"
+aws_region            = "us-east-1"
+genesys_region        = "us-east-1"
+frontdoor_agent_email = "agent@example.com" # who sees the app; null to add people in Genesys Cloud
+
+widget_queue = "nurse_line" # a key of module 01's queue_ids output
+# Your own queue, buses and tables. Leave unset to use modules 01, 06 and 07's,
+# or, without them, the stand-ins this module creates (infra/standins.tf).
+# widget_queue_id = "<Genesys Cloud queue ID>"
+# transcripts = {
+#   table_name  = "<transcript table name>"
+#   table_arn   = "<transcript table ARN>"
+#   kms_key_arn = "<KMS key ARN that encrypts the table>"
+#   bus_name    = "<insights event bus name>"
+# }
+# assist = {
+#   table_name  = "<assist table name>"
+#   table_arn   = "<assist table ARN>"
+#   kms_key_arn = "<KMS key ARN that encrypts the table>"
+#   bus_name    = "<assist event bus name>"
+# }
+
+app_text = {
+  title           = "Live assist"
+  speakers        = { patient = "Customer", nurse = "Agent", unknown = "Speaker" }
+  automated_label = "Automated analysis."
+  summary_label   = "AI-generated draft. Review before use."
+  waiting_text    = "Waiting for the transcript..."
+  sign_in_text    = "Sign in with Genesys Cloud to see live assist for this call."
+  drafting_text   = "Drafting the summary. Keep the call open until it appears."
+}
+
+summary_sections = [
+  { key = "reason_for_call", label = "Reason for call" },
+  { key = "follow_ups", label = "Follow-up" },
+]

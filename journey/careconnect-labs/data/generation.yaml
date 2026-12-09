@@ -1,0 +1,50 @@
+# How the committed synthetic data in fhir/ was generated.
+# Re-running with these settings reproduces the same files:
+#   PATH=/Library/Java/JavaVirtualMachines/amazon-corretto-17.jdk/Contents/Home/bin:$PATH \
+#     uv run scripts/build_synthetic_data.py generate --pack careconnect-labs
+#
+# Same Synthea settings as careconnect-health, so the patients and every
+# resource except the DiagnosticReports are identical to that pack's
+# (scripts/tests/test_labs_pack.py checks this).
+
+synthea:
+  version: v4.0.0
+  asset: synthea-with-dependencies.jar
+  sha256: ed43c20ad40ba5c3bc724503a5af032715fe3c491620b766148e7c2361e6ecc1
+  population: 20
+  seed: 20261027
+  clinician_seed: 20261027
+  reference_date: "20261001"   # YYYYMMDD; fixes ages and record dates
+  # YYYYMMDD; fixes the simulation end (Synthea -e) so regeneration with Java 17
+  # reproduces these files. Without it Synthea simulates up to today.
+  end_date: "20261027"
+  state: Massachusetts
+  properties: synthea.properties
+
+trim:
+  # Resources kept per patient. Everything else Synthea generates is dropped.
+  recent_encounters: 5
+  medication_status: [active]
+  condition_status: [active]
+  # Synthea records social findings as Conditions; these aren't clinical problems.
+  exclude_condition_suffixes: ["(finding)", "(situation)", "(person)"]
+  # Lab reports for step 2. Only status, code, category, subject, encounter and
+  # dates are kept: result values, conclusions and narrative never are.
+  diagnostic_reports:
+    categories: [LAB]
+    # The newest report per test code, then the newest few of those.
+    max_reports: 4
+    # Synthetic review marker: final reports issued before this date get a
+    # resultsInterpreter with reviewer_display (no Practitioner reference).
+    # Newer final reports count as not yet reviewed.
+    reviewed_before: "2026-04-01"
+    reviewer_display: Reviewing clinician (synthetic)
+    # Reports shown as not final yet, so step 2 has pending results. The
+    # newest reports of McGlynn, Bartoletti, Berge and Doyle.
+    status_overrides:
+      4d2ac8f0-14ea-797f-df46-d2a372f1144f: preliminary   # McGlynn, basic metabolic 2000 panel
+      4d2ac8f0-14ea-797f-d93a-f47190c2cd93: preliminary   # McGlynn, urinalysis
+      566ee3a5-0b7e-f481-1ec8-967ee456cb6e: preliminary   # Bartoletti, comprehensive metabolic panel
+      566ee3a5-0b7e-f481-04a3-51e6de651c86: preliminary   # Bartoletti, lipid panel
+      ec7c3a87-555f-9a0f-5d8d-ccc84e2a1a34: preliminary   # Berge, CBC panel (the only lab report)
+      bed3d5a7-1882-582f-c4b2-031b2595d262: preliminary   # Doyle, CBC panel (the only lab report)

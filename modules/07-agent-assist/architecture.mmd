@@ -1,0 +1,33 @@
+%% Module 07: module 06 transcript events -> knowledge base retrieval + governed Bedrock -> suggestions and summary. Numbers match the README.
+flowchart LR
+  subgraph M06["Module 06 (deployed outputs)"]
+    IB["Insights bus<br/>UtteranceAnalyzed, CallEnded"]
+    T[("Transcript table")]
+  end
+  subgraph M12["Module 12 (deployed outputs)"]
+    GR["PHI guardrail"]
+    AU[("AI audit log")]
+  end
+  subgraph A["Module 07 in your AWS account"]
+    IB -->|"1. patient utterances"| RU["Rule"]
+    RU --> S["Lambda suggest"]
+    S -->|"2. recent lines"| T
+    S -->|"3. red-flag phrases (rule)"| S
+    S -->|"4. retrieve"| KB["Bedrock knowledge base<br/>S3 Vectors, Titan Embeddings V2"]
+    S -->|"5. governed Converse"| BR["Amazon Bedrock model"]
+    BR --- GR
+    S -.-> AU
+    IB -->|"7. CallEnded"| RC["Rule"]
+    RC --> Q[("SQS, 15 s delay")]
+    Q --> SU["Lambda summarize"]
+    SU -->|"8. whole call"| T
+    SU -->|"8. governed Converse"| BR
+    SU -.-> AU
+    S -->|"6"| AT[("Assist table<br/>text, 24 h, KMS key")]
+    SU -->|"9"| AT
+    S -->|"6. IDs only"| AB["Assist bus<br/>AssistSuggested, CallSummarized"]
+    SU -->|"9. IDs only"| AB
+    DOC[("S3 documents<br/>from the scenario pack")] -->|"deploy: ingestion"| KB
+  end
+  AB -.-> M09["Module 09 Client App"]
+  AT -.-> M09

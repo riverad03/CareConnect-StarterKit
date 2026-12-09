@@ -1,0 +1,92 @@
+{
+  "title": "Genesys Cloud transcription event body (what the analyzer accepts)",
+  "description": "detail.eventBody of v2.conversations.{id}.transcription, as verified in the sandbox on 29 Oct 2026. Either transcripts (utterances) or status (session start/end).",
+  "type": "object",
+  "required": [
+    "conversationId"
+  ],
+  "properties": {
+    "conversationId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "communicationId": {
+      "type": "string"
+    },
+    "eventTime": {
+      "type": "string"
+    },
+    "transcriptionStartTimeMs": {
+      "type": "integer"
+    },
+    "transcripts": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": [
+          "utteranceId",
+          "isFinal",
+          "channel",
+          "alternatives"
+        ],
+        "properties": {
+          "utteranceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "isFinal": {
+            "type": "boolean"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "UNKNOWN",
+              "INTERNAL",
+              "EXTERNAL",
+              "BOTH"
+            ]
+          },
+          "alternatives": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "confidence": {
+                  "type": "number"
+                },
+                "offsetMs": {
+                  "type": "integer"
+                },
+                "durationMs": {
+                  "type": "integer"
+                },
+                "transcript": {
+                  "type": "string",
+                  "maxLength": 20000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "offsetMs": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "UNKNOWN",
+            "SESSION_ONGOING",
+            "SESSION_ENDED"
+          ]
+        }
+      }
+    }
+  }
+}

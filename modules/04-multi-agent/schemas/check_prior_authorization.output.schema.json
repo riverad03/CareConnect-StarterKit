@@ -1,0 +1,41 @@
+{
+  "title": "check_prior_authorization output",
+  "description": "What the AVA's tool gets back. ok: tell the patient the explanation, and offer a benefits case when case_offer is true. not_found: the patient reference has expired or the procedure isn't one the agent knows. unavailable: the agent couldn't be reached; offer a person.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "not_found",
+        "unavailable"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "determination": {
+      "type": "string",
+      "enum": [
+        "not_required",
+        "required",
+        "more_information_needed"
+      ]
+    },
+    "explanation": {
+      "type": "string",
+      "maxLength": 600,
+      "description": "What to tell the patient. Starts with the AI label when the agent's model wrote it."
+    },
+    "case_offer": {
+      "type": "boolean",
+      "description": "True when the scenario offers a benefits case for this determination."
+    }
+  }
+}

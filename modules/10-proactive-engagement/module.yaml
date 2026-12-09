@@ -1,0 +1,35 @@
+id: "10"
+name: proactive-engagement
+title: Proactive engagement
+steps: [7]
+slice: 3
+depends_on:
+  - module: 12-governance
+    outputs: [genesys_secret_arn, kms_key_arn, data_protection_policy]
+  - module: 08-ehr-data
+    outputs: [followup_function_name, followup_function_arn]
+  - module: 02-event-streaming
+    outputs: [followup_bus_name, followup_bus_arn]
+outputs: [schedule_group, reminder_channel, inbox_url, planner_function_name, sender_function_name]
+genesys_features: [oauth_client, open_messaging, agentless_messaging, outbound_agentless_campaigns]
+aws_services: [eventbridge, eventbridge_scheduler, lambda, dynamodb, sqs, kms, iam, ssm, secretsmanager, apigateway, cloudwatch_logs]
+adapters: {}
+connectors: []
+helpers: [config, logs, genesys, contracts]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.org_id
+  - genesys.region
+  - channels.reminder
+  - reminders
+scenario_inputs:
+  templates: steps/7-follow-up.yaml#templates
+  contact_hours: steps/7-follow-up.yaml#contact_hours
+participant_data:               # careconnect.* keys (modules/README.md Section 13)
+  reads: [careconnect.patient_ref]
+try:                            # README "Try it on its own": journey-only (decision D7), no driver
+  journey_only: true
+  also_deploy: [01-front-door, 02-event-streaming]
+capability_status: ga

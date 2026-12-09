@@ -1,0 +1,77 @@
+# ---------------------------------------------------------------------------
+# CareConnect 05-orchestration: triage workflow template (Archy YAML).
+#
+# Rendered by infra/workflow.tf with templatefile(). A process automation
+# trigger starts this workflow when a conversation enters the Nurse Line
+# queue (the GA path; Genesys Cloud Orchestrator is the adapter path).
+#
+# The workflow does one thing: call the run_triage data action with the
+# conversation ID. Triage reads what it needs from Genesys Cloud and writes
+# the result back to the conversation itself, so the workflow never handles
+# patient text and has nothing to say to anyone. Whatever happens, it ends:
+# the patient is already in a nurse's queue.
+# ---------------------------------------------------------------------------
+workflow:
+  name: ${jsonencode(flow_name)}
+  description: ${jsonencode(description)}
+  division: Home
+  startUpRef: "/workflow/states/state[Run triage]"
+  defaultLanguage: en-us
+  supportedLanguages:
+    en-us:
+      none: true
+  variables:
+    # Filled by the trigger (TopLevelPrimitives: event fields become inputs by name).
+    - stringVariable:
+        name: Flow.conversationId
+        initialValue:
+          noValue: true
+        isInput: true
+        isOutput: false
+    - stringVariable:
+        name: Flow.triage_status
+        initialValue:
+          lit: ""
+        isInput: false
+        isOutput: false
+  settingsErrorHandling:
+    errorHandling:
+      endWorkflow:
+        none: true
+  states:
+    - state:
+        name: Run triage
+        refId: Run triage
+        actions:
+          - callData:
+              name: Run triage in AWS
+              timeout:
+                lit:
+                  seconds: ${timeout_seconds}
+              category:
+                ${jsonencode(data_action_category)}:
+                  dataAction:
+                    ${jsonencode(data_action_name)}:
+                      inputs:
+                        conversation_id:
+                          exp: Flow.conversationId
+                      successOutputs:
+                        status:
+                          var: Flow.triage_status
+              outputs:
+                failure:
+                  actions:
+                    - endWorkflow:
+                        name: Triage failed, the patient stays queued
+                        exitReason:
+                          noValue: true
+                timeout:
+                  actions:
+                    - endWorkflow:
+                        name: Triage timed out, the patient stays queued
+                        exitReason:
+                          noValue: true
+          - endWorkflow:
+              name: Done
+              exitReason:
+                noValue: true

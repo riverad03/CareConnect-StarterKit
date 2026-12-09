@@ -1,0 +1,15 @@
+{
+  "title": "list_active_medications input",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference returned by verify_patient."
+    }
+  },
+  "required": [
+    "patient_ref"
+  ],
+  "additionalProperties": false
+}

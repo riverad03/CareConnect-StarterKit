@@ -1,0 +1,231 @@
+# ---------------------------------------------------------------------------
+# CareConnect 01-front-door: inbound message flow template (Archy YAML).
+#
+# Calls the front door bot flow, attaches its outcome to the conversation as
+# participant data (careconnect.*), and transfers to the queue the bot chose.
+# Transfer lives here, not in the bot flow, so it runs on every exit path.
+# ---------------------------------------------------------------------------
+inboundShortMessage:
+  name: ${jsonencode(flow_name)}
+  description: ${jsonencode(description)}
+  division: Home
+  defaultLanguage: en-us
+  supportedLanguages:
+    en-us:
+      defaultLanguageSkill:
+        noValue: true
+  variables:
+    - stringVariable:
+        name: Flow.intent
+        initialValue:
+          lit: ${jsonencode(fallback_intent_id)}
+    - stringVariable:
+        name: Flow.route_queue
+        initialValue:
+          lit: ${jsonencode(default_queue)}
+    - booleanVariable:
+        name: Flow.verified
+        initialValue:
+          lit: false
+    - stringVariable:
+        name: Flow.patient_ref
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.reason_code
+        initialValue:
+          lit: ""
+%{ if self_service != null ~}
+    - stringVariable:
+        name: Flow.ava_status
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.handoff_route
+        initialValue:
+          lit: ""
+%{ endif ~}
+  startUpRef: "/inboundShortMessage/states/state[Start]"
+  states:
+    - state:
+        name: Start
+        refId: Start
+        actions:
+%{ if red_flag != null ~}
+          # A red flag in the first message goes straight to a person, before
+          # verification and before any self-service. Plain substring match on
+          # the scenario's phrases: it may over-escalate, never under-escalate.
+          - decision:
+              name: Red flag in the first message?
+              condition:
+                exp: ${jsonencode(join(" or ", [for p in red_flag.phrases : "FindString(Lower(Message.Message.body), ${jsonencode(p)}) >= 0"]))}
+              outputs:
+                "yes":
+                  actions:
+                    - setParticipantData:
+                        name: Attach the red-flag routing
+                        attributes:
+                          - attribute:
+                              name:
+                                lit: careconnect.journey_step
+                              value:
+                                lit: "1"
+                          - attribute:
+                              name:
+                                lit: careconnect.intent
+                              value:
+                                lit: ${jsonencode(red_flag.intent)}
+                          - attribute:
+                              name:
+                                lit: careconnect.verified
+                              value:
+                                lit: "false"
+                          - attribute:
+                              name:
+                                lit: careconnect.reason_code
+                              value:
+                                lit: ${jsonencode(red_flag.reason_code)}
+                    - sendResponse:
+                        name: Tell the patient
+                        messageBody:
+                          exp: ${jsonencode(jsonencode(red_flag.message))}
+                    - transferToAcd:
+                        name: Transfer straight to a person
+                        targetQueue:
+                          exp: ${jsonencode("FindQueue(${jsonencode(red_flag.queue)})")}
+%{ endif ~}
+          - callDigitalBotFlow:
+              name: Front door bot
+              digitalBotFlow:
+                ${jsonencode(bot_flow_name)}:
+                  ver_latestPublished:
+                    inputs: {}
+                    outputs:
+                      Flow.out_intent:
+                        var: Flow.intent
+                      Flow.out_route_queue:
+                        var: Flow.route_queue
+                      Flow.out_verified:
+                        var: Flow.verified
+                      Flow.out_patient_ref:
+                        var: Flow.patient_ref
+                      Flow.out_reason_code:
+                        var: Flow.reason_code
+          - setParticipantData:
+              name: Attach the front door outcome
+              attributes:
+                - attribute:
+                    name:
+                      lit: careconnect.journey_step
+                    value:
+                      lit: "1"
+                - attribute:
+                    name:
+                      lit: careconnect.intent
+                    value:
+                      exp: Flow.intent
+                - attribute:
+                    name:
+                      lit: careconnect.verified
+                    value:
+                      exp: ToString(Flow.verified)
+          - decision:
+              name: Verified?
+              condition:
+                exp: Flow.verified
+              outputs:
+                "yes":
+                  actions:
+                    - setParticipantData:
+                        name: Attach the patient reference
+                        attributes:
+                          - attribute:
+                              name:
+                                lit: careconnect.patient_ref
+                              value:
+                                exp: Flow.patient_ref
+                "no":
+                  actions:
+                    - setParticipantData:
+                        name: Attach the reason
+                        attributes:
+                          - attribute:
+                              name:
+                                lit: careconnect.reason_code
+                              value:
+                                exp: Flow.reason_code
+%{ if self_service != null ~}
+          # Step 2 (module 03): verified patients asking for a self-service intent
+          # talk to the AVA first. Its handoff tool writes careconnect.handoff_route;
+          # after the AVA exits, transfer there, or end the chat if it finished the task.
+          - decision:
+              name: Self-service request?
+              condition:
+                exp: Flow.verified and (${join(" or ", [for i in self_service.intents : "Flow.intent == ${jsonencode(i)}"])})
+              outputs:
+                "yes":
+                  actions:
+                    # Mark that the conversation reached self-service (journey step 2), so
+                    # analytics (module 11) can count AVA containment from participant data.
+                    - setParticipantData:
+                        name: Mark self-service
+                        attributes:
+                          - attribute:
+                              name:
+                                lit: careconnect.journey_step
+                              value:
+                                lit: "2"
+                    - callDigitalBotFlow:
+                        name: Self-service assistant
+                        digitalBotFlow:
+                          ${jsonencode(self_service.bot_flow_name)}:
+                            ver_latestPublished:
+                              inputs:
+                                Flow.patient_ref:
+                                  exp: Flow.patient_ref
+                                Flow.conversation_id:
+                                  exp: Message.ConversationId
+                              outputs:
+                                Flow.out_ava_status:
+                                  var: Flow.ava_status
+                    - getParticipantData:
+                        name: Read the handoff route
+                        attributes:
+                          - attribute:
+                              name:
+                                lit: careconnect.handoff_route
+                              variable: Flow.handoff_route
+                    - decision:
+                        name: Handed off?
+                        condition:
+                          # Get Participant Data leaves the variable NOT_SET when the AVA wrote no route,
+                          # so test for "not set or empty" rather than comparing with "".
+                          exp: "!IsNotSetOrEmpty(Flow.handoff_route)"
+                        outputs:
+                          "yes":
+                            actions:
+                              - updateData:
+                                  name: Route to the handoff queue
+                                  statements:
+                                    - string:
+                                        variable: Flow.route_queue
+                                        value:
+                                          exp: ${join("", [for k, q in self_service.queues : "If(Flow.handoff_route == ${jsonencode(k)}, ${jsonencode(q)}, "])}Flow.route_queue${join("", [for k, q in self_service.queues : ")"])}
+                          "no":
+                            actions:
+                              - decision:
+                                  name: Assistant finished the task?
+                                  condition:
+                                    exp: Flow.ava_status == "completed"
+                                  outputs:
+                                    "yes":
+                                      actions:
+                                        - disconnect:
+                                            name: Done in self-service
+%{ endif ~}
+          - transferToAcd:
+              name: Transfer to the queue
+              targetQueue:
+                exp: FindQueue(Flow.route_queue)
+          - disconnect:
+              name: Disconnect

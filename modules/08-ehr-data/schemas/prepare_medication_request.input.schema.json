@@ -1,0 +1,20 @@
+{
+  "title": "prepare_medication_request input",
+  "type": "object",
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference returned by verify_patient."
+    },
+    "medication_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,64}$"
+    }
+  },
+  "required": [
+    "patient_ref",
+    "medication_id"
+  ],
+  "additionalProperties": false
+}

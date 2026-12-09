@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars and fill in. In the CareConnect repo, scripts/params.py
+# writes careconnect.auto.tfvars.json from the parameters file instead.
+deployment_name = "demo"
+aws_region      = "us-east-1"
+
+connectors_servicenow_enabled = true
+# connectors_servicenow_table = "sn_customerservice_case"   # needs Customer Service Management
+# connectors_servicenow_credentials_secret_name = "my/existing/servicenow-secret"

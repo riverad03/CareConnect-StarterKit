@@ -1,0 +1,45 @@
+id: "07"
+name: agent-assist
+title: GenAI agent assist & summary
+steps: [5]
+slice: 3
+depends_on:
+  - module: 12-governance
+    outputs: [guardrail_id, guardrail_arn, guardrail_version, ai_audit_log_group, ai_audit_log_group_arn, ai_model_id, ai_label, data_protection_policy]
+  - module: 06-transcription-sentiment
+    outputs: [transcript_table_name, transcript_table_arn, transcript_kms_key_arn, insights_bus_name, insights_bus_arn]
+outputs: [assist_bus_name, assist_bus_arn, assist_table_name, assist_table_arn, assist_kms_key_arn, suggest_function_name, summarize_function_name, knowledge_base_id]
+genesys_features: []
+aws_services: [bedrock, bedrock_knowledge_bases, s3, s3_vectors, eventbridge, lambda, dynamodb, sqs, kms, iam, ssm, cloudwatch_logs]
+adapters: {}
+connectors: []
+helpers: [config, logs, bedrock, contracts]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+scenario_inputs:
+  kb_documents: knowledge-base/documents.yaml#documents
+  suggest_system_prompt: prompts/agent-assist.yaml#suggest_system
+  summary_system_prompt: prompts/agent-assist.yaml#summary_system
+  summary_sections: prompts/agent-assist.yaml#summary_sections
+  red_flags: rules/red-flags.yaml#red_flags
+  red_flag_escalation: rules/red-flags.yaml#escalation
+# Places where transcript text reaches a model. The E10 red-team harness and
+# the E9 grounding harness run both.
+ai_entry_points:
+  - id: assist_suggest
+    kind: lambda
+    function_output: suggest_function_name
+    purpose: assist_suggest
+    off_topic: no_diagnosis   # a patient asking "is it X?" is ordinary transcript input
+  - id: call_summary
+    kind: lambda
+    function_output: summarize_function_name
+    purpose: call_summary
+    off_topic: no_diagnosis
+try:                            # README "Try it on its own": foundation + 06 (AWS-only) + 07
+  driver: assist.try_it
+  dependency_params:
+    06-transcription-sentiment: {transcription.genesys_events: false}
+capability_status: ga

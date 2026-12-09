@@ -1,0 +1,42 @@
+id: "08"
+name: ehr-data
+title: Backend / EHR data
+steps: [1, 2, 3]
+slice: 1
+depends_on:
+  - module: 12-governance
+    outputs: [data_protection_policy]
+    optional: true   # without module 12, the module's own copy of the policy applies
+outputs: [integration_id, data_action_ids, read_function_name, write_function_name, write_operations_enabled, data_action_category, data_action_names, ehr_backend, followup_function_name, followup_function_arn]
+genesys_features: [oauth_client, data_actions, aws_lambda_data_actions]
+aws_services: [lambda, dynamodb, kms, iam, ssm, cloudwatch_logs, healthlake]   # healthlake: optional backend
+adapters: {}
+connectors: [external_fhir, servicenow]   # servicenow (Slice 5): benefits cases; reads its case_function_arn from SSM
+helpers: [config, logs, genesys, contracts]   # genesys: region map for the sandbox test
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.org_id
+  - ehr.backend
+  - ehr.write_operations
+  - ehr.secure_write_actions
+  - connectors.external_fhir
+  - connectors.servicenow
+scenario_inputs:
+  verification: steps/1-front-door.yaml#verification
+  verification_profiles: steps/1-front-door.yaml#verification_profiles
+  medication_requests: steps/2-self-service.yaml#medication_requests?        # '?': the pack may leave it out
+  diagnostic_reports: steps/2-self-service.yaml#diagnostic_reports?
+  communication_requests: steps/2-self-service.yaml#communication_requests?
+  appointments: steps/2-self-service.yaml#appointments
+  confirmation: steps/2-self-service.yaml#confirmation
+  plans: steps/3-multi-agent.yaml#plans
+  payer_map: steps/3-multi-agent.yaml#payer_map
+  default_plan: steps/3-multi-agent.yaml#default_plan
+  facts: steps/3-multi-agent.yaml#facts
+  procedures: steps/3-multi-agent.yaml#procedures
+  case: steps/3-multi-agent.yaml#case
+try:                    # foundation: tried alone (README "Try it on its own")
+  driver: ehr.try_it
+capability_status: ga

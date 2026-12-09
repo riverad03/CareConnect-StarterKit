@@ -1,0 +1,17 @@
+%% Module 05: a conversation enters the triage queue -> workflow -> run_triage -> Step Functions -> result on the conversation. Numbers match the README.
+flowchart LR
+  subgraph G["Genesys Cloud org"]
+    IN["Module 01 front door<br/>or module 03 AVA handoff"] -->|"1. transfer"| Q["Triage queue (module 01)"]
+    Q -->|"2. acd.start event"| T["Process automation trigger<br/>(match: queueId)"]
+    T --> WF["Architect workflow<br/>(Orchestrator adapter: GA path)"]
+    WF -->|"3. run_triage(conversation_id)"| DA["Web Services data action"]
+    PD["Participant data careconnect.triage_*<br/>+ routing priority"] -.->|"6. nurse sees level, reasons, AI summary"| Q
+  end
+  subgraph A["Your AWS account"]
+    DA -->|"shared key"| API["API Gateway"] --> EN["Lambda triage-entry"]
+    EN -->|"4. StartSyncExecution"| SM["Step Functions Express"]
+    SM --> GA["Gather"] --> DE["Decide<br/>(scenario rules)"] --> SU["Summarize<br/>(Bedrock + PHI guardrail)"] --> RE["Record<br/>(DynamoDB, IDs only)"] --> PU["Publish"]
+    GA -.->|"fail safe: highest level"| RE
+  end
+  GA -->|"read"| PAPI["Platform API"]
+  PU -->|"5. write"| PD

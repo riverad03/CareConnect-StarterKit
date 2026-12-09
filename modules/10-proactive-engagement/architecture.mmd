@@ -1,0 +1,27 @@
+%% Module 10: reminders scheduled in AWS, delivered by Genesys Cloud. Numbers match the README.
+flowchart LR
+  subgraph A["Your AWS account"]
+    CB["Module 02 bus<br/>FollowUpPlanned"] -->|"1"| R["Rule"]
+    R -->|"2"| P["Lambda planner"]
+    P -->|"3. patient_ref"| EHR["Module 08<br/>follow-up grant function"]
+    P -->|"4. one per reminder"| SCH["EventBridge Scheduler<br/>one-time schedules, IDs only"]
+    P --> T[("DynamoDB<br/>grant IDs, send claims, inbox<br/>KMS key")]
+    SCH -->|"5. when due"| S["Lambda sender"]
+    S -->|"6. grant"| EHR
+    S --> T
+    WH["API Gateway<br/>POST /webhook, GET /inbox"] --> IN["Lambda inbox"]
+    IN --> T
+    R -.->|"failures"| Q[("SQS DLQ")]
+    SCH -.->|"failures"| Q
+  end
+  subgraph G["Genesys Cloud org"]
+    S -->|"7. agentless message"| OM["Open messaging integration"]
+    S -.->|"7. contact (voice)"| CMP["Agentless campaign<br/>+ outbound call flow"]
+    S -.->|"7. agentless SMS"| SMS["SMS number"]
+    API["Platform API<br/>participant data"]
+  end
+  P -->|"3"| API
+  OM -->|"8. signed webhook"| WH
+  CMP -.->|"8. call or voicemail"| PH["Patient phone<br/>(demo: your phone)"]
+  SMS -.-> PH
+  U["Presenter"] -->|"9. inbox key"| WH

@@ -1,0 +1,433 @@
+# ---------------------------------------------------------------------------
+# CareConnect 01-front-door: digital bot flow template (Archy YAML).
+#
+# Rendered by infra/flows.tf with templatefile(). Every story value (intents,
+# sample utterances, prompts, verification factors, queues, data action names)
+# comes from template variables filled from the scenario pack. This file holds
+# only structure, so swapping the scenario pack changes the story, not the code.
+#
+# Flow:
+# Start bot: digital menu over the scenario intents (quick replies + NLU).
+# Each intent's task records the intent and its queue, then calls "Verify".
+# Verify task: ask primary factors -> verify_patient -> (ask disambiguation
+# factors -> verify_patient) -> retry up to max_attempts -> on match,
+# get_patient_context and greet. Outputs go back to the inbound message flow,
+# which sets participant data and transfers.
+#
+# The patient's answers live only in slots; they are never echoed back, never
+# flow outputs and never participant data.
+# ---------------------------------------------------------------------------
+# helper: an Architect communication expression from plain prompt text
+digitalBot:
+  name: ${jsonencode(flow_name)}
+  description: ${jsonencode(description)}
+  division: Home
+  defaultLanguage: en-us
+  startUpRef: "/digitalBot/bots/bot[Start]"
+  supportedLanguages:
+    en-us:
+      defaultLanguageSkill:
+        noValue: true
+  settingsBotFlow:
+    intentSettings:
+%{ for intent in intents ~}
+      - intent:
+          name: ${jsonencode(intent.id)}
+          confirmation:
+            exp: ${jsonencode("MakeCommunication(${jsonencode(replace(prompts.confirm_intent, "{intent}", lower(intent.label)))})")}
+          task:
+            name: ${jsonencode("intent_${intent.id}")}
+%{ endfor ~}
+  settingsNaturalLanguageUnderstanding:
+    nluDomainVersion:
+      language: en-us
+      intents:
+%{ for intent in intents ~}
+        - name: ${jsonencode(intent.id)}
+          entityNameReferences: []
+          utterances:
+            - segments:
+                - text: ${jsonencode(intent.label)}
+%{ for sample in intent.samples ~}
+            - segments:
+                - text: ${jsonencode(sample)}
+%{ endfor ~}
+%{ endfor ~}
+      entities:
+%{ for factor in all_factors ~}
+        - name: ${jsonencode(factor)}
+          type: ${jsonencode(factor == "birth_date" ? "builtin:date" : "builtin:any")}
+%{ endfor ~}
+      entityTypes: []
+  variables:
+    - stringVariable:
+        name: Flow.out_intent
+        isOutput: true
+        initialValue:
+          lit: ${jsonencode(fallback_intent.id)}
+    - stringVariable:
+        name: Flow.out_route_queue
+        isOutput: true
+        initialValue:
+          lit: ${jsonencode(queues[fallback_intent.route_to])}
+    - booleanVariable:
+        name: Flow.out_verified
+        isOutput: true
+        initialValue:
+          lit: false
+    - stringVariable:
+        name: Flow.out_patient_ref
+        isOutput: true
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.out_reason_code
+        isOutput: true
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.v_status
+        initialValue:
+          lit: ""
+    - booleanVariable:
+        name: Flow.v_needs_disambiguation
+        initialValue:
+          lit: false
+    - stringVariable:
+        name: Flow.v_first_name
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.v_context_status
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.v_menu_choice
+        initialValue:
+          lit: ""
+    - integerVariable:
+        name: Flow.v_attempt
+        initialValue:
+          lit: 0
+  bots:
+    - bot:
+        name: Start
+        refId: Start
+        actions:
+          - digitalMenu:
+              name: Ask what they need
+              question:
+                exp: ${jsonencode("MakeCommunication(${jsonencode(prompts.ask_intent)})")}
+              noMatch:
+                exp: ${jsonencode("MakeCommunication(${jsonencode(prompts.intent_retry)})")}
+              # A quick-reply pick (or typing its label) is a selection, not an NLU
+              # intent match, so it's routed by the decisions after this menu.
+              selection:
+                var: Flow.v_menu_choice
+              knowledgeSearchResult:
+                noValue: true
+              chooser:
+                lit:
+                  presentation:
+                    lit: quickReplies
+                  carousel:
+                    lit:
+                      cards:
+                        lit: []
+                  quickReplies:
+                    lit:
+                      buttons:
+                        lit:
+%{ for intent in intents ~}
+                          - lit:
+                              label:
+                                noValue: true
+                              value:
+                                lit: ${jsonencode(intent.label)}
+                              type:
+                                lit: postback
+%{ endfor ~}
+              outputs:
+                maxNoMatches:
+                  enabled: true
+                  actions:
+                    - jumpToTask:
+                        name: Use the fallback intent
+                        targetTaskRef: "/digitalBot/tasks/task[intent_fallback]"
+                maxNoInputs:
+                  enabled: true
+                  actions:
+                    - jumpToTask:
+                        name: Use the fallback intent
+                        targetTaskRef: "/digitalBot/tasks/task[intent_fallback]"
+%{ for intent in intents ~}
+          - decision:
+              name: ${jsonencode("Picked ${intent.label}?")}
+              condition:
+                exp: ${jsonencode("Flow.v_menu_choice == ${jsonencode(intent.label)}")}
+              outputs:
+                "yes":
+                  actions:
+                    - jumpToTask:
+                        name: ${jsonencode("Go to ${intent.id}")}
+                        targetTaskRef: ${jsonencode("/digitalBot/tasks/task[intent_${intent.id}]")}
+%{ endfor ~}
+          - jumpToTask:
+              name: Nothing picked, use the fallback intent
+              targetTaskRef: "/digitalBot/tasks/task[intent_fallback]"
+  tasks:
+%{ for intent in concat(intents, [merge(fallback_intent, { label = "fallback", samples = [] })]) ~}
+%{ if intent.id == fallback_intent.id && intent.label == "fallback" ~}
+    - task:
+        name: intent_fallback
+        refId: intent_fallback
+%{ else ~}
+    - task:
+        name: ${jsonencode("intent_${intent.id}")}
+        refId: ${jsonencode("intent_${intent.id}")}
+%{ endif ~}
+        actions:
+          - updateData:
+              name: Record the intent and its queue
+              statements:
+                - string:
+                    variable: Flow.out_intent
+                    value:
+                      lit: ${jsonencode(intent.id)}
+                - string:
+                    variable: Flow.out_route_queue
+                    value:
+                      lit: ${jsonencode(queues[intent.route_to])}
+          - callTask:
+              name: Verify the patient
+              targetTaskRef: "/digitalBot/tasks/task[verify]"
+          - exitBotFlow:
+              name: Exit
+%{ endfor ~}
+    - task:
+        name: verify
+        refId: verify
+        actions:
+          - loop:
+              name: Verification attempts
+              loopCount:
+                lit: ${verification.max_attempts}
+              currentIndex:
+                var: Flow.v_attempt
+              outputs:
+                loop:
+                  actions:
+                    - clearSlot:
+                        name: Clear previous answers
+                        slots:
+%{ for factor in all_factors ~}
+                          - slot:
+                              name: ${jsonencode(factor)}
+%{ endfor ~}
+%{ for factor in verification.primary_factors ~}
+                    - askForSlot:
+                        name: ${jsonencode("Ask ${factor}")}
+                        slot:
+                          name: ${jsonencode(factor)}
+                        question:
+                          exp: ${jsonencode("MakeCommunication(${jsonencode(prompts["ask_${factor}"])})")}
+                        confirmationMode:
+                          lit: never
+                        customValidation:
+                          noValue: true
+%{ endfor ~}
+                    - callData:
+                        name: Verify with the EHR
+                        timeout:
+                          lit:
+                            seconds: 10
+                        category:
+                          ${jsonencode(data_action_category)}:
+                            dataAction:
+                              ${jsonencode(data_actions.verify_patient)}:
+                                inputs:
+%{ for factor in verification.primary_factors ~}
+                                  ${factor}:
+                                    exp: ${jsonencode(factor == "birth_date" ? "ToString(Slot.${factor})" : "Slot.${factor}")}
+%{ endfor ~}
+                                successOutputs:
+                                  status:
+                                    var: Flow.v_status
+                                  patient_ref:
+                                    var: Flow.out_patient_ref
+                                  needs_disambiguation:
+                                    var: Flow.v_needs_disambiguation
+                        outputs:
+                          failure:
+                            actions:
+                              - updateData:
+                                  name: Fail closed
+                                  statements:
+                                    - string:
+                                        variable: Flow.v_status
+                                        value:
+                                          lit: error
+                          timeout:
+                            actions:
+                              - updateData:
+                                  name: Fail closed
+                                  statements:
+                                    - string:
+                                        variable: Flow.v_status
+                                        value:
+                                          lit: error
+%{ if length(verification.disambiguation_factors) > 0 ~}
+                    - decision:
+                        name: Multiple matches that more details could resolve?
+                        condition:
+                          exp: Flow.v_status == "multiple_matches" and Flow.v_needs_disambiguation
+                        outputs:
+                          "yes":
+                            actions:
+%{ for factor in verification.disambiguation_factors ~}
+                              - askForSlot:
+                                  name: ${jsonencode("Ask ${factor}")}
+                                  slot:
+                                    name: ${jsonencode(factor)}
+                                  question:
+                                    exp: ${jsonencode("MakeCommunication(${jsonencode(prompts["ask_${factor}"])})")}
+                                  confirmationMode:
+                                    lit: never
+                                  customValidation:
+                                    noValue: true
+%{ endfor ~}
+                              - callData:
+                                  name: Verify again with all details
+                                  timeout:
+                                    lit:
+                                      seconds: 10
+                                  category:
+                                    ${jsonencode(data_action_category)}:
+                                      dataAction:
+                                        ${jsonencode(data_actions.verify_patient)}:
+                                          inputs:
+%{ for factor in all_factors ~}
+                                            ${factor}:
+                                              exp: ${jsonencode(factor == "birth_date" ? "ToString(Slot.${factor})" : "Slot.${factor}")}
+%{ endfor ~}
+                                          successOutputs:
+                                            status:
+                                              var: Flow.v_status
+                                            patient_ref:
+                                              var: Flow.out_patient_ref
+                                            needs_disambiguation:
+                                              var: Flow.v_needs_disambiguation
+                                  outputs:
+                                    failure:
+                                      actions:
+                                        - updateData:
+                                            name: Fail closed
+                                            statements:
+                                              - string:
+                                                  variable: Flow.v_status
+                                                  value:
+                                                    lit: error
+                                    timeout:
+                                      actions:
+                                        - updateData:
+                                            name: Fail closed
+                                            statements:
+                                              - string:
+                                                  variable: Flow.v_status
+                                                  value:
+                                                    lit: error
+%{ endif ~}
+                    - decision:
+                        name: Verified?
+                        condition:
+                          exp: Flow.v_status == "matched"
+                        outputs:
+                          "yes":
+                            actions:
+                              - updateData:
+                                  name: Mark verified
+                                  statements:
+                                    - boolean:
+                                        variable: Flow.out_verified
+                                        value:
+                                          lit: true
+                              - loopExit:
+                                  name: Stop asking
+                          "no":
+                            actions:
+                              - decision:
+                                  name: Stop on errors or unresolved matches
+                                  condition:
+                                    exp: Flow.v_status == "error" or Flow.v_status == "multiple_matches"
+                                  outputs:
+                                    "yes":
+                                      actions:
+                                        - loopExit:
+                                            name: Stop asking
+                              - decision:
+                                  name: Attempts left?
+                                  condition:
+                                    exp: Flow.v_attempt < ${verification.max_attempts - 1}
+                                  outputs:
+                                    "yes":
+                                      actions:
+                                        - communicate:
+                                            name: Let them try again
+                                            communication:
+                                              exp: ${jsonencode("MakeCommunication(${jsonencode(prompts.not_found_retry)})")}
+          - decision:
+              name: Verified after the loop?
+              condition:
+                exp: Flow.out_verified
+              outputs:
+                "yes":
+                  actions:
+                    - callData:
+                        name: Get patient context
+                        timeout:
+                          lit:
+                            seconds: 10
+                        category:
+                          ${jsonencode(data_action_category)}:
+                            dataAction:
+                              ${jsonencode(data_actions.get_patient_context)}:
+                                inputs:
+                                  patient_ref:
+                                    exp: Flow.out_patient_ref
+                                successOutputs:
+                                  status:
+                                    var: Flow.v_context_status
+                                  first_name:
+                                    var: Flow.v_first_name
+                        outputs:
+                          failure:
+                            actions: []
+                          timeout:
+                            actions: []
+                    - communicate:
+                        name: Greet the verified patient
+                        communication:
+                          exp: ${jsonencode("MakeCommunication(${join(", Flow.v_first_name, ", [for part in split("{first_name}", prompts.verified) : jsonencode(part)])})")}
+                "no":
+                  actions:
+                    - updateData:
+                        name: Route to a person with the reason
+                        statements:
+                          - string:
+                              variable: Flow.out_patient_ref
+                              value:
+                                lit: ""
+                          - string:
+                              variable: Flow.out_route_queue
+                              value:
+                                lit: ${jsonencode(queues[unverified_route_to])}
+                          - string:
+                              variable: Flow.out_reason_code
+                              value:
+                                exp: ${jsonencode("If(Flow.v_status == \"multiple_matches\", \"multiple_matches\", If(Flow.v_status == \"error\", \"not_found\", \"attempts_exceeded\"))")}
+                    - communicate:
+                        name: Tell them a person will help
+                        communication:
+                          exp: ${jsonencode("MakeCommunication(${jsonencode(prompts.handoff)})")}
+          - exitBotFlow:
+              name: Back to the inbound flow

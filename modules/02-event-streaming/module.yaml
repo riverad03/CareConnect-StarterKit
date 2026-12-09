@@ -1,0 +1,31 @@
+id: "02"
+name: event-streaming
+title: Event streaming & automation
+steps: [7]
+slice: 1
+depends_on:
+  - module: 12-governance
+    outputs: [genesys_secret_arn, kms_key_arn, data_protection_policy]
+  - module: 01-front-door
+    outputs: [wrapup_code_ids]   # or set the wrapup_code_ids variable; without either, stand-ins (infra/standins.tf)
+    optional: true
+outputs: [followup_bus_name, followup_bus_arn, workbin_id, worktype_id, kms_key_arn, followup_function_name, try_queue_id]
+genesys_features: [oauth_client, eventbridge_integration, task_management, wrapup_codes]
+aws_services: [eventbridge, lambda, dynamodb, sqs, kms, iam, ssm, cloudwatch_logs]
+adapters: {}
+connectors: []
+helpers: [config, logs, genesys, contracts]
+parameters:
+  - deployment.name
+  - aws.region
+  - aws.account_id
+  - genesys.org_id
+  - genesys.region
+scenario_inputs:
+  follow_up: steps/7-follow-up.yaml#wrap_up_codes
+  unknown_wrap_up_code: steps/7-follow-up.yaml#unknown_wrap_up_code
+participant_data:               # careconnect.* keys (modules/README.md Section 13)
+  reads: [careconnect.intent, careconnect.verified]
+try:                            # README "Try it on its own": foundation + 02
+  driver: followup.try_it
+capability_status: ga

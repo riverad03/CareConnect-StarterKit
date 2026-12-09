@@ -1,0 +1,7 @@
+{
+  "determination": "not_required",
+  "reason_code": "documented_condition",
+  "explanation": "AI-generated: Your record already shows the condition a knee MRI is usually ordered for, so it doesn't need approval in advance.",
+  "ai_generated": true,
+  "record_id": "0123456789abcdef0123456789abcdef"
+}

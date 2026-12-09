@@ -1,0 +1,20 @@
+# Scenario pack: CareConnect Labs (v1)
+#
+# The second scenario pack (eval E3, scenario swap). Same synthetic health
+# system, patients and steps as careconnect-health, except step 2: the AVA
+# answers lab-result status questions, requests clinician callbacks and books
+# appointments (no prescription refills). Module code never reads this folder
+# directly; a loader deploys these values into configuration and loads the
+# synthetic data into the selected EHR backend.
+name: careconnect-labs
+version: 0.1.0
+description: >
+  The same synthetic health system as careconnect-health. In step 2 the
+  patient asks whether a lab result is back (status only, never values),
+  requests a clinician callback, and books an appointment.
+synthetic: true
+industry: healthcare
+steps_covered: [1, 2, 3, 4, 5, 6, 7, 8]
+# Story words that belong to this pack only. The scenario-swap check (E3)
+# fails if any of them appears in module code.
+story_terms: [lab result, callback, call back]

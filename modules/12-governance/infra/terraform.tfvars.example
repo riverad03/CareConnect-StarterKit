@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars if you're using this module on its own. Inside the
+# CareConnect repo, generate the values instead:
+#   uv run scripts/params.py to-tfvars params/<deployment>.yaml --module 12-governance
+
+deployment_name = "demo"
+aws_region      = "us-west-2"
+# aws_account_id = "<your 12-digit sandbox account ID>"   # optional guard
+
+# Opt-ins
+# governance_budget_email       = "you@example.com"
+# governance_monthly_budget_usd = 10
+# governance_create_trail       = false   # true only if the account has no trail

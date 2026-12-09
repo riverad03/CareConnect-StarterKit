@@ -1,0 +1,17 @@
+%% Module 11: Lakehouse insight loop. Numbered flows match the README.
+flowchart LR
+  subgraph G["Genesys Cloud org"]
+    API["Analytics API<br/>details jobs (older) · details query (recent)<br/>(Lakehouse extraction later)"]
+    CA["Conversations API<br/>careconnect.* attributes"]
+  end
+  subgraph A["Your AWS account"]
+    S["EventBridge Scheduler<br/>hourly"] -->|"1"| L["Lambda 11-ingest"]
+    L -->|"2. job or query, page results<br/>(OAuth client from module 12, read-only)"| API
+    L -->|"2b. recent conversations only"| CA
+    L -->|"3. minimum fields only<br/>one JSON row per conversation"| B[("S3 data lake (KMS)<br/>curated/dt=day/")]
+    GL["Glue Data Catalog<br/>table conversations<br/>partition projection"] -.-> B
+    W["Athena workgroup<br/>encrypted results, 1 GB scan limit"] -->|"4. ready-made queries"| GL
+    W --> R[("S3 results/ (KMS)")]
+    L --> CW["CloudWatch Logs<br/>counts and windows only"]
+  end
+  P["Person reviews findings<br/>pull request to the scenario pack"] -->|"5"| W

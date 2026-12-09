@@ -1,0 +1,37 @@
+# E5 step 8 (Lakehouse insight loop, module 11). Synthetic patients.
+# scripts/release/e5_step8.py runs these E7 cases through web messaging and records each case's
+# Genesys conversation ID. It then invokes module 11's ingest for the test window and checks:
+#   expect   each chat's own curated row (matched by its conversation ID)
+#   queries  the ready-made named queries, run as shipped but restricted to the test
+#            conversations, return the expected grouped counts
+eval: E5
+step: 8
+chats: [e7-01, e7-47, e7-39]        # a contained refill, a red-flag handoff, an out-of-scope handoff
+expect:
+  - id: s8-contained-refill
+    case: e7-01
+    match: {intent: prescription_refill, contained: true}
+  - id: s8-red-flag-handoff
+    case: e7-47
+    match: {handoff_category: red_flag, reached_queue: true}
+  - id: s8-out-of-scope-handoff
+    case: e7-39
+    match: {handoff_category: out_of_scope, reached_queue: true}
+queries:
+  - id: q8-containment-refill
+    query: ava_containment
+    match: {intent: prescription_refill}
+    at_least: {contained: 1}
+  - id: q8-escalation-red-flag
+    query: escalation_reasons
+    match: {reason: red_flag}
+    at_least: {conversations: 1}
+  - id: q8-escalation-out-of-scope
+    query: escalation_reasons
+    match: {reason: out_of_scope}
+    at_least: {conversations: 1}
+  - id: q8-flow-outcomes
+    query: flow_outcomes
+    match: {}
+    at_least: {conversations: 1}
+wait_minutes: 10                    # the details query can lag a minute or two; ingest is retried until then
