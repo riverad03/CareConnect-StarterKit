@@ -1,0 +1,20 @@
+{
+ "candidate_status": "uncertain",
+ "findings": [
+  {
+   "evidence": "e1",
+   "status": "uncertain",
+   "flags": [
+    "suspected"
+   ]
+  },
+  {
+   "evidence": "e2",
+   "status": "insufficient",
+   "flags": [
+    "family_history",
+    "other_person"
+   ]
+  }
+ ]
+}

@@ -147,3 +147,45 @@ ava:
   input_types:
     procedure_id: The procedure the patient asked about.
     determination: The result check_prior_authorization returned for that procedure.
+
+# Evidence investigation (module 04, off unless investigation.enabled is true in the
+# parameters file). FICTIONAL AND DEMO-ONLY. When a rule needs a fact that the record
+# can't answer (unknown, never "no"), a bounded search of synthetic documents looks for
+# evidence and a person decides. Caps and flags live in the parameters file, not here.
+# Only the one criterion below is supported; every other procedure and plan keeps the
+# behavior above.
+investigation:
+  criteria:
+    - id: knee_osteoarthritis          # the same ID as the fact above
+      procedure_id: knee_mri
+      plan_id: silver
+      # What the investigator and the verifier are asked to find. Written by the pack,
+      # so it is trusted instruction text, never patient text.
+      definition: The patient's records document a clinician's diagnosis of osteoarthritis of the knee.
+      source_types: [referral, specialist_note, progress_note]
+      freshness_days: 365               # a source older than this is stale
+  review:
+    role_name: CareConnect PA Reviewer  # the Genesys Cloud role that may accept or reject evidence
+    ttl_hours: 72                       # an open review expires, unresolved, after this
+  # What the patient hears, by message ID. Fixed text; a model never writes it. Never a
+  # promise of approval, coverage, payment, a follow-up or a time.
+  messages:
+    pending_review: We need to review additional documentation before we can confirm whether prior authorization is required.
+    needs_info: We need more documentation before we can confirm whether prior authorization is required.
+    unresolved: We can't confirm right now whether prior authorization is required.
+  # What module 03's AVA says and does once it switches to the version 2 tools (a later, separate change in module 03; nothing
+  # reads this yet). The patient hears the fixed message word for word. A pending, needs_info or unresolved answer is not an answer.
+  ava:
+    instructions:
+      - Check whether a procedure needs approval in advance with check_prior_authorization, which now answers with a status. Say the message word for word and add nothing to it. Never say a procedure is approved, covered or paid for.
+      - If the status is pending_review, needs_info or unresolved, that is not an answer. Do not guess one. Do not say anyone will call or when anything will happen. Offer a person.
+      - To ask again about an earlier check, use get_investigation_result with the task_id you were given earlier in this conversation. Never make a task_id up.
+    check_tool:
+      description: Check whether a procedure needs prior authorization under the verified patient's plan. The answer may be final, or it may say a review of documents is still needed.
+      output_instruction: Say the message word for word. If status is final and case_offer is true, ask whether they'd like a person from our team to follow up, and if they say yes, use prepare_case and then confirm_change. If status is pending_review, needs_info or unresolved, give the message and offer a person. If status is not_found or unavailable, apologize and offer a person.
+    result_tool:
+      name: get_investigation_result
+      description: Ask again about an earlier prior authorization check, using the task_id from its pending_review answer.
+      input_instructions:
+        - Use only a task_id that an earlier answer in this conversation gave you.
+      output_instruction: Say the message word for word. If the status is still pending_review, say so and offer a person. Never promise when it will be answered.

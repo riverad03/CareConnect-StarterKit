@@ -1,0 +1,15 @@
+{
+  "title": "get_coverage_facts_for_subject input",
+  "type": "object",
+  "properties": {
+    "subject_key": {
+      "type": "string",
+      "pattern": "^sk_[0-9a-f]{32}$",
+      "description": "The opaque key get_coverage_facts_v2 returned for this patient."
+    }
+  },
+  "required": [
+    "subject_key"
+  ],
+  "additionalProperties": false
+}

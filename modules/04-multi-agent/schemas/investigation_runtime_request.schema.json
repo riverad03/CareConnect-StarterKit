@@ -1,0 +1,15 @@
+{
+  "title": "Investigator runtime request",
+  "description": "What starts an investigation on the AgentCore runtime: a task ID and nothing else. The runtime reads the subject, procedure, criterion and rules version from the stored task, on the server. A request can't name a patient, a document, a criterion or a limit, because there is no field for one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^tsk_[A-Za-z0-9_-]{32}$"
+    }
+  }
+}

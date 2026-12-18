@@ -1,0 +1,1 @@
+{"status": "ok", "plan_id": "plan_a", "facts": [{"id": "fact_one", "status": "true", "source": "structured", "as_of": "2025-11-02", "code": "1002"}]}

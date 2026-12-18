@@ -8,7 +8,7 @@ request template wraps the action input with the operation name:
 Two functions, so writes can be switched off at the IAM layer:
     read_handler   verify_patient, get_patient_context, list_active_medications, list_available_slots,
                    list_diagnostic_reports,
-                   get_coverage_summary (direct AWS invocation only, for module 04)
+                   get_coverage_summary, get_coverage_facts_v2 and get_coverage_facts_for_subject (direct AWS invocation only, for module 04)
     write_handler  prepare_medication_request, prepare_appointment, prepare_case,
                    prepare_communication_request, confirm_change,
                    record_coverage_check (direct AWS invocation only, for module 04)

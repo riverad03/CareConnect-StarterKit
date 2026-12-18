@@ -99,15 +99,16 @@ locals {
   # return objects of different shapes.
   delegation_on = local.delegated ? [true] : []
 
-  delegated_tool_shapes = merge({}, [for _ in local.delegation_on : {
+  delegated_base_shapes = merge({}, [for _ in local.delegation_on : {
     (var.delegation.check_tool.name) = {
-      target = local.delegate_action
+      # Version 2 (module 04's evidence investigation) only when it is on and the scenario words it; otherwise version 1, unchanged.
+      target = local.investigation ? local.check_v2_action : local.delegate_action
       inputs = {
         patient_ref     = { type = "PatientRef", source = "External" }
         conversation_id = { type = "ConversationId", source = "External" }
         procedure_id    = { type = "ProcedureId", source = "ToolInput" }
       }
-      output = "DelegatedCheckResult"
+      output = local.investigation ? "InvestigationCheckResult" : "DelegatedCheckResult"
     }
     prepare_case = {
       target = { id = local.ehr_action_ids["prepare_case"], name = local.ehr_action_names["prepare_case"] }
@@ -121,17 +122,39 @@ locals {
     }
   }]...)
 
+  # The second tool of the version 2 pair: ask again about an earlier check. The task ID is a handle only; module 04 also
+  # requires the verified patient_ref to belong to that task.
+  investigation_shapes = merge({}, [for _ in local.investigation_on : {
+    (var.investigation_ava.result_tool.name) = {
+      target = local.result_action
+      inputs = {
+        patient_ref     = { type = "PatientRef", source = "External" }
+        conversation_id = { type = "ConversationId", source = "External" }
+        task_id         = { type = "TaskId", source = "ToolInput" }
+      }
+      output = "InvestigationCheckResult"
+    }
+  }]...)
+  delegated_tool_shapes = merge(local.delegated_base_shapes, local.investigation_shapes)
   all_tool_shapes = merge(
     { for k, v in local.tool_shapes : k => v if k == "request_handoff" || contains(local.enabled_ehr_tools, k) },
     local.delegated_tool_shapes,
   )
 
   # Every tool's wording. confirm_change also applies a case when delegation is on.
-  tool_texts = merge(var.ava_spec.tools, [for _ in local.delegation_on : {
+  tool_texts = merge(local.base_tool_texts, local.investigation_texts)
+  investigation_texts = merge({}, [for _ in local.investigation_on : {
+    (var.investigation_ava.result_tool.name) = {
+      description        = var.investigation_ava.result_tool.description
+      input_instructions = var.investigation_ava.result_tool.input_instructions
+      output_instruction = var.investigation_ava.result_tool.output_instruction
+    }
+  }]...)
+  base_tool_texts = merge(var.ava_spec.tools, [for _ in local.delegation_on : {
     (var.delegation.check_tool.name) = {
-      description        = var.delegation.check_tool.description
+      description        = local.investigation ? var.investigation_ava.check_tool.description : var.delegation.check_tool.description
       input_instructions = var.delegation.check_tool.input_instructions
-      output_instruction = var.delegation.check_tool.output_instruction
+      output_instruction = local.investigation ? var.investigation_ava.check_tool.output_instruction : var.delegation.check_tool.output_instruction
     }
     prepare_case = var.delegation.case_tool
     confirm_change = merge(var.ava_spec.tools["confirm_change"], {
@@ -143,10 +166,18 @@ locals {
     { name = "ProcedureId", type = "string", direction = "Input", undisclosed = false, enum = [for p in var.delegation_procedures : p.id], description = "${var.delegation.input_types["procedure_id"]} ${join("; ", [for p in var.delegation_procedures : "${p.id}: ${p.label}"])}" },
     { name = "Determination", type = "string", direction = "Input", undisclosed = false, enum = ["not_required", "required", "more_information_needed"], description = var.delegation.input_types["determination"] },
   ] : []
+  # The task_id an earlier pending_review answer returned. Added only with the version 2 tools.
+  investigation_input_types = local.investigation ? [
+    { name = "TaskId", type = "string", direction = "Input", undisclosed = false, enum = null, description = var.investigation_ava.result_tool.input_instructions[0] },
+  ] : []
 
   # Mirrors module 04's check_prior_authorization output contract.
   delegated_object_types = merge({}, [for _ in local.delegation_on : {
     DelegatedCheckResult = { status = "string", reason_code = "string", determination = "string", explanation = "string", case_offer = "boolean" }
+  }]...)
+  # Mirrors module 04's investigation_response contract (schemas/investigation_response.schema.json).
+  investigation_object_types = merge({}, [for _ in local.investigation_on : {
+    InvestigationCheckResult = { version = "integer", status = "string", determination = "string", reason_code = "string", message = "string", message_id = "string", task_id = "string", case_offer = "boolean" }
   }]...)
 
   # Every input type a known tool can use. Only the types the AVA's tools use are
@@ -196,7 +227,7 @@ locals {
 
   role = local.delegated ? "${var.ava_spec.role} ${var.delegation.role}" : var.ava_spec.role
 
-  instructions = concat(var.ava_spec.instructions, local.delegated ? var.delegation.instructions : [], [
+  instructions = concat(var.ava_spec.instructions, local.delegated ? (local.investigation ? var.investigation_ava.instructions : var.delegation.instructions) : [], [
     "${var.ava_spec.red_flag_instruction} ${join(", ", var.red_flags)}.",
     # Genesys Cloud mechanism, not story: the calling flow transfers only after the AVA exits.
     "Whenever request_handoff succeeds, your next action is escalate_to_human_agent. Don't send a message first and don't ask anything else.",
@@ -218,7 +249,7 @@ resource "terraform_data" "ava_definition" {
   input = sha256(jsonencode({
     spec      = var.ava_spec, red_flags = var.red_flags, self_service = var.self_service,
     services  = var.appointment_services, tools = local.all_tool_shapes, texts = local.tool_texts,
-    types     = [local.input_types, local.object_types, local.delegated_input_types, local.delegated_object_types],
+    types     = [local.input_types, local.object_types, local.delegated_input_types, local.delegated_object_types, local.investigation_input_types, local.investigation_object_types],
     role      = local.role, instructions = local.instructions,
     structure = filesha256("${path.module}/ava.tf"), # wording or wiring changes in this file also need a new version
   }))
@@ -316,7 +347,7 @@ resource "genesyscloud_agentic_virtual_agent_version" "patient" {
     }
 
     dynamic "types" {
-      for_each = concat(local.input_types, local.delegated_input_types)
+      for_each = concat(local.input_types, local.delegated_input_types, local.investigation_input_types)
       content {
         name        = types.value.name
         type        = types.value.type
@@ -328,7 +359,7 @@ resource "genesyscloud_agentic_virtual_agent_version" "patient" {
     }
 
     dynamic "types" {
-      for_each = merge(local.object_types, local.delegated_object_types)
+      for_each = merge(local.object_types, local.delegated_object_types, local.investigation_object_types)
       content {
         name      = types.key
         type      = "object"

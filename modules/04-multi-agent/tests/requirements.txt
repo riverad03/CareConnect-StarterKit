@@ -5,4 +5,4 @@ jsonschema==4.26.0
 bedrock-agentcore[a2a]==1.26.0
 a2a-sdk[http-server]==0.3.26
 httpx==0.28.1
-moto[s3]==5.2.4
+moto[s3,dynamodb]==5.2.4

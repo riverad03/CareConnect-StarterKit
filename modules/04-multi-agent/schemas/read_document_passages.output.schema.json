@@ -1,0 +1,77 @@
+{
+  "title": "read_document_passages output",
+  "description": "The passages and where they sit. start and end count characters in the whole document, and the interval is half-open.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_alias",
+    "version",
+    "source_type",
+    "age_days",
+    "passages"
+  ],
+  "properties": {
+    "document_alias": {
+      "type": "string",
+      "pattern": "^doc_[0-9a-f]{10}$",
+      "description": "A stable name for one document inside this task. It means nothing outside the task."
+    },
+    "version": {
+      "type": "integer"
+    },
+    "source_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "age_days": {
+      "type": "integer",
+      "description": "How many days old the document is (0 or more), worked out when the tool runs. The system also checks freshness itself."
+    },
+    "passages": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "title": "passage",
+        "description": "one passage",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "passage_id",
+          "start",
+          "end",
+          "text",
+          "context_before",
+          "context_after"
+        ],
+        "properties": {
+          "passage_id": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "context_before": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "context_after": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "withheld": {
+      "type": "integer",
+      "description": "How many matching passages the safety check withheld. Their content is not shown and they can't be cited."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+ "status": "ok",
+ "task_id": "tsk_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+ "stop_reason": "packet_submitted",
+ "tool_calls": 3,
+ "model_turns": 3,
+ "tokens": 120
+}

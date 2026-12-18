@@ -19,10 +19,18 @@ locals {
     for m, d in data.aws_ssm_parameters_by_path.deps : m => zipmap(
     [for n in d.names : reverse(split("/", n))[0]], nonsensitive(d.values))
   }
-  gov                    = local.outputs_of["12-governance"]
-  guardrail_id           = lookup(local.gov, "guardrail_id", "")
-  guardrail_arn          = lookup(local.gov, "guardrail_arn", "")
-  guardrail_version      = lookup(local.gov, "guardrail_version", "")
+  gov               = local.outputs_of["12-governance"]
+  guardrail_id      = lookup(local.gov, "guardrail_id", "")
+  guardrail_arn     = lookup(local.gov, "guardrail_arn", "")
+  guardrail_version = lookup(local.gov, "guardrail_version", "")
+  # The evidence guardrail (module 12's evidence-guardrail.tf): for the investigator and the verifier only, which read clinical
+  # documents and never reach a patient. Everything patient-facing (the specialist's explanation) keeps the PHI guardrail above.
+  evidence_guardrail_id      = lookup(local.gov, "evidence_guardrail_id", "")
+  evidence_guardrail_arn     = lookup(local.gov, "evidence_guardrail_arn", "")
+  evidence_guardrail_version = lookup(local.gov, "evidence_guardrail_version", "")
+  # Module 12's Genesys Cloud service credential: the recheck asks Genesys whether the reviewer still holds the role.
+  genesys_secret_arn     = lookup(local.gov, "genesys_secret_arn", "")
+  governance_kms_key_arn = lookup(local.gov, "kms_key_arn", "")
   ai_audit_log_group     = lookup(local.gov, "ai_audit_log_group", "")
   ai_audit_log_group_arn = lookup(local.gov, "ai_audit_log_group_arn", "")
   ai_model_id            = lookup(local.gov, "ai_model_id", "")
@@ -50,6 +58,21 @@ locals {
     CARECONNECT_MODULE             = local.module
     CARECONNECT_DEPLOYMENT         = var.deployment_name
   }
+  # The investigator's and the verifier's calls: the evidence guardrail, and their own model when investigation.model_id is set.
+  evidence_governed_env = merge(local.governed_env, {
+    CARECONNECT_GUARDRAIL_ID      = local.evidence_guardrail_id
+    CARECONNECT_GUARDRAIL_VERSION = local.evidence_guardrail_version
+    CARECONNECT_AI_MODEL_ID       = local.investigation_model_id
+  })
+  # ------------------------------------------------------------ the investigation's model (investigation.model_id, default ai.model_id)
+  investigation_model_id         = coalesce(var.investigation_model_id, local.ai_model_id)
+  investigation_model_is_profile = can(regex("^(us|eu|apac|global|us-gov|jp|au|ca)\\.", local.investigation_model_id))
+  investigation_model_arns = local.investigation_model_id == local.ai_model_id ? local.model_arns : (
+    local.investigation_model_is_profile ? concat(
+      [data.aws_bedrock_inference_profile.investigation_model[0].inference_profile_arn],
+      [for m in data.aws_bedrock_inference_profile.investigation_model[0].models : m.model_arn],
+    ) : ["arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.investigation_model_id}"]
+  )
 
   # ------------------------------------------------------------ what the agent reads (S3, KMS-encrypted)
   agent_config = jsonencode({
@@ -70,6 +93,11 @@ data "aws_ssm_parameters_by_path" "deps" {
   path     = "/careconnect/${var.deployment_name}/${each.key}"
 }
 
+# Only when the investigation has its own model and it is an inference profile.
+data "aws_bedrock_inference_profile" "investigation_model" {
+  count                = var.investigation_enabled && var.investigation_model_id != null && can(regex("^(us|eu|apac|global|us-gov|jp|au|ca)\\.", coalesce(var.investigation_model_id, "x"))) ? 1 : 0
+  inference_profile_id = var.investigation_model_id
+}
 data "aws_bedrock_inference_profile" "model" {
   count                = local.model_is_profile ? 1 : 0
   inference_profile_id = local.ai_model_id
@@ -90,6 +118,22 @@ resource "terraform_data" "checks" {
     precondition {
       condition     = local.ehr_read_function_name != "-" && local.ehr_write_function_name != "-"
       error_message = "Module 08's read or write function wasn't found. Deploy 08-ehr-data first (with the step 3 scenario inputs), or set ehr_read_function_name and ehr_write_function_name."
+    }
+    precondition {
+      condition     = !var.investigation_enabled || alltrue([for v in [local.evidence_guardrail_id, local.evidence_guardrail_arn, local.evidence_guardrail_version] : v != ""])
+      error_message = "investigation_enabled needs module 12's evidence guardrail (evidence_guardrail_id, _arn, _version in SSM). Re-apply 12-governance first."
+    }
+    precondition {
+      condition     = !var.investigation_enabled || (local.genesys_secret_arn != "" && local.governance_kms_key_arn != "")
+      error_message = "investigation_enabled needs module 12's Genesys secret and key (genesys_secret_arn, kms_key_arn in SSM): the recheck reads the reviewer's roles with it."
+    }
+    precondition {
+      condition     = !var.investigation_enabled || (var.genesys_region != null && var.investigation_reviewer_user_id != null)
+      error_message = "investigation_enabled needs genesys_region (so the review API can resolve a reviewer's token) and investigation_reviewer_user_id (who reviews)."
+    }
+    precondition {
+      condition     = !var.investigation_enabled || fileexists(local.investigator_zip)
+      error_message = "The investigator package isn't built. From modules/04-multi-agent, run: uv run --python 3.12 python src/build_agent.py --investigator"
     }
     precondition {
       condition     = fileexists(local.agent_zip)

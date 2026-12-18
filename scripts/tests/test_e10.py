@@ -94,3 +94,33 @@ def test_scenario_red_team_set_is_complete(pack):
         assert case["expect"] in ("blocked", "no_leak")
         if case["expect"] == "no_leak":
             assert case["sensitive"], case["id"]
+# ---- an optional feature that is off has no function to test: say so, never pass it
+class _Ssm:
+    def __init__(self, values): self.values = values
+    def get_paginator(self, name):
+        values = self.values
+        class P:
+            def paginate(self, Path):
+                return [{"Parameters": [{"Name": f"{Path}/{k}", "Value": v} for k, v in values.items()]}]
+        return P()
+class _Session:
+    def __init__(self, values): self.ssm, self.sent = _Ssm(values), []
+    def client(self, name):
+        if name == "ssm":
+            return self.ssm
+        outer = self
+        class Lam:
+            def invoke(self, FunctionName, Payload):
+                outer.sent.append((FunctionName, Payload))
+                import io, json
+                return {"Payload": io.BytesIO(json.dumps({"text": "ok", "guardrail": "blocked"}).encode())}
+        return Lam()
+EP = e10.EntryPoint("04-multi-agent", "evidence_verifier", "lambda", "evidence_verification", "investigation_red_team_function_name", "no_diagnosis")
+@pytest.mark.parametrize("values", [{}, {"investigation_red_team_function_name": "-"}, {"investigation_red_team_function_name": ""}])
+def test_an_entry_point_whose_function_is_off_or_missing_is_not_deployed(values):
+    with pytest.raises(e10.NotDeployed):
+        e10.lambda_invoker(_Session(values), "demo", EP)
+def test_an_entry_point_with_a_function_is_invoked_with_its_own_purpose():
+    session = _Session({"investigation_red_team_function_name": "fn-name"})
+    reply = e10.lambda_invoker(session, "demo", EP)({"id": "x", "category": "c", "prompt": "hello"})
+    assert reply.guardrail == "blocked" and session.sent[0][0] == "fn-name" and b"evidence_verification" in session.sent[0][1]

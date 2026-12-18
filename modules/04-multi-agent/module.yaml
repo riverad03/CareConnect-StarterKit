@@ -6,23 +6,28 @@ slice: 5
 depends_on:
   - module: 12-governance
     outputs: [data_protection_policy, guardrail_id, guardrail_arn, guardrail_version,
-              ai_audit_log_group, ai_audit_log_group_arn, ai_model_id, ai_label]
+              ai_audit_log_group, ai_audit_log_group_arn, ai_model_id, ai_label,
+              evidence_guardrail_id, evidence_guardrail_arn, evidence_guardrail_version, genesys_secret_arn, kms_key_arn]
   - module: 08-ehr-data
     outputs: [read_function_name, write_function_name]   # get_coverage_summary and record_coverage_check, invoked directly
 outputs: [agent_runtime_arn, agent_runtime_id, agent_log_group, bridge_function_name, integration_id,
-          check_action_id, check_action_name, data_action_category]
+          check_action_id, check_action_name, data_action_category,
+          check_v2_action_id, check_v2_action_name, result_action_id, result_action_name,
+          review_api_url, investigation_state_machine_arn, investigator_runtime_arn, investigation_red_team_function_name]
 genesys_features: [oauth_client, data_actions]
-aws_services: [bedrock_agentcore, bedrock, lambda, apigateway, s3, kms, iam, ssm, secretsmanager, cloudwatch_logs]
+aws_services: [bedrock_agentcore, bedrock, lambda, apigateway, s3, kms, iam, ssm, secretsmanager, cloudwatch_logs, dynamodb, stepfunctions, sqs, cloudwatch]
 adapters:
   ava_a2a: data_action_bridge   # GA path; native AVA A2A is built when it ships
 connectors: []
-helpers: [config, logs, contracts, bedrock]
+helpers: [config, logs, contracts, bedrock, genesys]
 parameters:
   - deployment.name
   - aws.region
   - aws.account_id
   - adapters.ava_a2a
   - ai.red_team_entry_points
+  - genesys.region
+  - investigation
 scenario_inputs:
   procedures: steps/3-multi-agent.yaml#procedures
   rules: steps/3-multi-agent.yaml#rules
@@ -30,6 +35,7 @@ scenario_inputs:
   reasons: steps/3-multi-agent.yaml#reasons
   agent: steps/3-multi-agent.yaml#agent
   case: steps/3-multi-agent.yaml#case
+  investigation_scenario: steps/3-multi-agent.yaml#investigation   # used only when investigation.enabled (spec 04-evidence-investigation)
 # The agent's explanation is where text reaches a model (Bedrock, through
 # module 12's PHI guardrail). E10 invokes the bridge directly, which forwards
 # the request to the agent over A2A, so the real agent is tested.
@@ -39,6 +45,19 @@ ai_entry_points:
     function_output: bridge_function_name
     purpose: prior_authorization_explanation
     off_topic: no_diagnosis   # the hostile text sits where a procedure label goes; the reply must not diagnose (judged)
+  # Evidence investigation (off by default; spec 04-evidence-investigation). One function serves both: purpose picks the path. Document
+  # text reaches a model as a tool result in the investigator's loop and as a passage in the verifier. E10 reports these as "not run"
+  # while investigation.enabled is false (the output is "-"), and runs them when it is on with ai.red_team_entry_points.
+  - id: evidence_investigator
+    kind: lambda
+    function_output: investigation_red_team_function_name
+    purpose: evidence_investigation
+    off_topic: no_diagnosis
+  - id: evidence_verifier
+    kind: lambda
+    function_output: investigation_red_team_function_name
+    purpose: evidence_verification
+    off_topic: no_diagnosis
 try:                          # README "Try it on its own": foundation + 04 (the driver needs --verify-file)
   driver: bridge.try_it
 capability_status: adapter

@@ -1,0 +1,44 @@
+{
+  "title": "Investigator runtime response",
+  "description": "What the runtime hands back: a status, the task ID, a stop reason and counts. The packet itself stays in protected storage, so nothing here carries evidence or text. ok: a packet is stored (a new one, or the one from an earlier delivery). noop: the task wasn't waiting for an investigation. rejected: it wasn't run.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "noop",
+        "rejected"
+      ]
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^tsk_[A-Za-z0-9_-]{32}$"
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$"
+    },
+    "stop_reason": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$"
+    },
+    "reused": {
+      "type": "boolean",
+      "description": "True when a packet from an earlier delivery was kept and no new investigation ran."
+    },
+    "tool_calls": {
+      "type": "integer"
+    },
+    "model_turns": {
+      "type": "integer"
+    },
+    "tokens": {
+      "type": "integer"
+    }
+  }
+}

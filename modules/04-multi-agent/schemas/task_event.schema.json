@@ -1,0 +1,62 @@
+{
+  "title": "Task event (evidence investigation)",
+  "description": "One append-only record per state change of an investigation task. IDs, states, reason codes and versions only: no document text, no query, no excerpt, no reviewer wording. seq is the task's version after the change, so each change has exactly one event and a replayed change can't write a second one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "seq",
+    "at",
+    "from_state",
+    "to_state",
+    "reason_code",
+    "policy_version"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^tsk_[A-Za-z0-9_-]{32}$"
+    },
+    "seq": {
+      "type": "integer",
+      "description": "The task's version after this change. 1 is the creation event."
+    },
+    "at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC."
+    },
+    "from_state": {
+      "type": "string",
+      "pattern": "^[A-Z_]{1,20}$",
+      "description": "The earlier state, or NEW for the creation event."
+    },
+    "to_state": {
+      "type": "string",
+      "enum": [
+        "RECEIVED",
+        "CHECKED",
+        "QUEUED",
+        "INVESTIGATING",
+        "VALIDATING",
+        "VERIFYING",
+        "REVIEW_PENDING",
+        "RECHECKING",
+        "DECIDED",
+        "NEEDS_INFO",
+        "UNRESOLVED",
+        "FAILED",
+        "EXPIRED"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$"
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$",
+      "description": "The rules version the task runs under (the config object's S3 version ID)."
+    }
+  }
+}

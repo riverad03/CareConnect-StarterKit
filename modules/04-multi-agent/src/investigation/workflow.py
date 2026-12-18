@@ -1,0 +1,74 @@
+"""What each Step Functions task does. The state machine only sequences these; every decision stays in the pipeline.
+    advance        run the automatic steps (start, investigate, validate, verify) until the task waits for a person or ends
+    register_wait  the state machine pauses here. Keep its wait token, and release it at once if the person has already decided
+    resume         a person decided: apply it, recheck, and (if it holds) send the unchanged request to the specialist
+    expire         the wait ran out: EXPIRED, which is not an answer
+    release_wait   the review API calls this after it records a decision, to wake the paused execution
+Payloads in and out are a task ID and a state name. Nothing the model or a person wrote ever passes through the execution history.
+"""
+from __future__ import annotations
+import re
+from datetime import datetime
+from typing import Any, Callable, Optional
+from careconnect_lib import logs
+from .engine import Engine
+from .pipeline import Pipeline
+from .reviews import ReviewStore, StaleReview
+from .store import TaskStore, epoch
+from .waits import WaitStore
+_TASK = re.compile(r"^tsk_[A-Za-z0-9_-]{32}$")
+SendSuccess = Callable[[str, dict], None]            # (wait token, output) -> None
+def _task_id(event: Any) -> str:
+    task_id = event.get("task_id") if isinstance(event, dict) else None
+    if not isinstance(task_id, str) or not _TASK.match(task_id):
+        raise ValueError("the event has no valid task_id")
+    return task_id
+class Workflow:
+    def __init__(self, *, pipeline: Pipeline, tasks: TaskStore, reviews: ReviewStore, waits: WaitStore, engine: Engine,
+                 send_success: SendSuccess, clock: Callable[[], datetime], wait_ttl_seconds: int):
+        self.pipeline, self.tasks, self.reviews, self.waits, self.engine = pipeline, tasks, reviews, waits, engine
+        self.send_success, self.clock, self.wait_ttl = send_success, clock, int(wait_ttl_seconds)
+    def _out(self, task_id: str) -> dict:
+        task = self.tasks.get(task_id)
+        return {"task_id": task_id, "state": task.state if task else "UNKNOWN"}
+    def advance(self, event: Any) -> dict:
+        task_id = _task_id(event)
+        self.pipeline.advance(task_id)
+        return self._out(task_id)
+    def register_wait(self, event: Any) -> None:
+        task_id = _task_id(event)
+        token = event.get("token") if isinstance(event, dict) else None
+        if not isinstance(token, str) or not token:
+            raise ValueError("the event has no wait token")
+        self.waits.put(task_id, token, epoch(self.clock()) + self.wait_ttl)
+        task, review = self.tasks.get(task_id), self.reviews.get(task_id)
+        # A decision may have landed before the pause began (or the task already moved on): release at once, so nothing waits for a call that already happened.
+        if task is None or task.state != "REVIEW_PENDING" or (review is not None and review.status != "pending"):
+            self.release_wait(task_id)
+    def release_wait(self, task_id: str) -> bool:
+        """Wake the paused execution, once. False when nothing was waiting or the pause had already ended."""
+        token = self.waits.take(task_id)
+        if token is None:
+            return False
+        try:
+            self.send_success(token, {"task_id": task_id})
+        except Exception as exc:                          # the execution timed out or was stopped: nothing to wake
+            logs.warning("investigation_workflow", outcome="release_failed", task_id=task_id, error_type=type(exc).__name__)
+            return False
+        logs.info("investigation_workflow", outcome="released", task_id=task_id)
+        return True
+    def resume(self, event: Any) -> dict:
+        task_id = _task_id(event)
+        self.pipeline.resume(task_id)
+        return self._out(task_id)
+    def expire(self, event: Any) -> dict:
+        task_id = _task_id(event)
+        self.waits.take(task_id)                          # the pause is over; the token is useless now
+        task = self.engine.expire_review(task_id, self.clock())
+        review = self.reviews.get(task_id)
+        if task is not None and task.state == "EXPIRED" and review is not None and review.status == "pending":
+            try:
+                self.reviews.invalidate(task_id, expected_version=review.version, reason_code="expired", now=self.clock())
+            except StaleReview:
+                pass                                       # a decision landed at the same moment; the task is EXPIRED, so it won't be applied
+        return self._out(task_id)

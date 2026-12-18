@@ -7,6 +7,9 @@ locals {
   bridge_function_name = "${local.prefix}-pa-bridge"
   bridge_files = merge(
     { for f in fileset("${path.module}/../src", "bridge/**/*.py") : f => file("${path.module}/../src/${f}") },
+    # The version 2 route imports the investigation package and the policy rules lazily. Added only when the investigation is on, so
+    # with it off the package is exactly the version 1 package.
+    local.inv ? { for f in setunion([for g in local.bridge_investigation_globs : fileset("${path.module}/../src", g)]...) : f => file("${path.module}/../src/${f}") } : {},
     { for f in fileset("${path.module}/../lib", "careconnect_lib/*.py") : f => file("${path.module}/../lib/${f}") },
     { for f in fileset("${path.module}/../schemas", "*.schema.json") : "schemas/${f}" => file("${path.module}/../schemas/${f}") },
   )
@@ -134,7 +137,7 @@ resource "aws_lambda_function" "bridge" {
   kms_key_arn      = aws_kms_key.agent.arn
 
   environment {
-    variables = {
+    variables = merge({
       AGENT_RUNTIME_ARN         = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn
       EHR_READ_FUNCTION         = local.ehr_read_function_name
       EHR_WRITE_FUNCTION        = local.ehr_write_function_name
@@ -142,12 +145,12 @@ resource "aws_lambda_function" "bridge" {
       BRIDGE_CONFIG             = local.bridge_config
       CARECONNECT_DEPLOYMENT    = var.deployment_name
       RED_TEAM_ENABLED          = tostring(var.ai_red_team_entry_points)
-    }
+    }, local.inv ? merge(local.investigation_env, { INVESTIGATION_ENABLED = tostring(var.investigation_admit_new_requests) }) : {})
   }
 
   tracing_config {
     mode = "Active"
   }
 
-  depends_on = [aws_cloudwatch_log_group.bridge, terraform_data.checks, aws_iam_role_policy.bridge]
+  depends_on = [aws_cloudwatch_log_group.bridge, terraform_data.checks, aws_iam_role_policy.bridge, aws_iam_role_policy.bridge_investigation]
 }

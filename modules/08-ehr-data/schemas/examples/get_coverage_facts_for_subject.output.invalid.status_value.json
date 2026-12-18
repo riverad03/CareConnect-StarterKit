@@ -1,0 +1,13 @@
+{
+ "status": "ok",
+ "plan_id": "plan_a",
+ "subject_key": "sk_0123456789abcdef0123456789abcdef",
+ "facts": [
+  {
+   "id": "fact_one",
+   "status": "yes",
+   "source": "structured",
+   "as_of": null
+  }
+ ]
+}

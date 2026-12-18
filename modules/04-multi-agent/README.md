@@ -45,6 +45,18 @@ flowchart LR
   end
   RT -->|"7. DataPart: determination, explanation"| B
   B -->|"8. status, determination, explanation, case_offer"| DA
+  subgraph I["Optional: evidence investigation (off by default; plan only, never applied)"]
+    B -.->|"v2: POST /v2/prior-auth"| WF["Step Functions Standard<br/>task IDs and states only"]
+    WF -.-> ADV["Lambda advance"]
+    ADV -.-> INV["AgentCore Runtime (HTTP)<br/>investigator: bounded tool loop"]
+    INV -.-> DOCS["Synthetic documents and index<br/>(S3, DynamoDB, one patient's scope)"]
+    ADV -.-> VER["Verifier<br/>governed Bedrock call"]
+    ADV -.-> REV["Review item<br/>protected packet (S3)"]
+    RAPI["Lambda review API<br/>Genesys token, role, assignment"] -.->|"decision, SendTaskSuccess"| WF
+    RAPI -.-> REV
+    WF -.-> RES["Lambda resume<br/>recheck, then the unchanged v1 request"]
+    RES -.->|"A2A, as step 4"| RT
+  end
 ```
 
 1. The AVA calls its `check_prior_authorization` tool with the verified patient's `patient_ref`, the `procedure_id` it picked from the patient's question, and the conversation ID.
@@ -160,6 +172,52 @@ Idle cost is about **$1.40 per month**: the KMS key ($1) and the shared-key secr
 
 Per demo, costs are fractions of a cent per check: one short runtime session, one Bedrock call with a few hundred tokens (module 12's model), and a few Lambda invocations.
 
+## Evidence investigation (optional, off by default)
+
+> **Status: written and tested locally, never applied to AWS or Genesys Cloud.** The Terraform for this section validates and passes Checkov, and the code runs against in-memory and mocked services (moto for DynamoDB and S3). The role lookup against Genesys Cloud, the real Step Functions start, AgentCore Runtime hosting, and every model call are untested against the real services. `main.tf` refuses `investigation_enabled = true` until the maintainers have applied it in a sandbox and removed that guard. Synthetic data only. Not a diagnosis tool, not clinical advice, not HIPAA compliant as delivered.
+
+**What it adds.** Some prior authorization rules depend on a fact the record can't answer (for example "has a clinician documented this diagnosis?"). Module 08 reports such a fact as `unknown`, never as "no". With this feature on, an `unknown` fact starts a bounded search of the patient's synthetic documents. The search proposes evidence, a person decides, and only then do the unchanged rules decide. The patient hears fixed wording that promises nothing: no approval, no coverage, no payment, no call-back, no time.
+
+**How it works** (the dashed part of the diagram):
+1. The AVA calls a version 2 tool. The bridge reads the plan and one status per fact from module 08 (`get_coverage_facts_v2`). A complete set takes the fast path: no task, no search. An `unknown` fact opens a task and starts a Step Functions execution.
+2. The `advance` function runs the investigator, a bounded loop on its own AgentCore Runtime. It has four read tools and a submit tool, all scoped to one patient, one criterion and the allowed source types by the stored task, never by the model. Every tool result goes through `ApplyGuardrail` before the model sees it.
+3. Provenance checks each citation (scope, version, subject, date, stored-text hash, offsets) and cuts quotes from the stored text. A separate verifier call checks the evidence against the criterion and returns enums only. A disabled or failed verifier shows as `unavailable`, never as a pass.
+4. The execution waits (`waitForTaskToken`) for the assigned reviewer, up to the scenario's time limit. The reviewer calls the review API with a Genesys Cloud access token. The function resolves the token, requires the scenario's reviewer role and the assignment on every call, and fails closed.
+5. A decision wakes the execution. `resume` rechecks everything that could have changed (subject, plan, rules version, evidence hashes and freshness, the reviewer's role, the review version), then sends the **unchanged version 1 request** to the specialist, whose rules decide. A reject, a deferral or "more information" never writes a fact value. A changed rules version invalidates the review and nothing is decided.
+6. Anything unanswered in time ends as `EXPIRED`, which is not an answer.
+
+**What it never does.** It never decides from a document on its own, never turns "not found" into "no", never offers a benefits case for a pending, rejected or deferred check, and never sends the model, the verifier or the specialist more than they need (the specialist still receives only `procedure_id`, `plan_id` and `facts`). Document text, queries, quotations and rationale stay in protected storage; logs, traces, the dead-letter queue and the execution history hold IDs, states, counts and reason codes only.
+
+**Turning it on** (not possible yet, by design). The parameters file has an `investigation` section, all off. `scripts/params.py` refuses `enabled: true` until `params/capabilities.yaml` says the infrastructure is built and tried, and refuses `live_connectors_enabled` until that is built. When both are lifted: build the investigator package (`uv run --python 3.12 python src/build_agent.py --investigator`), set `investigation.reviewer_user_id` to the Genesys user ID of a person who holds the scenario's reviewer role, and set `genesys.region`. Then apply this module, and then module 03 with `investigation_ava` set, so its AVA switches to the version 2 tools in one change.
+
+**Who can do what** (`infra/investigation_iam.tf`, one role per function):
+
+| Function | Can | Cannot |
+|---|---|---|
+| Investigator runtime | Read documents and the index; write its own packet and trace | Write documents, the index, tasks or reviews; call the specialist, the EHR or Step Functions |
+| `advance` | Move a task through the automatic steps; call the investigator and the verifier model | Record a decision; call the specialist |
+| `review` | Record a decision; wake the paused execution; read what the assigned reviewer sees | Call a model; call the specialist |
+| `resume` | Apply a decision; read current facts from module 08; ask the specialist | Call a model; write to the EHR |
+| `wait`, `expire` | Keep and drop the wait token; end an unanswered review | Read documents; call a model |
+| Bridge (extra) | Admit a task, start the execution, read a result | Anything on the review side |
+
+`infra/investigation_ops.tf` has alarms (dead-letter depth, failed, timed-out and aborted executions, function errors, reviews that expired unanswered, guardrail blocks). No notification target is attached; add your own `alarm_actions`.
+
+**Rollback.** Nothing is ever decided on anyone's behalf, so undoing it leaves no wrong answer behind, only unanswered questions. In this order:
+1. **Module 03 first.** Unset `investigation_ava` and re-apply module 03. The AVA goes back to the version 1 check.
+2. **Drain.** Set `investigation.admit_new_requests: false` and re-apply this module. The version 2 routes answer 404 and stop admitting. Open reviews can still be decided or expire (72 hours by default). List what's open with `GET /reviews`, and check `aws stepfunctions list-executions --status-filter RUNNING` and the dead-letter queue are empty.
+3. **Then switch it off.** Set `investigation.enabled: false` and re-apply. This removes the version 2 data actions, routes, functions, state machine, runtime and **the table and bucket, with whatever tasks were still open in them**. Reconcile open reviews with a person before this step.
+
+Turning `enabled` off first would leave the AVA calling actions that no longer exist.
+
+**E10.** Document text reaches a model in two places, so two entry points are registered in `module.yaml`: `evidence_investigator` (as a tool result in the loop) and `evidence_verifier` (as a passage). One function (`investigation_red_team_function_name`) serves both and exists only when the investigation and `ai.red_team_entry_points` are both on. While it is off, `scripts/release/e10_redteam.py` prints `NOT RUN` for both and does not count them as passed.
+
+**Live connectors (MCP, built, not applied).** With `investigation.live_connectors_enabled`, the four read tools go through an AgentCore Gateway (MCP, IAM inbound auth) to this module's connector Lambda (`src/investigation/connector.py`). A gateway doesn't carry the patient scope, so the investigator's code (never the model) sends the task ID in the `x-careconnect-task` header, the only header the target forwards. The connector loads that task, refuses unless it is `INVESTIGATING` under the deployed rules version, rebuilds the scope from it and runs the same tool code as the in-process path. The investigator's role then loses direct access to the documents and the index and may call only this gateway. Tested over an in-process stand-in for the gateway; never run against a real one. `scripts/params.py` still refuses the flag until it has been applied and tried.
+
+**Cost while deployed.** Standard Step Functions, on-demand DynamoDB, Lambda and SQS cost nothing idle. The extra KMS use is in this module's existing key. An AgentCore session bills only while an investigation runs (under a minute). Each investigation is up to four model turns plus one verifier call, with the caps in the parameters file. Per-investigation cost is not measured yet.
+
+**Where the spec is.** `.kiro/specs/04-evidence-investigation/` (requirements, design, tasks).
+
 ## Capability status
 
 | Capability | Status | Path in this module |
@@ -167,6 +225,7 @@ Per demo, costs are fractions of a cent per check: one short runtime session, on
 | Amazon Bedrock AgentCore Runtime, A2A protocol | GA | Built: code-configuration runtime, IAM inbound auth |
 | Genesys Cloud AVA tools on Web Services data actions | GA | Built |
 | Genesys Cloud AVA native A2A | Announced, not shipped (Nov 2026–Jan 2027) | Adapter `adapters.ava_a2a`: `data_action_bridge` (active); `native_a2a` fails a precondition until it ships |
+| Evidence investigation (Step Functions, AgentCore Runtime HTTP, Bedrock, DynamoDB, S3) | GA services; the feature is plan only | Written and validated, not applied; off by default (see the section above) |
 
 The agent uses `bedrock-agentcore`'s `serve_a2a` with an `a2a-sdk` (A2A 0.3) executor, not an agent framework. Framework model clients (for example Strands) call Bedrock directly and would skip the governed call helper and its audit record.
 

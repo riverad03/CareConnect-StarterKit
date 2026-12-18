@@ -1,0 +1,20 @@
+{
+  "title": "get_document_metadata input",
+  "description": "What kind of document this is and whether a later version exists. There is no field for a patient, subject, tenant or criterion: the server fixes those, and a call that includes one is refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_alias",
+    "version"
+  ],
+  "properties": {
+    "document_alias": {
+      "type": "string",
+      "pattern": "^doc_[0-9a-f]{10}$",
+      "description": "A stable name for one document inside this task. It means nothing outside the task."
+    },
+    "version": {
+      "type": "integer"
+    }
+  }
+}

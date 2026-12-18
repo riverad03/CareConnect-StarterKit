@@ -1,0 +1,40 @@
+{
+  "title": "Dead letter record (evidence investigation)",
+  "description": "What is kept when a task step fails for good. IDs, a state, a reason code, an attempt count and the error's class name. Never a message, a document, a query or an excerpt, because a dead-letter queue is read by operators who must not see patient text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "state",
+    "reason_code",
+    "attempts",
+    "at"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^tsk_[A-Za-z0-9_-]{32}$"
+    },
+    "state": {
+      "type": "string",
+      "pattern": "^[A-Z_]{1,20}$",
+      "description": "The state the task was in when the step failed."
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$"
+    },
+    "attempts": {
+      "type": "integer"
+    },
+    "error_type": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+      "description": "The exception's class name, never its message."
+    },
+    "at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

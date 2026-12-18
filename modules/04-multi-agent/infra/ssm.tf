@@ -9,6 +9,17 @@ locals {
     check_action_id      = genesyscloud_integration_action.check.id
     check_action_name    = genesyscloud_integration_action.check.name
     data_action_category = local.data_action_category
+    # "-" when the evidence investigation is off (an SSM parameter can't be empty); module 03 reads these when it switches its AVA.
+    check_v2_action_id   = var.investigation_enabled ? genesyscloud_integration_action.investigation["check_v2"].id : "-"
+    check_v2_action_name = var.investigation_enabled ? genesyscloud_integration_action.investigation["check_v2"].name : "-"
+    result_action_id     = var.investigation_enabled ? genesyscloud_integration_action.investigation["result"].id : "-"
+    result_action_name   = var.investigation_enabled ? genesyscloud_integration_action.investigation["result"].name : "-"
+    # The reviewer-facing API and the workflow, "-" while the investigation is off.
+    review_api_url                  = var.investigation_enabled ? aws_apigatewayv2_api.reviews[0].api_endpoint : "-"
+    investigation_state_machine_arn = var.investigation_enabled ? aws_sfn_state_machine.investigation[0].arn : "-"
+    investigator_runtime_arn        = var.investigation_enabled ? aws_bedrockagentcore_agent_runtime.investigator[0].agent_runtime_arn : "-"
+    # The E10 entry point; "-" unless the investigation and ai.red_team_entry_points are both on. scripts/release/e10_redteam.py reports "-" as not run.
+    investigation_red_team_function_name = local.red_team ? aws_lambda_function.investigation["redteam"].function_name : "-"
   }
 }
 

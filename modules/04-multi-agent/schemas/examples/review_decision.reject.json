@@ -1,0 +1,4 @@
+{
+ "action": "reject_candidate",
+ "expected_version": 1
+}

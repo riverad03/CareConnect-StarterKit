@@ -43,7 +43,7 @@ class FakeLambda:
             if self.verify_status == "matched":
                 out["patient_ref"] = REF
         else:
-            body = {"status": "ok", "determination": "required", "explanation": EXPLANATION, "case_offer": True}
+            body = {"status": "ok", "determination": "required", "explanation": getattr(self, "explanation", EXPLANATION), "case_offer": True}
             out = {"statusCode": self.bridge_status, "body": json.dumps(body)}
         return {"Payload": io.BytesIO(json.dumps(out).encode())}
 
@@ -60,7 +60,8 @@ class FakeSecrets:
 
 class FakeSession:
     def __init__(self, lam, by_module=None):
-        self.clients = {"ssm": FakeSSM(by_module if by_module is not None else {"04-multi-agent": M04, "08-ehr-data": M08}),
+        self.clients = {"ssm": FakeSSM(by_module if by_module is not None else {"04-multi-agent": M04, "08-ehr-data": M08,
+                                                                               "12-governance": {"ai_label": "AI-generated:"}}),
                         "lambda": lam, "secretsmanager": FakeSecrets()}
 
     def client(self, name):
@@ -130,3 +131,14 @@ def test_missing_outputs_exit_2(tmp_path):
     only_04 = {"04-multi-agent": M04}
     assert try_it.run(args(verify_file(tmp_path)), session=FakeSession(FakeLambda(), by_module=only_04), out=lines.append) == 2
     assert "module 08 isn't deployed for try" in lines[0]
+
+def test_it_says_when_the_explanation_is_the_fixed_text_not_the_models(tmp_path):
+    lam = FakeLambda()
+    lam.explanation = "Your plan needs approval in advance for this."      # no AI label: the model call failed or was blocked
+    lines = []
+    try_it.run(args(verify_file(tmp_path)), session=FakeSession(lam), out=lines.append)
+    assert "the scenario's fixed text" in lines[-1] and "written by the model" not in lines[-1] and "Your plan" not in lines[-1]
+def test_it_says_when_the_model_wrote_the_explanation(tmp_path):
+    lines = []
+    try_it.run(args(verify_file(tmp_path)), session=FakeSession(FakeLambda()), out=lines.append)
+    assert "written by the model, AI-labeled" in lines[-1]

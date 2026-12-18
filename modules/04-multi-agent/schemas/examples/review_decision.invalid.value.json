@@ -1,0 +1,6 @@
+{
+ "action": "accept_value",
+ "value": "yes",
+ "rationale": "x",
+ "expected_version": 1
+}

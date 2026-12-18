@@ -47,3 +47,10 @@ case = { offer_for = ["required", "more_information_needed"] }
 
 # Direct red-team requests to the bridge (eval E10). Turn on only in a test deployment.
 ai_red_team_entry_points = false
+# Evidence investigation (optional; plan only, never applied). Leave these out. main.tf refuses investigation_enabled = true until the
+# maintainers have applied it in a sandbox. See the README section "Evidence investigation".
+# investigation_enabled                 = false
+# investigation_admit_new_requests      = true
+# investigation_reviewer_user_id        = "00000000-0000-0000-0000-000000000000"   # a Genesys Cloud user ID (staff), from your org
+# genesys_region                        = "us-east-1"
+# investigation_protected_retention_days = 30

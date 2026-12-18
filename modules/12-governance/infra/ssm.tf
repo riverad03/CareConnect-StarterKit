@@ -18,6 +18,10 @@ locals {
     ai_model_id            = var.ai_model_id
     ai_label               = var.ai_label
     harness_system_prompt  = var.harness_system_prompt
+    # Document-reading calls that never reach a patient (infra/evidence-guardrail.tf): module 04's investigator and verifier only.
+    evidence_guardrail_id      = aws_bedrock_guardrail.evidence.guardrail_id
+    evidence_guardrail_arn     = aws_bedrock_guardrail.evidence.guardrail_arn
+    evidence_guardrail_version = aws_bedrock_guardrail_version.evidence.version
     # Release harness judge only (infra/eval-guardrail.tf); no module role may use it.
     eval_guardrail_id      = aws_bedrock_guardrail.eval.guardrail_id
     eval_guardrail_version = aws_bedrock_guardrail_version.eval.version

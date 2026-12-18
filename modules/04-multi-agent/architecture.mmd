@@ -17,3 +17,15 @@ flowchart LR
   end
   RT -->|"7. DataPart: determination, explanation"| B
   B -->|"8. status, determination, explanation, case_offer"| DA
+  subgraph I["Optional: evidence investigation (off by default; plan only, never applied)"]
+    B -.->|"v2: POST /v2/prior-auth"| WF["Step Functions Standard<br/>task IDs and states only"]
+    WF -.-> ADV["Lambda advance"]
+    ADV -.-> INV["AgentCore Runtime (HTTP)<br/>investigator: bounded tool loop"]
+    INV -.-> DOCS["Synthetic documents and index<br/>(S3, DynamoDB, one patient's scope)"]
+    ADV -.-> VER["Verifier<br/>governed Bedrock call"]
+    ADV -.-> REV["Review item<br/>protected packet (S3)"]
+    RAPI["Lambda review API<br/>Genesys token, role, assignment"] -.->|"decision, SendTaskSuccess"| WF
+    RAPI -.-> REV
+    WF -.-> RES["Lambda resume<br/>recheck, then the unchanged v1 request"]
+    RES -.->|"A2A, as step 4"| RT
+  end

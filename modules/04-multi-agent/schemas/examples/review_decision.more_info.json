@@ -1,0 +1,5 @@
+{
+ "action": "request_information",
+ "rationale": "Need the imaging report.",
+ "expected_version": 2
+}

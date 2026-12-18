@@ -1,0 +1,27 @@
+{
+  "title": "investigation_result input (version 2 re-entry)",
+  "description": "What the AVA's tool sends to ask again about an earlier check. The task ID is only a handle: the bridge also requires the verified patient reference to belong to that task, so a task ID alone returns nothing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "patient_ref",
+    "task_id",
+    "conversation_id"
+  ],
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference from module 08's verify_patient."
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^tsk_[A-Za-z0-9_-]{32}$",
+      "description": "The task_id an earlier pending_review response returned."
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

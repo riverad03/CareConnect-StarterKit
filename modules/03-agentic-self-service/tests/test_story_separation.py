@@ -38,7 +38,7 @@ def test_every_tool_is_worded_by_the_scenario():
     assert "local.tool_texts[tools.key].output_instruction" in ava_tf
     # Every tool's wording is the scenario's: step 2's tools, or step 3's delegation texts.
     assert "var.ava_spec.tools," in ava_tf
-    assert "description        = var.delegation.check_tool.description" in ava_tf
+    assert "var.delegation.check_tool.description" in ava_tf and "var.investigation_ava.check_tool.description" in ava_tf
     assert "prepare_case = var.delegation.case_tool" in ava_tf
 
 
@@ -61,10 +61,10 @@ def test_delegated_tools_only_with_module_04():
     ava_tf = (MODULE / "infra" / "ava.tf").read_text(encoding="utf-8")
     ssm_tf = (MODULE / "infra" / "ssm.tf").read_text(encoding="utf-8")
     assert 'delegated         = var.delegation != null && local.delegate_action.id != ""' in main_tf
-    assert "delegated_tool_shapes = merge({}, [for _ in local.delegation_on : {" in ava_tf
+    assert "delegated_base_shapes = merge({}, [for _ in local.delegation_on : {" in ava_tf
     assert "concat(var.self_service.intents, local.delegated_intents)" in ssm_tf
     # The delegated tools take the patient reference and conversation ID from the flow, never the patient.
-    block = ava_tf.split("delegated_tool_shapes = merge({}, [for _ in local.delegation_on : {", 1)[1].split("}]...)", 1)[0]
+    block = ava_tf.split("delegated_base_shapes = merge({}, [for _ in local.delegation_on : {", 1)[1].split("}]...)", 1)[0]
     assert block.count('patient_ref     = { type = "PatientRef", source = "External" }') == 2
     assert block.count('conversation_id = { type = "ConversationId", source = "External" }') == 2
 
@@ -79,3 +79,35 @@ def test_flow_inputs_come_from_the_flow():
 def test_ava_is_published_for_production():
     ava_tf = (MODULE / "infra" / "ava.tf").read_text(encoding="utf-8")
     assert 'status   = "ProductionReady"' in ava_tf
+
+# ---- module 04's evidence investigation: the AVA switches to the version 2 tools only when everything lines up
+def test_the_version_2_tools_need_real_action_ids_and_the_scenarios_wording():
+    main_tf = (MODULE / "infra" / "main.tf").read_text(encoding="utf-8")
+    line = next(l for l in main_tf.splitlines() if l.strip().startswith("investigation ") and "var.investigation_ava != null" in l)
+    assert "local.delegated" in line                                        # needs the delegation too
+    assert '!contains(["", "-"], local.check_v2_action.id)' in line         # "-" is what module 04 publishes while it is off
+    assert '!contains(["", "-"], local.result_action.id)' in line
+    # A missing output means off, never a crash or a half switch.
+    assert 'lookup(local.delegate_outputs, "check_v2_action_id", "-")' in main_tf
+def test_version_1_is_what_the_ava_uses_unless_the_switch_is_on():
+    ava_tf = (MODULE / "infra" / "ava.tf").read_text(encoding="utf-8")
+    assert "target = local.investigation ? local.check_v2_action : local.delegate_action" in ava_tf
+    assert 'local.investigation ? "InvestigationCheckResult" : "DelegatedCheckResult"' in ava_tf
+    assert "local.investigation ? var.investigation_ava.instructions : var.delegation.instructions" in ava_tf
+    # The extra tool and its types exist only with the switch.
+    assert "investigation_shapes = merge({}, [for _ in local.investigation_on : {" in ava_tf
+    assert "investigation_object_types = merge({}, [for _ in local.investigation_on : {" in ava_tf
+    assert "investigation_input_types = local.investigation ? [" in ava_tf
+def test_the_result_tool_takes_the_patient_and_conversation_from_the_flow_and_only_the_task_id_from_the_model():
+    ava_tf = (MODULE / "infra" / "ava.tf").read_text(encoding="utf-8")
+    block = ava_tf.split("investigation_shapes = merge({}, [for _ in local.investigation_on : {", 1)[1].split("}]...)", 1)[0]
+    assert 'patient_ref     = { type = "PatientRef", source = "External" }' in block
+    assert 'conversation_id = { type = "ConversationId", source = "External" }' in block
+    assert 'task_id         = { type = "TaskId", source = "ToolInput" }' in block
+    assert block.count("ToolInput") == 1
+def test_the_response_type_declares_module_4s_version_2_fields():
+    # The list is checked against module 04's schema by scripts/tests/test_investigation_contract_sync.py (a module can't read another's files).
+    ava_tf = (MODULE / "infra" / "ava.tf").read_text(encoding="utf-8")
+    line = next(l for l in ava_tf.splitlines() if "InvestigationCheckResult = {" in l)
+    assert set(re.findall(r"(\w+) = \"", line.split("{", 1)[1])) == {
+        "version", "status", "determination", "reason_code", "message", "message_id", "task_id", "case_offer"}

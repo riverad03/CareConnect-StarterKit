@@ -35,11 +35,33 @@ data "aws_iam_policy_document" "kms" {
     condition {
       test     = "ArnLike"
       variable = "kms:EncryptionContext:aws:logs:arn"
-      values = [
+      values = concat([
         "arn:${local.partition}:logs:${local.region}:${local.account_id}:log-group:/aws/lambda/${local.prefix}-*",
         "arn:${local.partition}:logs:${local.region}:${local.account_id}:log-group:/aws/apigateway/${local.prefix}-*",
         "arn:${local.partition}:logs:${local.region}:${local.account_id}:log-group:/aws/bedrock-agentcore/runtimes/${local.runtime_name}-*",
-      ]
+        ], var.investigation_enabled ? [
+        "arn:${local.partition}:logs:${local.region}:${local.account_id}:log-group:/aws/vendedlogs/states/${local.prefix}-*",
+        "arn:${local.partition}:logs:${local.region}:${local.account_id}:log-group:/aws/bedrock-agentcore/runtimes/${local.investigator_runtime_name}-*",
+      ] : [])
+    }
+  }
+  # Evidence investigation only: Step Functions encrypts its execution history (task IDs, states and one-time wait tokens) with this key.
+  dynamic "statement" {
+    for_each = var.investigation_enabled ? [1] : []
+    content {
+      sid       = "StepFunctionsEncryptsHistoryForThisStateMachine"
+      effect    = "Allow"
+      resources = ["*"]
+      actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+      principals {
+        type        = "Service"
+        identifiers = ["states.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "kms:EncryptionContext:aws:states:stateMachineArn"
+        values   = [local.state_machine_arn]
+      }
     }
   }
 }

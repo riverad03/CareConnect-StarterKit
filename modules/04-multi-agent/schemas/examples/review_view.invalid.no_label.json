@@ -1,0 +1,34 @@
+{
+ "task_ref": "tsk_AAAA\u2026ZZZZ",
+ "criterion_id": "knee_osteoarthritis",
+ "policy_version": "v1.abc",
+ "candidate": "supports_true",
+ "review_version": 1,
+ "evidence": [
+  {
+   "id": "e1",
+   "side": "support",
+   "document": "ortho_note_p1",
+   "version": 1,
+   "passage": "p2",
+   "start": 24,
+   "end": 74,
+   "source_type": "specialist_note",
+   "date": "2026-08-20",
+   "passage_text": "Imaging confirms degenerative joint disease of the right knee.",
+   "quote": "Imaging confirms degenerative joint disease of the right knee.",
+   "interpretation": "Confirms the condition."
+  }
+ ],
+ "gaps": [],
+ "verifier": {
+  "status": "supported",
+  "findings": [
+   {
+    "evidence": "e1",
+    "status": "supported",
+    "flags": []
+   }
+  ]
+ }
+}

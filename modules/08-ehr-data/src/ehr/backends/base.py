@@ -34,6 +34,10 @@ class EhrBackend(Protocol):
     def get_grant(self, grant_id: str, now: int) -> Optional[str]:
         """The patient ID for a live follow-up grant, else None."""
 
+    # Subject index (module 04): subject_key -> patient ID, so a review task kept longer than a session can re-read facts
+    def put_subject(self, subject_key: str, patient_id: str) -> None: ...
+    def get_subject(self, subject_key: str) -> Optional[str]:
+        """The patient ID an operation earlier indexed under this opaque key, else None."""
     # Records
     def get_resource(self, patient_id: str, resource_type: str, resource_id: str) -> Optional[dict]: ...
 

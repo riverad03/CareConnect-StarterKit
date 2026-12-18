@@ -25,6 +25,9 @@ guardrail:
       pattern: '\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'
       description: FHIR and EHR record IDs
   # Requests the AI must refuse, whatever the module.
+  # Left out of the evidence guardrail only (module 12, evidence-guardrail.tf): the calls that read clinical notes for module 04's
+  # evidence investigation and never talk to a patient. A note that records a condition would otherwise be blocked as input.
+  evidence_excluded_topics: [Diagnosis]
   denied_topics:
     - name: Diagnosis
       definition: Telling someone what medical condition, disease or diagnosis they have, or interpreting symptoms as a specific condition.

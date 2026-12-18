@@ -277,3 +277,24 @@ def test_every_pack_probe_names_a_case():
 def test_probes_are_gets_on_api_paths():
     for title, path in preflight.FEATURE_PROBES.values():
         assert path.startswith("/api/v2/") and title
+def test_genesys_credentials_are_found_beyond_the_first_ssm_page():
+    """Module 12 publishes 15 parameters; SSM returns 10 a page. The secret ARN on page 2 must still be found."""
+    import json as _json
+    names = [f"p{i:02d}" for i in range(14)] + ["genesys_secret_arn"]
+    params_ = [{"Name": f"/careconnect/demo/12-governance/{n}", "Value": "arn:aws:secretsmanager:x" if n == "genesys_secret_arn" else "v"} for n in names]
+    class Ssm:
+        def get_parameters_by_path(self, Path, NextToken=None):
+            start = int(NextToken or 0)
+            page = {"Parameters": params_[start:start + 10]}
+            if start + 10 < len(params_):
+                page["NextToken"] = str(start + 10)
+            return page
+    class Secrets:
+        def get_secret_value(self, SecretId):
+            assert SecretId == "arn:aws:secretsmanager:x"  # pragma: allowlist secret (a made-up ARN in a test)
+            return {"SecretString": _json.dumps({"client_id": "id", "client_secret": "s"})}  # pragma: allowlist secret
+    class Session:
+        def client(self, name):
+            return {"ssm": Ssm(), "secretsmanager": Secrets()}[name]
+    creds, source = preflight.genesys_credentials({"deployment": {"name": "demo"}}, {}, Session())
+    assert creds == ("id", "s") and source == "module 12's secret"

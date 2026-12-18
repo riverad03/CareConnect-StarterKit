@@ -47,6 +47,8 @@ logs.register_safe_fields("determination", "a2a_fields", "agent_status", "covera
 logs.set_context(module="04-multi-agent")
 
 API_KEY_HEADER = "x-careconnect-key"
+V2_ROUTE_KEY = "POST /v2/prior-auth"   # version 2 (evidence investigation); version 1 stays on "POST /prior-auth"
+V2_RESULT_ROUTE_KEY = "POST /v2/prior-auth/result"
 _API_KEY_TTL_SECONDS = 300
 _api_key_cache: dict[str, Any] = {"value": None, "loaded_at": 0.0}
 A2A_TIMEOUT_SECONDS = 15  # Genesys Cloud data actions time out after about 20 seconds
@@ -247,12 +249,25 @@ def is_http_event(event: Any) -> bool:
     return isinstance(event, dict) and "requestContext" in event and "headers" in event
 
 
-def handle_http(event: dict, expected_key: Callable[[], str] = _expected_api_key, **kwargs: Any) -> dict:
+def handle_http(event: dict, expected_key: Callable[[], str] = _expected_api_key, v2_context: Optional[Callable[[], Any]] = None, **kwargs: Any) -> dict:
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
     supplied = headers.get(API_KEY_HEADER, "")
     if not supplied or not hmac.compare_digest(supplied.encode(), expected_key().encode()):
         logs.warning("pa_bridge", outcome="unauthorized")
         return _http(401, {"error": "unauthorized"})
+    if event.get("routeKey") in (V2_ROUTE_KEY, V2_RESULT_ROUTE_KEY):
+        # Evidence investigation (spec 04-evidence-investigation), off by default. Imported only here: this package's zip
+        # doesn't ship `investigation` until the feature is built into it, so version 1 must never need it. The key check
+        # above runs first, so an unauthenticated caller learns nothing about whether the feature is on.
+        try:
+            from investigation import routes
+            from investigation.settings import Settings
+        except ImportError:
+            return _http(404, {"error": "not found"})   # the feature isn't in this package: same answer as "off"
+        body = event.get("body") or ""
+        if event.get("isBase64Encoded"):
+            body = base64.b64decode(body).decode("utf-8")
+        return _http(*routes.dispatch(event["routeKey"], body, Settings.from_env(), v2_context or _v2_context))
     raw = event.get("body") or ""
     if event.get("isBase64Encoded"):
         raw = base64.b64decode(raw).decode("utf-8")
@@ -286,3 +301,40 @@ class RedTeamDisabled(RuntimeError):
 
 def red_team_enabled() -> bool:
     return config.get("RED_TEAM_ENABLED", "false").strip().lower() == "true"
+# ----------------------------------------------------------------- version 2: the real context (built on first use)
+@lru_cache(maxsize=1)
+def _v2_context() -> Any:
+    """Everything check_v2 and result_v2 need, wired to AWS. Built only when the version 2 route is on and called, so version 1
+    never depends on it. Untested against AWS: tests inject their own context."""
+    import boto3
+    from datetime import datetime, timezone
+    from investigation import runtime_app
+    from investigation.bridge_v2 import Context
+    from investigation.coordinator import Coordinator
+    from investigation.documents import S3PacketStore
+    from investigation.engine import Engine, NullDeadLetters
+    from investigation.store import DynamoTaskStore
+    cfg, version = runtime_app.load_scenario_config()
+    scenario, settings = cfg["investigation"], bridge_config()
+    store = DynamoTaskStore(config.get("INVESTIGATION_TABLE"))
+    workflow, arn = boto3.client("stepfunctions"), config.get("INVESTIGATION_STATE_MACHINE_ARN")
+    def coverage(patient_ref: str) -> dict:
+        response = boto3.client("lambda").invoke(
+            FunctionName=config.get("EHR_READ_FUNCTION"),
+            Payload=json.dumps({"operation": "get_coverage_facts_v2", "input": {"patient_ref": patient_ref}}).encode())
+        if response.get("FunctionError"):
+            raise RuntimeError("module 08 coverage read failed")
+        return json.loads(response["Payload"].read())
+    def specialist(request: dict) -> dict:
+        reply = reply_data(invoke_agent(a2a_message(request), session_id(None)))
+        if reply is None or "error" in reply:
+            raise RuntimeError("agent refused the request")
+        return reply
+    return Context(
+        tenant=config.get("CARECONNECT_DEPLOYMENT"), procedure_ids=settings["procedure_ids"], case_offer_for=settings["case_offer_for"],
+        coordinator=Coordinator.from_config(cfg), engine=Engine(store, NullDeadLetters()), store=store,
+        packets=S3PacketStore(config.get("INVESTIGATION_BUCKET")), reasons=cfg["reasons"], messages=scenario["messages"], policy_version=version,
+        ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600 * 2, coverage=coverage, legacy=lambda request: check(request),
+        specialist=specialist, record=record_check,
+        on_admitted=lambda task: workflow.start_execution(stateMachineArn=arn, name=task.task_id, input=json.dumps({"task_id": task.task_id})),
+        clock=lambda: datetime.now(timezone.utc))

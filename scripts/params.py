@@ -183,6 +183,17 @@ def validate(params: Any, schema: dict | None = None, capabilities: dict | None 
         findings.append("ehr.backend: external_fhir needs connectors.external_fhir.enabled: true and a base_url")
     if backend != "external_fhir" and external.get("base_url"):
         findings.append("connectors.external_fhir.base_url: set, but ehr.backend isn't external_fhir")
+    investigation = resolved.get("investigation", {})
+    if not investigation.get("enabled"):
+        for name in ("verifier_enabled", "live_connectors_enabled"):
+            if investigation.get(name):
+                findings.append(f"investigation.{name}: needs investigation.enabled: true")
+    if investigation.get("enabled") and not capabilities.get("investigation", {}).get("deploy_built"):
+        findings.append("investigation.enabled: the infrastructure for this feature is a plan only and hasn't been applied or tested "
+                        "(params/capabilities.yaml investigation.deploy_built). Leave it false")
+    if investigation.get("live_connectors_enabled") and not capabilities.get("investigation", {}).get("live_connectors_built"):
+        findings.append("investigation.live_connectors_enabled: not built yet (the AgentCore Gateway target is a plan, "
+                        "untested). Use the built-in local tools: leave it false")
     channel = resolved.get("channels", {}).get("reminder")
     reminders = resolved.get("reminders", {})
     if channel == "voice" and not reminders.get("caller_id_number"):

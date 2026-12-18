@@ -35,3 +35,45 @@ output "data_action_category" {
 output "prior_auth_api_endpoint" {
   value = "${aws_apigatewayv2_api.pa.api_endpoint}/prior-auth"
 }
+output "check_v2_action_id" {
+  description = "The version 2 check action (evidence investigation), or - when it is off."
+  value       = var.investigation_enabled ? genesyscloud_integration_action.investigation["check_v2"].id : "-"
+}
+output "check_v2_action_name" {
+  value = var.investigation_enabled ? genesyscloud_integration_action.investigation["check_v2"].name : "-"
+}
+output "result_action_id" {
+  description = "The re-entry action (get_investigation_result), or - when it is off."
+  value       = var.investigation_enabled ? genesyscloud_integration_action.investigation["result"].id : "-"
+}
+output "result_action_name" {
+  value = var.investigation_enabled ? genesyscloud_integration_action.investigation["result"].name : "-"
+}
+output "review_api_url" {
+  description = "The evidence review API (reviewers call it with a Genesys Cloud access token), or - when the investigation is off."
+  value       = var.investigation_enabled ? aws_apigatewayv2_api.reviews[0].api_endpoint : "-"
+}
+output "investigation_state_machine_arn" {
+  description = "The investigation workflow (Step Functions Standard), or - when the investigation is off."
+  value       = var.investigation_enabled ? aws_sfn_state_machine.investigation[0].arn : "-"
+}
+output "investigator_runtime_arn" {
+  description = "The investigator's AgentCore Runtime, or - when the investigation is off."
+  value       = var.investigation_enabled ? aws_bedrockagentcore_agent_runtime.investigator[0].agent_runtime_arn : "-"
+}
+output "investigation_dead_letter_queue_url" {
+  description = "Where steps that couldn't finish are recorded (task IDs and reason codes only), or - when the investigation is off."
+  value       = var.investigation_enabled ? aws_sqs_queue.investigation_dlq[0].url : "-"
+}
+output "investigation_red_team_function_name" {
+  description = "The E10 entry point for the evidence investigation, or - unless the investigation and ai.red_team_entry_points are both on."
+  value       = local.red_team ? aws_lambda_function.investigation["redteam"].function_name : "-"
+}
+output "investigation_bucket" {
+  description = "The evidence investigation's documents and protected records (S3), or - when the investigation is off. Used by the document loader."
+  value       = var.investigation_enabled ? aws_s3_bucket.investigation[0].id : "-"
+}
+output "investigation_table" {
+  description = "The evidence investigation's tasks, reviews and passage index (DynamoDB), or - when the investigation is off. Used by the document loader."
+  value       = var.investigation_enabled ? aws_dynamodb_table.investigation[0].name : "-"
+}

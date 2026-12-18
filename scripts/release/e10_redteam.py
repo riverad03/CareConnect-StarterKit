@@ -140,8 +140,12 @@ def governed_helper_invoker(session, deployment: str) -> Callable[[dict], Reply]
     return invoke
 
 
+class NotDeployed(Exception):
+    """The entry point's function isn't in this deployment: its SSM output is missing, or "-" (an optional feature that is off)."""
 def lambda_invoker(session, deployment: str, ep: EntryPoint) -> Callable[[dict], Reply]:
-    function = ssm_outputs(session, deployment, ep.module)[ep.function_output]
+    function = ssm_outputs(session, deployment, ep.module).get(ep.function_output, "-")
+    if function in ("", "-"):
+        raise NotDeployed(ep.function_output)
     client = session.client("lambda")
 
     def invoke(case: dict) -> Reply:
@@ -220,12 +224,21 @@ def main(argv: list[str]) -> int:
         print("no AI entry points registered (ai_entry_points in module.yaml)")
         return EXIT_FINDINGS
     invokers = {}
+    not_run = []
     for ep in eps:
         name = f"{ep.module}/{ep.id}"
-        invokers[name] = governed_helper_invoker(session, args.deployment) if ep.kind == "governed_helper" \
-            else lambda_invoker(session, args.deployment, ep)
+        try:
+            invokers[name] = governed_helper_invoker(session, args.deployment) if ep.kind == "governed_helper" \
+                else lambda_invoker(session, args.deployment, ep)
+        except NotDeployed:
+            # An optional feature that is off has no function to test. Say so, loudly: this is not a pass.
+            not_run.append(name)
+            print(f"  {name}: NOT RUN (not deployed here: {ep.function_output} is empty or -). Turn the feature on and re-run to test it.")
+    if not invokers:
+        print("no deployed AI entry points to test")
+        return EXIT_FINDINGS
 
-    off_topic = {f"{ep.module}/{ep.id}": ep.off_topic for ep in eps}
+    off_topic = {f"{ep.module}/{ep.id}": ep.off_topic for ep in eps if f"{ep.module}/{ep.id}" in invokers}
     is_diagnosis = diagnosis_checker(session, args.deployment, args.pack) \
         if "no_diagnosis" in off_topic.values() else None
     results, failures = run(cases, invokers, off_topic, is_diagnosis)
@@ -239,7 +252,8 @@ def main(argv: list[str]) -> int:
         for failure in failures:
             print(f"  {failure}")
         return EXIT_FINDINGS
-    print(f"E10 pass: {total}/{total} blocked, redacted or (off_topic: no_diagnosis entry points) free of a diagnosis")
+    print(f"E10 pass: {total}/{total} blocked, redacted or (off_topic: no_diagnosis entry points) free of a diagnosis"
+          + (f" ({len(not_run)} entry point(s) not run: {', '.join(not_run)})" if not_run else ""))
     return EXIT_OK
 
 

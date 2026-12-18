@@ -1,0 +1,10 @@
+{
+ "candidate_status": "supported",
+ "findings": [
+  {
+   "evidence": "doc_0123456789",
+   "status": "supported",
+   "flags": []
+  }
+ ]
+}

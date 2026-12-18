@@ -1,0 +1,16 @@
+{
+ "document_alias": "doc_0123456789",
+ "version": 1,
+ "source_type": "specialist_note",
+ "passages": [
+  {
+   "passage_id": "p2",
+   "start": 20,
+   "end": 50,
+   "text": "Knee osteoarthritis confirmed.",
+   "context_before": "Intro.",
+   "context_after": ""
+  }
+ ],
+ "age_days": 120
+}

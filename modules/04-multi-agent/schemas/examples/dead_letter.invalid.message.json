@@ -1,0 +1,1 @@
+{"task_id": "tsk_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "state": "INVESTIGATING", "reason_code": "step_error", "attempts": 1, "error_message": "table careconnect-x not found for patient", "at": "2026-10-27T14:00:00Z"}

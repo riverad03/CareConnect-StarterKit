@@ -1,0 +1,6 @@
+{
+ "action": "accept_value",
+ "value": "true",
+ "rationale": "The specialist's note confirms it.",
+ "expected_version": 1
+}

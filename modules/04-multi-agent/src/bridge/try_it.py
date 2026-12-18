@@ -37,6 +37,7 @@ from .handler import API_KEY_HEADER   # the header the bridge checks, so the dri
 
 MODULE = "04-multi-agent"
 EHR_MODULE = "08-ehr-data"
+GOVERNANCE_MODULE = "12-governance"
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
 EXAMPLE = SCHEMAS / "examples" / "check_prior_authorization.input.ok.json"
 
@@ -138,7 +139,13 @@ def run(args: argparse.Namespace, session: Any = None, out: Callable[[str], None
     result = json.loads(reply.get("body") or "{}")
     out(f"bridge: status {result.get('status')}; determination {result.get('determination')}; "
         f"case offered: {'yes' if result.get('case_offer') else 'no'}")
-    out(f"explanation: {len(result.get('explanation') or '')} characters (AI-generated, not shown)")
+    # The agent puts module 12's AI label in front of text the model wrote. Without it, the patient got the scenario's fixed reason
+    # text, because the model call failed or the guardrail blocked it (the AI audit log says which). Either way the text isn't shown.
+    explanation = result.get("explanation") or ""
+    label = outputs(session, args.deployment, GOVERNANCE_MODULE).get("ai_label", "AI-generated")
+    source = "written by the model, AI-labeled" if explanation.startswith(label) else \
+        "the scenario's fixed text: the model call failed or was blocked (check module 12's AI audit log)"
+    out(f"explanation: {len(explanation)} characters, {source}; not shown")
     return 0 if result.get("status") == "ok" else 1
 
 

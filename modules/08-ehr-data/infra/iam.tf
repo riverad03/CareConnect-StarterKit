@@ -179,16 +179,16 @@ data "aws_iam_policy_document" "read" {
     resources = [aws_dynamodb_table.ehr.arn]
   }
 
-  # The read function writes one kind of item: verification sessions.
+  # The read function writes two kinds of item: verification sessions and the opaque subject index (module 04).
   statement {
-    sid       = "CreateSessionsOnly"
+    sid       = "CreateSessionsAndSubjectIndexOnly"
     effect    = "Allow"
     actions   = ["dynamodb:PutItem"]
     resources = [aws_dynamodb_table.ehr.arn]
     condition {
       test     = "ForAllValues:StringLike"
       variable = "dynamodb:LeadingKeys"
-      values   = ["SESSION#*"]
+      values   = ["SESSION#*", "SUBJECT#*"]
     }
   }
 

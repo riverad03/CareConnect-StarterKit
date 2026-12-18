@@ -1,0 +1,1 @@
+{"doc_id": "note_one", "version": 2, "subject_key": "sk_0123456789abcdef0123456789abcdef", "source_type": "progress_note", "date": "2025-11-02", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "length": 120, "passages": [{"id": "p1", "start": 0, "end": 50}, {"id": "p2", "start": 52, "end": 120}]}

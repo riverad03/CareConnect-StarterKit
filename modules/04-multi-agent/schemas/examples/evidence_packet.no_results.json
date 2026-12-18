@@ -1,0 +1,10 @@
+{
+ "criterion_id": "knee_osteoarthritis",
+ "assessment": "unknown",
+ "support": [],
+ "contradictions": [],
+ "gaps": [
+  "No document mentions the condition."
+ ],
+ "stop_reason": "no_results"
+}

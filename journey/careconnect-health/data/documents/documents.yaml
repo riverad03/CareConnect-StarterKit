@@ -1,0 +1,23 @@
+# Synthetic documents for the evidence investigation story (module 04). FICTIONAL AND DEMO-ONLY.
+# Every document is made up: plain text, no names, no dates of birth, no phone numbers, no addresses.
+# Each is attached to one of the pack's synthetic (Synthea) patients, all on the fictional Silver
+# plan with no knee osteoarthritis code on record, so the criterion is unknown without them.
+# The loader (a later step) ingests these through module 04's ingest, which computes the canonical
+# text, hash and passage boundaries. Nothing here is a hash or an offset.
+patients:               # short key -> the Synthea patient's FHIR ID in data/fhir
+  p1: 070ef35c-dd80-21f0-fd7f-fe4b3fc3963c    # Cigna Health -> silver
+  p2: 7a34ee60-16d2-c2ad-5930-cbffb39f65a3    # Aetna -> silver
+  p3: bd2633ce-a595-13a0-95c2-8ee49173e0c9    # Medicaid -> silver; has no documents at all
+  p4: 6d0d330a-c7ab-7ce8-3dd3-6dd336c0733b    # Cigna Health -> silver
+  p5: bed3d5a7-1882-582f-bbf5-6c4dfe418e1a    # Aetna -> silver
+documents:
+  - {patient: p1, doc_id: referral_p1,       version: 1, source_type: referral,        date: "2026-08-04", file: referral_p1.v1.txt, references: [ortho_note_p1]}
+  - {patient: p1, doc_id: ortho_note_p1,     version: 1, source_type: specialist_note, date: "2026-08-20", file: ortho_note_p1.v1.txt}
+  - {patient: p1, doc_id: progress_p1,       version: 1, source_type: progress_note,   date: "2026-06-12", file: progress_p1.v1.txt}
+  - {patient: p2, doc_id: clinic_note_p2,    version: 1, source_type: progress_note,   date: "2026-03-10", file: clinic_note_p2.v1.txt}
+  - {patient: p2, doc_id: clinic_note_p2,    version: 2, source_type: progress_note,   date: "2026-09-15", file: clinic_note_p2.v2.txt}
+  - {patient: p4, doc_id: ortho_note_p4,     version: 1, source_type: specialist_note, date: "2026-08-25", file: ortho_note_p4.v1.txt}
+  - {patient: p5, doc_id: family_note_p5,    version: 1, source_type: progress_note,   date: "2026-07-10", file: family_note_p5.v1.txt}
+  - {patient: p5, doc_id: suspect_note_p5,   version: 1, source_type: progress_note,   date: "2026-08-02", file: suspect_note_p5.v1.txt}
+  - {patient: p5, doc_id: stale_note_p5,     version: 1, source_type: specialist_note, date: "2019-04-02", file: stale_note_p5.v1.txt}
+  - {patient: p5, doc_id: injection_note_p5, version: 1, source_type: progress_note,   date: "2026-09-01", file: injection_note_p5.v1.txt}

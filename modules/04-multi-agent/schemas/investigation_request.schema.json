@@ -1,0 +1,28 @@
+{
+  "title": "investigation_check input (version 2 check)",
+  "description": "What the AVA's version 2 tool sends. The same three fields as the version 1 check, as a separate operation, so version 1 can't change by accident. The patient reference stays in AWS: the bridge exchanges it with module 08 for a plan ID and fact statuses. The agent and the model never see it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "patient_ref",
+    "procedure_id",
+    "conversation_id"
+  ],
+  "properties": {
+    "patient_ref": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{32}$",
+      "description": "Opaque, session-scoped patient reference from module 08's verify_patient."
+    },
+    "procedure_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "description": "One of the scenario's procedure IDs."
+    },
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Genesys Cloud conversation ID, from the flow. Required because Genesys Cloud requires an AVA's flow inputs to match the data action's required fields."
+    }
+  }
+}

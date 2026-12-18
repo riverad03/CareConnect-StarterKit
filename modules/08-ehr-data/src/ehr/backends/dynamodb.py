@@ -146,6 +146,12 @@ class DynamoDbBackend:
             return None
         return item["patient_id"]
 
+    # ------------------------------------------------------------ subject index (module 04)
+    def put_subject(self, subject_key: str, patient_id: str) -> None:
+        self.put({"pk": f"SUBJECT#{subject_key}", "sk": "SUBJECT", "patient_id": patient_id})
+    def get_subject(self, subject_key: str) -> Optional[str]:
+        item = self._get(f"SUBJECT#{subject_key}", "SUBJECT")
+        return item["patient_id"] if item else None
     # ------------------------------------------------------------ records
 
     def get_resource(self, patient_id: str, resource_type: str, resource_id: str) -> Optional[dict]:

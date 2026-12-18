@@ -1,0 +1,13 @@
+{
+ "results": [
+  {
+   "document_alias": "doc_0123456789",
+   "version": 1,
+   "passage_id": "p2",
+   "source_type": "specialist_note",
+   "snippet": "Knee osteoarthritis confirmed.",
+   "age_days": 120
+  }
+ ],
+ "next_cursor": "abc"
+}

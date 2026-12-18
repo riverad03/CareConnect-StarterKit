@@ -1,0 +1,31 @@
+{
+  "title": "search_patient_documents input",
+  "description": "Search the documents of the patient this task is about, by words. There is no field for a patient, subject, tenant or criterion: the server fixes those, and a call that includes one is refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "query"
+  ],
+  "properties": {
+    "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Words to look for, for example a condition or a clinician's name."
+    },
+    "source_types": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      },
+      "description": "Only these kinds of document. Optional."
+    },
+    "cursor": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "next_cursor from the previous page of the same search. Optional."
+    }
+  }
+}

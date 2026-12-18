@@ -41,6 +41,12 @@ locals {
   delegate_action   = { id = lookup(local.delegate_outputs, "check_action_id", ""), name = lookup(local.delegate_outputs, "check_action_name", "") }
   delegated         = var.delegation != null && local.delegate_action.id != ""
   delegated_intents = local.delegated ? var.delegation.intents : []
+  # Module 04's evidence investigation publishes "-" for these while it is off. Only real IDs, and the scenario's wording,
+  # switch the AVA to the version 2 tools (rollback order: this module first, then module 04).
+  check_v2_action  = { id = lookup(local.delegate_outputs, "check_v2_action_id", "-"), name = lookup(local.delegate_outputs, "check_v2_action_name", "-") }
+  result_action    = { id = lookup(local.delegate_outputs, "result_action_id", "-"), name = lookup(local.delegate_outputs, "result_action_name", "-") }
+  investigation    = local.delegated && var.investigation_ava != null && !contains(["", "-"], local.check_v2_action.id) && !contains(["", "-"], local.result_action.id)
+  investigation_on = local.investigation ? [true] : []
 
   handoff_config = jsonencode({
     categories          = var.self_service.handoff_categories

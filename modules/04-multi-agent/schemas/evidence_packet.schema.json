@@ -1,0 +1,144 @@
+{
+  "title": "Evidence packet",
+  "description": "What the investigator hands back. It is a proposal for a person to check, not a fact: nothing in it is accepted until an authorized reviewer accepts a specific value. No search result means assessment unknown, never false. Rules a schema can't express (a supports assessment needs support, no result means unknown) are checked in code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "criterion_id",
+    "assessment",
+    "support",
+    "contradictions",
+    "gaps",
+    "stop_reason"
+  ],
+  "properties": {
+    "criterion_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+    },
+    "assessment": {
+      "type": "string",
+      "enum": [
+        "supports_true",
+        "supports_false",
+        "conflicting",
+        "unknown"
+      ]
+    },
+    "support": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "title": "evidence reference",
+        "description": "Where one piece of evidence is. start and end count characters in the whole document (half-open) and must lie inside the named passage. A model never supplies a hash.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "doc",
+          "version",
+          "passage",
+          "start",
+          "end",
+          "interpretation"
+        ],
+        "properties": {
+          "doc": {
+            "type": "string",
+            "pattern": "^doc_[0-9a-f]{10}$",
+            "description": "A stable name for one document inside this task. It means nothing outside the task."
+          },
+          "version": {
+            "type": "integer"
+          },
+          "passage": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "interpretation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What this passage says about the criterion, in the model's words. Kept only in protected review storage."
+          }
+        }
+      }
+    },
+    "contradictions": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "title": "evidence reference",
+        "description": "Where one piece of evidence is. start and end count characters in the whole document (half-open) and must lie inside the named passage. A model never supplies a hash.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "doc",
+          "version",
+          "passage",
+          "start",
+          "end",
+          "interpretation"
+        ],
+        "properties": {
+          "doc": {
+            "type": "string",
+            "pattern": "^doc_[0-9a-f]{10}$",
+            "description": "A stable name for one document inside this task. It means nothing outside the task."
+          },
+          "version": {
+            "type": "integer"
+          },
+          "passage": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "interpretation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What this passage says about the criterion, in the model's words. Kept only in protected review storage."
+          }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "description": "What is missing or unclear."
+    },
+    "stop_reason": {
+      "type": "string",
+      "enum": [
+        "packet_submitted",
+        "conflict",
+        "no_results",
+        "cap_tools",
+        "cap_turns",
+        "cap_time",
+        "cap_tokens",
+        "no_progress",
+        "tool_denied",
+        "unusable_output",
+        "guardrail_blocked",
+        "model_error"
+      ]
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+ "status": "ok",
+ "plan_id": "plan_a",
+ "subject_key": "sk_0123456789abcdef0123456789abcdef",
+ "facts": [
+  {
+   "id": "fact_one",
+   "status": "true",
+   "source": "structured",
+   "as_of": "2025-11-02"
+  },
+  {
+   "id": "fact_two",
+   "status": "unknown",
+   "source": "none",
+   "as_of": null
+  },
+  {
+   "id": "fact_three",
+   "status": "false",
+   "source": "structured",
+   "as_of": "2025-12-01"
+  },
+  {
+   "id": "fact_four",
+   "status": "conflicting",
+   "source": "structured",
+   "as_of": "2025-12-01"
+  }
+ ],
+ "patient_id": "p-001"
+}

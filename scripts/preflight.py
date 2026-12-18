@@ -333,8 +333,7 @@ def genesys_credentials(params: dict, env: dict[str, str], session) -> tuple[Opt
         return (env["GENESYSCLOUD_OAUTHCLIENT_ID"], env["GENESYSCLOUD_OAUTHCLIENT_SECRET"]), "GENESYSCLOUD_* in the shell"
     deployment = params["deployment"]["name"]
     try:
-        page = session.client("ssm").get_parameters_by_path(Path=f"/careconnect/{deployment}/12-governance")
-        arn = next((p["Value"] for p in page.get("Parameters", []) if p["Name"].endswith("/genesys_secret_arn")), None)
+        arn = module_outputs(session, deployment, "12-governance").get("genesys_secret_arn")   # paged: module 12 publishes more than 10
         if not arn:
             return None, f"GENESYSCLOUD_* aren't set and module 12 isn't deployed for '{deployment}'"
         value = json.loads(session.client("secretsmanager").get_secret_value(SecretId=arn)["SecretString"])

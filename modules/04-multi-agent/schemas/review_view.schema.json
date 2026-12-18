@@ -1,0 +1,204 @@
+{
+  "title": "Review view (evidence investigation)",
+  "description": "What an authorized, assigned reviewer sees. It holds document text, so it is only ever returned after the reviewer's role and assignment have been checked on that very call. No patient reference, subject key or patient name is in it. A task with conflicting structured facts and no documents has an empty evidence list.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_ref",
+    "criterion_id",
+    "policy_version",
+    "candidate",
+    "review_version",
+    "evidence",
+    "gaps",
+    "verifier",
+    "ai_label"
+  ],
+  "properties": {
+    "task_ref": {
+      "type": "string",
+      "maxLength": 24,
+      "description": "Masked task reference."
+    },
+    "criterion_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "candidate": {
+      "type": "string",
+      "enum": [
+        "supports_true",
+        "supports_false",
+        "conflicting",
+        "facts_conflict"
+      ],
+      "description": "What the investigation proposes. facts_conflict: structured records disagree; no documents were searched."
+    },
+    "review_version": {
+      "type": "integer"
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "side",
+          "document",
+          "version",
+          "passage",
+          "start",
+          "end",
+          "source_type",
+          "date",
+          "passage_text",
+          "quote",
+          "interpretation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^e[0-9]{1,2}$"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "support",
+              "contradiction"
+            ]
+          },
+          "document": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "The document's internal name, so the source viewer can open it."
+          },
+          "version": {
+            "type": "integer"
+          },
+          "passage": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "source_type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "passage_text": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "The whole passage, cut from the stored document."
+          },
+          "quote": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "The cited span, cut from the stored document."
+          },
+          "interpretation": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "What the investigator model said it means. AI-written: shown labeled, never as a finding."
+          }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    "verifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "findings"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "supported",
+            "contradicted",
+            "insufficient",
+            "uncertain",
+            "unavailable"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z_]{1,40}$",
+          "description": "Why it is unavailable. 'unavailable' is never shown as 'passed'."
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "evidence",
+              "status",
+              "flags"
+            ],
+            "properties": {
+              "evidence": {
+                "type": "string",
+                "pattern": "^e[0-9]{1,2}$"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "supported",
+                  "contradicted",
+                  "insufficient",
+                  "uncertain"
+                ]
+              },
+              "flags": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z_]{1,24}$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ai_label": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "Module 12's AI label, shown beside anything a model wrote."
+    },
+    "withheld": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "Passages the safety check withheld from the investigator (by reference). Nothing in them was read or cited; a person may want to look at those documents.",
+      "items": {
+        "type": "string",
+        "pattern": "^doc_[0-9a-f]{10}:[0-9]{1,6}:p[0-9]{1,4}$"
+      }
+    }
+  }
+}

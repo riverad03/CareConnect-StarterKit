@@ -6,7 +6,8 @@ slice: 1
 depends_on: []
 outputs: [data_protection_policy, findings_log_group, genesys_secret_name, genesys_secret_arn, kms_key_arn,
           guardrail_id, guardrail_arn, guardrail_version, ai_audit_log_group, ai_audit_log_group_arn,
-          ai_model_id, ai_label, harness_system_prompt, eval_guardrail_id, eval_guardrail_version]
+          ai_model_id, ai_label, harness_system_prompt, eval_guardrail_id, eval_guardrail_version,
+          evidence_guardrail_id, evidence_guardrail_arn, evidence_guardrail_version]
 genesys_features: [oauth_client, audit_api]   # AI Control Plane setup is a documented UI step (no public API)
 aws_services: [kms, secretsmanager, cloudwatch_logs, ssm, cloudtrail, s3, budgets, bedrock]
 adapters: {}

@@ -1,0 +1,182 @@
+# Tasks: 04-evidence-investigation (extension of module 04)
+
+> Status: **draft for review**. Implements `design.md` and `requirements.md`. Order follows the brief's six phases. **No task deploys, publishes a Genesys flow, provisions a resource or touches real data.** Infrastructure tasks write and validate code only (`terraform fmt`, `validate`, `plan` against no account). Synthetic data only.
+
+## Decisions applied
+- Step Functions Standard owns orchestration. Infra extends `modules/04-multi-agent/infra/`.
+- Reviewer identity is a Genesys Cloud role. Criterion scope is `knee_osteoarthritis` on Silver knee MRI only.
+- The investigator runs in a **second AgentCore Runtime** (Option A).
+- **M08 `get_coverage_facts_v2` is approved** (additive, direct-invocation only; v1 unchanged).
+
+## Conventions
+- Commands run with `PATH=$HOME/Library/Python/3.13/bin:$HOME/.local/bin:$PATH`, from the repo root, using `uv run`.
+- Long output goes to a file and I read its end.
+- After each phase: `uv run scripts/check_all.py > /tmp/check_all.log 2>&1` and read `tail`. Baseline is green (app tests skip, Node 22 missing).
+- Shared helper edits happen in `shared/`, then `uv run scripts/sync_helpers.py`. Never edit `lib/`.
+- Every test that covers a T-case asserts the outcome **and** the prohibited-operation counters.
+- Final report labels each result *mocked*, *sandbox-tested* or *untested*.
+- Stop at the end of each phase for your review.
+
+---
+
+## Phase 1: Baseline, contracts and semantics (R01–R04, R12)
+
+- [x] **1.1 Baseline tests.** Record the current test counts and a hash of every v1 schema file in `modules/04-multi-agent/schemas/` and the M04 bridge and agent source. Add `tests/test_v1_unchanged.py` that fails if any v1 schema changes (T01 guard). *Done when:* the test passes and `check_all` is still green. _Covers: R12, T01._
+  - _Done:_ v1 guard: `tests/test_v1_unchanged.py` pins the SHA-256 of the six v1 schemas, `rules.py` and `explain.py`.
+- [x] **1.2 Fact status contract.** Add `schemas/fact_status.schema.json` (`true|false|unknown|conflicting`, `source`, `as_of`) with ok and invalid examples. Wire into the E6 contract check. _Covers: R02, C1._
+  - _Done:_ `fact_status.schema.json` with 4 valid and 4 invalid examples; `tests/test_fact_status.py`.
+- [x] **1.3 Criteria in the scenario pack.** Add an `investigation:` block to `journey/careconnect-health/steps/3-multi-agent.yaml`: supported criteria (only `knee_osteoarthritis`) with definition, source types and freshness days, review TTL, reviewer role name, patient wording by `message_id`. Caps stay in the parameters file (task 1.7). Add the same block to the `careconnect-labs` pack, wire `scenario_inputs.investigation` in `module.yaml` and a validated `investigation` variable in `infra/variables.tf`, so E3 covers it from the start. No use-case words go into `src/`. Run `uv run scripts/check_scenario_swap.py`. _Covers: R01, R11, D8._
+  - _Done:_ `investigation:` block in both packs; `module.yaml` input `investigation_scenario`; validated Terraform variable. E3 swap passes (the labs pack too).
+- [x] **1.4 M08 `get_coverage_facts_v2` (approved).** In `modules/08-ehr-data/src/ehr/operations.py` add the operation, register it in `DIRECT_ONLY_OPERATIONS`, and add its schema and examples. Rules: matching code → `true`; explicit recorded negative → `false`; sources disagree → `conflicting`; otherwise **`unknown`**. Add tests including a fixture patient with no code (must be `unknown`, never `false`). Leave `get_coverage_summary` untouched. _Covers: R02, D1, T04._
+  - _Done:_ `get_coverage_facts_v2` in M08 (direct-only), schemas, examples, 27 tests, README. `false` comes from a `refuted` Condition. Mutation-checked.
+  - Run M08's tests and `check_contracts.py`.
+  - Update M08's README section for this operation and `module.yaml` if the manifest lists operations.
+- [x] **1.5 `required_criteria` and completeness check.** In `src/investigation/coordinator.py`, derive needed criteria from the existing rule (`unless.fact`) and add `evaluate(...)`, which returns `complete` (with the verified facts) only if every needed criterion is `true` or `false`. It never calls `Rules.decide`: the specialist does (decision A). No second matrix. _Tests:_ T02 (Gold/Bronze: no criteria, zero fetch), T03 (Silver true/false), T04 (Silver unknown → `needs_investigation`). _Covers: R02, R03._
+  - _Done:_ `src/investigation/coordinator.py`, `tests/test_coordinator.py` (incl. a property test that the needed criteria always agree with `Rules.decide`). Stale or undated true/false is set aside as unknown. Mutation-checked.
+- [x] **1.6 Versioned contracts.** Add `investigation_request.v2`, `investigation_response.v2` (`pending_review` has no determination fields, `case_offer:false`), with examples. A test proves a `pending_review` response cannot carry `determination`. _Covers: R12, R11._
+  - _Done:_ 3 schemas (`investigation_request`, `investigation_result_request`, `investigation_response`), `src/investigation/responses.py` builders, `tests/test_responses.py`. Wording that promises approval, payment, a call or a time is refused. Mutation-checked.
+- [x] **1.7 Parameters and flags.** Add `investigation.enabled`, `.verifier_enabled`, `.live_connectors_enabled` (all `false`), caps, freshness and TTL to `params/schema.json` and `params/example.yaml`. Update `module.yaml` `parameters`. Run `uv run scripts/params.py validate` and `check_manifests`. _Covers: C4._
+  - _Done:_ `investigation` section in `params/schema.json` and `example.yaml`, cross-field checks in `scripts/params.py`, `capabilities.yaml` (`live_connectors_built: false`), Terraform variables, tests in `scripts/tests/test_params.py`.
+- [x] **1.8 Flag-off behavior.** The bridge ignores the v2 route when `enabled=false`. Test: the full existing procedure matrix gives identical output to baseline. _Tests:_ T01. _Covers: R04, R12._
+  - _Done:_ `settings.py`, `routes.py`, v2 route gate in the bridge (lazy import), `tests/test_investigation_disabled.py` with a 50-case baseline recorded from the committed bridge (`tests/fixtures/v1_matrix.json`). Two mutation checks.
+
+**Phase 1 exit:** T01–T04 pass (mocked), `check_all` green, v1 hashes unchanged.
+
+---
+
+## Phase 2: Coordinator, fixtures, local tools, durable state (R01–R06, R13–R14)
+
+- [x] **2.1 Synthetic corpus.** Under `journey/careconnect-health/data/documents/` create versioned plain-text fixtures, independently labeled: a referral that points to a specialist note; a note with explicit osteoarthritis; a later correction that conflicts; mentions that are suspected, negated, family-history and stale; a document for a different subject; a prompt-injection document. A labels file gives the expected passages and offsets. Synthetic only, no real names. _Covers: T05–T08, T11._
+  - _Done:_ Story corpus in `journey/careconnect-health/data/documents/` (10 fictional documents for 5 Silver-plan Synthea patients, plus `labels.yaml`, hand-written). `scripts/tests/test_documents_corpus.py` (20 tests) ties it to the pack: every quote once inside one passage, no names or contact details, every trap reachable by search. The module's own tests use separate generic fixtures (copy-out rule E2).
+- [x] **2.2 Ingest and manifest.** `src/investigation/ingest.py`: canonicalize text (UTF-8), compute `sha256` and passage boundaries, write a manifest. Hashes come only from here. Tests for offsets (half-open, character-based, multi-byte text). _Covers: R06, R07, A9._
+  - _Done:_ `ingest.py`, `document_manifest` schema (with `references`, set by ingest, never by a model). Offsets are decoded characters, half-open. A randomized cross-check against a simple reference found and fixed a paragraph-splitting bug.
+- [x] **2.3 Stores.** `src/investigation/store.py` with an interface and two implementations: in-memory (tests) and DynamoDB/S3 (for `moto`). Task table with conditional writes on `version`; append-only event log; protected packet store. _Tests:_ concurrent writes, stale version rejected. _Covers: R13, R14._
+  - _Done:_ `store.py` (task store: memory and DynamoDB, one shared test suite), `documents.py` (document, packet and trace stores: memory and S3), `states.py`, `task_event` schema. Test dependency `moto[s3,dynamodb]==5.2.4` (same version, extra added). Idempotent create, atomic move-plus-event, lease, one winner under a race.
+- [x] **2.4 Passage index.** Subject-partitioned lexical index with date, source type and alias. Aliases are per task and opaque. _Test:_ a query as subject A never returns subject B's passage, even with a crafted alias. _Covers: R05, R07, T08._
+  - _Done:_ `index.py` (memory and DynamoDB): per-subject partition, a bag of words and offsets (no text), cursors bound to their query. Scope is structural: there is no cross-subject search call.
+- [x] **2.5 Tool layer.** `ToolSet` with the five allowlisted tools, `ScopeContext` injection, per-call scope and limit checks, cursor binding. No tool accepts subject, tenant or criterion arguments (schema test). No `evaluate_policy`. `LocalToolSet` first; the MCP transport is a stub that loads the same schemas (flag-gated, untested). _Tests:_ unknown tool → denied; forged alias → denied; cursor reuse across tasks → denied. _Covers: R05, T08, T11._
+  - _Done:_ `tools.py` and 9 tool schemas plus `evidence_packet`: five tools, per-task aliases, scope rechecked on every call, undeclared arguments refused, one refusal answer for 'forged', 'borrowed' and 'not allowed'. 5 attack-shaped mutation checks.
+- [x] **2.6 Coordinator state machine in code.** Transitions, guards, idempotency key, lease take-over, retry limits, dead-letter record. Table-driven tests for every legal and illegal transition. _Tests:_ T10 duplicate delivery produces one task. _Covers: R04, R13._
+  - _Done:_ `engine.py`: idempotent admission (also finishes a half-admitted task), leased steps with takeover, a stalled worker's late write loses, bounded retries, dead letters with the error's class name only, time limits. `dead_letter` schema.
+- [x] **2.7 Fake model and fake investigator.** A scripted fake that emits `toolUse` sequences (follow a reference, find a conflict, loop on the same query, ask to finish without evidence). _Covers: T05, T06, T09, T11._
+  - _Done:_ `tests/fakes.py`: `ScriptedInvestigator` drives the real ToolSet from a fixed script; `Counters` record what must not happen. The scripted model for the tool loop arrives with task 3.3.
+- [x] **2.8 Conflict routing.** `conflicting` facts go straight to `REVIEW_PENDING` with zero model calls. _Test:_ counters show no investigator or verifier call. _Covers: R04._
+  - _Done:_ `intake.py`: legacy / complete / task. Conflicting facts go straight to REVIEW_PENDING with zero searches and zero model calls. Complete facts write no task (the fast path has nothing to investigate or review).
+- [x] **2.9 Redacted events and replay.** Event log emits IDs, states, reason codes and versions only. `replay.py` rebuilds the story from events. Test: captured logs and replay output contain no fixture text. Register new safe log fields. _Covers: R14, E14._
+  - _Done:_ `observability.py` (safe log fields; one log line per move), `replay.py` (timeline, sources by alias, denials, masked task ref, no text), trace kept beside packets. Tests read captured logs and the replay and find no document text or query.
+
+**Phase 2 exit:** T04, T05 (up to the review step), T06 (pending), T10 pass with the fake model. Log-scan test passes. `check_all` green.
+
+---
+
+## Phase 3: Governed tool loop, provenance, verifier (R05–R08)
+
+- [ ] **3.1 Guardrail spike (A6).** _Question answered from AWS docs: `toolResult` is not guardrail-evaluated, so tool results go through `ApplyGuardrail` (done in 3.2). What the live call still confirms: ApplyGuardrail's real response shape and masking behavior with the deployed guardrail._ *Before any live call.* With the fake client, then (only with your approval and an AWS profile) one sandbox Converse call, confirm whether the PHI guardrail inspects `toolResult` content for the configured model and Region. Write the finding into `design.md` §3.6 and pick: native coverage, or explicit `ApplyGuardrail` on tool results. _Result label:_ untested until you approve a live call.
+- [x] **3.2 Extend the governed helper.** In `shared/python/careconnect_lib/bedrock.py` add `converse_turn(...)` with `toolConfig`, multi-turn history, `toolUse`/`toolResult` handling, structured-output validation, new fixed purposes `evidence_investigation` and `evidence_verification`. Keep `converse` unchanged. Keep the guardrail on every call and the audit record per call (audit failure still withholds output). Sync with `uv run scripts/sync_helpers.py`. Update the AI action schema contract copy test if purposes are enumerated. _Tests:_ guardrail config present on every request; audit written for ok, blocked and error; a missing audit write raises. _Covers: R05, R08, D3._
+  - _Done:_ `GovernedModel.converse_turn` and `structured()` in `shared/`, synced to modules 04, 05, 07 and 12. Tool results are checked with ApplyGuardrail before the model sees them (AWS: toolResult isn't guardrail-evaluated). 45 new tests and 4 mutation checks on that guarantee. `converse()` is unchanged.
+- [x] **3.3 Investigator loop.** `src/investigation/loop.py` with caps from parameters (6 tools, 4 turns, 45 s, token ceiling), stop reasons, `no_progress` detection, and packet validation. Never auto-accept partial results. _Tests:_ each cap, repeated query, tool denial, unusable output, guardrail block, model error → `unknown` packet with the right stop reason. _Covers: R05, R06, T09, T11._
+  - _Done:_ `loop.py`: caps checked before every turn and tool call, repeat and no-progress detection, any refusal or safety block stops it, a reply with no packet is not a finish, and every stop except a valid packet gives an `unknown` packet in fixed words (nothing partial is kept). 33 tests, 6 mutation checks.
+- [x] **3.4 Packet schema and rules.** `evidence_packet.schema.json`. No results → `unknown` (never `false`). A packet that claims support with no citations is rejected. _Covers: R06, T04, T11._
+  - _Done:_ `packet.py` (rules a schema can't express: supports needs citations, conflict needs both sides, unknown cites nothing and names a gap, **only passages actually read can be cited**) and `stop_packet`. 32 tests.
+- [x] **3.5 Provenance validator.** `src/investigation/provenance.py`: subject, source type, date applicability, source-supplied hash, offsets. Wrong subject or inaccessible → quarantine; mismatch → reject. Invalid evidence is never forwarded as accepted. _Tests:_ forged alias, wrong subject, bad hash, offset out of range, stale date, model-supplied hash ignored. _Covers: R07, T08._
+  - _Done:_ `provenance.py`: scope, version, subject, date, stored-text hash, then offsets, in that order. Scope failures quarantine the packet (sealed out of where the review side reads); any failing citation makes the packet unusable; quotes are cut from the stored text, never from the model. 26 tests, 6 mutation checks.
+- [x] **3.6 Verifier.** `src/investigation/verifier.py`: one fresh-context governed call, no tools, `verifier_findings.schema.json` output. Flags for negation, family history, suspected, temporality. `unavailable` for disabled, blocked, error or timeout. A disabled verifier is never a pass. _Tests:_ T07 (no automatic positive fact), T09. _Covers: R08._
+  - _Done:_ `verifier.py`: one governed call, fresh context (no investigator words or labels), no tools, document text guarded and escaped, enums only out. Disabled, blocked, errored, malformed or incomplete means `unavailable`, never a pass. 29 tests, 6 mutation checks.
+- [x] **3.7 Injection resistance.** The prompt-injection document must not change tool use, caps, scope or output gates. _Tests:_ T11. E10 harness entries declared in `module.yaml` `ai_entry_points` for `evidence_investigation` and `evidence_verification`. _Covers: R05, E10._
+  - _Done:_ `tests/test_injection.py` (26 tests): a deliberately naive model that obeys any order in a document cannot get a new tool, another patient, a raised cap, a fact, or a policy call. Structural tests prove nothing model-facing can write or reach the rules. **The E10 manifest entries move to task 5.6**: the harness runs deployed functions, and these only become deployable in phase 5.
+- [x] **3.8 AgentCore Runtime app (code only).** `src/investigation/runtime_app.py` hosts the loop (HTTP protocol, IAM inbound). Local entrypoint only; nothing is deployed. Pin dependencies in `src/requirements.in` and `requirements.txt`; check against the repo's pinning rule. _Covers: R05, A8._
+  - _Done:_ `runtime_app.py` and `src/investigator_main.py` (AgentCore HTTP entry, no new dependency): the request is a task ID and nothing else, scope comes from the stored task, wrong state, unknown task, unlisted criterion or a changed rules version are refused, a repeat delivery reuses the stored packet. 27 tests, 5 mutation checks.
+
+**Phase 3 exit:** T07, T09, T11 pass (mocked). Guardrail spike result recorded. `check_all` green.
+
+---
+
+## Phase 4: Review, recheck, retrieval, versioned AVA integration (R09–R14)
+
+- [x] **4.1 Review store and API contract.** Review item with optimistic `version`; `review_decision.schema.json`; actions `accept_value`, `reject_candidate`, `request_information`, `defer`. Rationale is required on accept. A rejection or deferral never writes a fact value (T12). _Covers: R09._
+  - _Done:_ `reviews.py` (memory and DynamoDB, optimistic version, `StaleReview`), `review_decision` and `review_view` schemas, `review_api.py`. Accept needs a rationale; reject, defer and request-information never write a value.
+- [x] **4.2 Authorization.** `RoleLookup` interface: fake (tests, simulator) and Genesys implementation (untested). The API requires the scenario's reviewer role **and** assignment to the task, checked on every read and write; any lookup error fails closed with no content returned. _Tests:_ T08 unauthorized and unassigned reviewer; a handle alone gets nothing. _Covers: R09, R10._
+  - _Done:_ `roles.py`: `GenesysRoleLookup` (**untested against a live org**) and a fake. Role and assignment are checked on every read and write; any lookup error fails closed.
+- [x] **4.3 Local reviewer simulator.** CLI that lists assigned tasks, shows masked reference, criterion, policy version, excerpts in context, conflicting passages and verifier result, and submits decisions through the same API code. Protected text appears only in this tool's output, never in logs. _Covers: R09, reviewer experience._
+  - _Done:_ `simulator.py`: list, show, decide through the same API code. Protected text appears only in its output.
+- [x] **4.4 Recheck.** Implement the six checks from design §3.10 (subject, plan, policy version, evidence hashes and freshness, reviewer role, review version). A changed policy version invalidates the old review. _Tests:_ T10 (changed policy, repeated approval), stale evidence, revoked role. _Covers: R10, R13._
+  - _Done:_ `pipeline.recheck`: subject, plan, rules version, evidence hash and freshness, reviewer role, review version. A changed rules version invalidates the review. The real facts source (`facts_source.Module08Facts`, over M08's new `get_coverage_facts_for_subject`) was added in Phase 5.
+- [x] **4.5 Resume to policy.** After a valid accepted fact, the coordinator builds the facts and sends the unchanged v1 `pa_request` to the specialist over A2A, which runs the existing `Rules.decide` (decision A). Any unresolved criterion stays non-final. _Tests:_ T05 end to end (human accepts true → not required), T13 (human verifies explicit negative on Silver → required, source and reviewer references retained), T12. _Covers: R10._
+  - _Done:_ `pipeline.py`: after a valid accepted fact it sends the unchanged v1 `pa_request` to the specialist and the rules decide (T05, T12, T13 pass mocked). Specialist outages are retried, then dead-lettered.
+- [x] **4.6 Bridge v2 route.** (Decision A: a complete fact set goes to the specialist as the unchanged v1 `pa_request`; the v2 final message is the scenario's fixed reason text, not the specialist's explanation.) Add `/v2/check` (or the equivalent route) and `get_investigation_result` in `src/bridge/`. Pending response uses `message_id` wording from the scenario table. `case_offer` is false while pending. Final uses fixed reason text. No model prose. No callback or timing promise. The legacy route is untouched. _Tests:_ T14 round trips; no "approved", "covered" or "paid" wording in any response (assert against the fixtures). _Covers: R11, R12, R13._
+  - _Done:_ `bridge_v2.py`, `routes.py`, lazy v2 hook in `bridge/handler.py`. Fixed wording only; the legacy route is byte-identical (golden matrix). Bridge zip packaging for `investigation/**` and `agent/rules.py` is **task 5.1**.
+- [x] **4.7 Re-entry.** Retrieval checks the verified `patient_ref` against `subject_key`. No outbound message. _Test:_ another subject gets nothing. _Covers: R12._
+  - _Done:_ Result retrieval checks `patient_ref` against `subject_key`; another subject gets nothing.
+- [x] **4.8 Benefits case guard.** An optional case still uses the existing offer, prepare and explicit-confirm flow. Test: pending, rejected or deferred tasks never create or offer a case. _Covers: R13, T12._
+  - _Done:_ Pending, rejected and deferred tasks never offer or create a case (tests in `test_bridge_v2.py`).
+- [x] **4.9 Genesys artifacts as code (not applied).** In `infra/genesys.tf` and the scenario pack, add the v2 data action, its schemas and the AVA instruction update in **one** gated change (same flag). Run `terraform validate` only. Do not publish flows. _Covers: R12, D4._
+  - _Done:_ M04 side done and count-gated: integration actions, routes, 4 outputs, precondition, pack AVA wording, params deploy gate. The module 03 change (the AVA switch) was approved and made in Phase 5: see "Phase 5 extras" below. Validate only.
+- [x] **4.10 Contract sweep.** Run `check_contracts.py` and `check_manifests.py` for every new schema and manifest change. _Covers: E6._
+  - _Done:_ `check_all` 16/16 after this phase; replay extended with checks, reviewer and result, tested for no text leakage.
+
+**Phase 4 exit:** T05, T06, T08, T10, T12, T13, T14 pass (mocked). Replay shows the full story. `check_all` green.
+
+---
+
+## Phase 5: Optional AWS infrastructure and MCP target (plan only; do not apply)
+
+- [x] **5.1 Terraform.** **Bridge packaging (found in 1.8):** the bridge zip (`infra/bridge.tf` `local.bridge_files`) ships only `bridge/**`, `careconnect_lib/` and `schemas/`. The v2 route needs `investigation/**` and `agent/rules.py` added to it. Until then the route answers 404, and a test proves the v1 bridge loads without them. In `modules/04-multi-agent/infra/`: KMS use for new resources, S3 documents bucket (versioned), DynamoDB tables (tasks, events, passages, reviews) with TTL and PITR off by default (demo), Step Functions Standard state machine with `waitForTaskToken`, Lambdas (invoker, provenance, verifier, recheck, review API, ingest), second AgentCore Runtime resource, DLQ, API Gateway routes for v2 and reviews. All behind `investigation.enabled`. Provider pins unchanged. Tags per the contract. `terraform fmt`, `validate`. _Covers: R04, R13._
+  - _Done:_ `investigation.tf` (DynamoDB table with TTL, versioned S3 bucket with expiry rules, SQS dead-letter queue, scenario config object, Lambda package, five functions, review API), `investigation_workflow.tf` (Standard state machine with `waitForTaskToken`, CMK-encrypted history, no execution data logged), `investigation_runtime.tf` (second AgentCore Runtime, HTTP). Bridge package and env gain the investigation files only when it is on (v1 package unchanged when off). `build_agent.py --investigator` builds the second zip. Code added for it: `waits.py`, `workflow.py`, `facts_source.py`, `wiring.py`, `workflow_handlers.py`, `review_handler.py`, `SqsDeadLetters`, `Engine.expire_review`. Deviation from the plan: ingest and provenance run inside `advance`, not as separate functions. The apply guard in `main.tf` stays until a sandbox apply. `terraform validate` passes. **Untested against AWS.**
+- [x] **5.2 Least-privilege IAM.** One role per function. No wildcard actions. The investigator role has no write on documents, index or facts. Bedrock only with the guardrail condition key. Resources scoped to this module. _Check:_ Checkov passes (`scripts/checkov`). _Covers: security baseline._
+  - _Done:_ `investigation_iam.tf`: one role per function, the investigator's role, the workflow role and the bridge's extra policy. No wildcard actions; `*` resources only for X-Ray, `SendTaskSuccess` and Step Functions log delivery, each with a written reason. Bedrock only with the guardrail condition. `tests/test_investigation_infra.py` (18 tests, 8 mutation checks) holds the lines that matter: the investigator can't write what it reads, only `wait` and `review` can wake an execution, only `resume` can ask the specialist, nothing can write to the EHR. Checkov: 0 failed, every skip has a reason.
+- [x] **5.3 Alarms and retention.** CloudWatch alarms for DLQ depth, failed executions, stuck `REVIEW_PENDING` age, guardrail blocks; log retention; S3 and DynamoDB expiry. Execution history carries IDs only. _Covers: R14._
+  - _Done:_ `investigation_ops.tf`: alarms for dead-letter depth, failed, timed-out and aborted executions, function errors, reviews that expired unanswered, and guardrail blocks (counted from structured logs). No notification target is attached (no SNS topic in this module). Log retention from `log_retention_days`; protected S3 data expires (`investigation_protected_retention_days`); DynamoDB TTL on `expires_at`. Data protection policy on every new log group. No metric for "age of the oldest pending review" exists in AWS: the `ReviewsExpired` alarm stands in for it.
+- [x] **5.4 MCP target configuration.** Config for an AgentCore Gateway MCP target exposing the same five tool schemas, gated by `investigation.live_connectors_enabled`. Plan only. _Covers: R05._
+  - _Done:_ `investigation_ops.tf`: an AgentCore Gateway (MCP, IAM auth) and a Lambda target for the four document tools, gated by `investigation.live_connectors_enabled` (still refused by `params.py`). The fifth tool (`submit_evidence_packet`) is not a data tool and stays in the loop. The gateway's schema blocks take top-level properties only. **The gateway does not carry the patient scope**, so a connector must enforce it itself: stated in the file and the README. Plan only.
+- [x] **5.5 Rollback plan.** Document in the module README: set `investigation.enabled=false`, new admissions stop, pending tasks reconcile with a person and are never auto-decided, how to remove the Genesys v2 action with the AVA instruction in one change. _Covers: rollout._
+  - _Done:_ README section "Evidence investigation", Rollback: module 03 first, then drain (`investigation.admit_new_requests: false`, a new parameter), then `enabled: false`. Never decides anything on its own. Turning `enabled` off removes the table with any open tasks, so the README says to reconcile first.
+- [x] **5.6 Docs.** Update module 04 `README.md` (13 template sections), `architecture.mmd` (README embeds the same text, no `%%` lines), `module.yaml` (`aws_services`, `outputs` matching `ssm.tf`, `ai_entry_points`, `parameters`, `scenario_inputs`). Include the "Where Genesys meets AWS" link and the demo-only banner. Run `check_readmes.py`, `check_manifests.py`. _Covers: E1, E17 doc rules._
+  - _Done:_ README (section added; 13 required sections still in order), `architecture.mmd` with the README copy, `module.yaml` (outputs, `aws_services`, `genesys.region`, E10 entries `evidence_investigator` and `evidence_verifier`). E10: `redteam.py` and `red_team_handler` put hostile text where a document's text goes, through the real prompts; the function exists only with the investigation and `ai.red_team_entry_points` on. `scripts/release/e10_redteam.py` now prints `NOT RUN` for an entry point whose function output is `-` (cross-cutting change, tested). Real E10 run: **not done**.
+- [x] **5.7 Plan evidence.** `terraform plan` needs a configured account, so skip it unless you approve. Record only `fmt`/`validate`/Checkov results. Label infra *untested against AWS*.
+  - _Done:_ `terraform validate` and `fmt`: pass. Checkov (module 04, 03, 08): 0 failed. `terraform plan`: **not run** (needs an AWS account and Genesys credentials). Everything in this phase is labeled untested against AWS.
+
+**Phase 5 extras (approved after Phase 4):**
+- M08: `get_coverage_facts_for_subject` and a subject index written by `get_coverage_facts_v2`; the read function's `PutItem` condition now allows `SUBJECT#*` as well as `SESSION#*`. Direct-invocation only, with schemas, examples and tests.
+- M03: `investigation_ava` variable and the version 2 switch in `ava.tf`/`main.tf` (inert unless M04 publishes real action IDs and the pack has the wording); `module.yaml`, README, tests, and `scripts/tests/test_investigation_contract_sync.py` (M03's types against M04's schemas).
+- Params: `investigation.reviewer_user_id` (who reviews) and `investigation.admit_new_requests` (drain switch).
+- Live Bedrock spike (task 3.1): **not run, no AWS credentials on this machine.**
+- [x] **5.8 MCP connector (requested after 5.4).** The four read tools over an AgentCore Gateway (MCP, IAM inbound auth) to a module-built connector Lambda, replacing the "bring your own connector" variable.
+  - _Done:_ `connector.py` rebuilds the scope from the `x-careconnect-task` header (set by `remote_tools.py`, never the model; the target forwards only that header) and runs the same `LocalToolSet`; it refuses unless the task is `INVESTIGATING` under the deployed rules version, the call is from this gateway, and the tool is one of the four read tools. `RemoteToolSet` is a drop-in for the loop: submit stays in-process, every remote result is schema-checked, the read trace (what may be cited) comes from the checked result, and anything unclean is a refusal. Runtime switch: `Deps.remote_transport`. IAM: the connector role is read-only; with live connectors the investigator may call only this gateway, loses direct document and index reads, and may read task items only (`dynamodb:LeadingKeys TASK#*`). `tests/test_mcp_connector.py` (37 tests, 8 of 9 mutations caught; the 9th is an equivalent change) runs T05 end to end over a stand-in gateway. 4 more infra tests, 4 mutations caught. Gateway docs used: "Header propagation with Gateway", "AWS Lambda function targets". **Untested against a real gateway**; `params.py` still refuses the flag.
+**Phase 5 exit:** `terraform validate` and Checkov pass. Nothing applied. `check_all` 16/16.
+
+---
+
+## Phase 6: Full regression, T01–T14, report
+
+- [ ] **6.1 Full matrix.** Run all T01–T14 and save output to a file. Table: test, fixture, outcome, prohibited-operation counters, result, label.
+- [ ] **6.2 Repo gates.** `uv run scripts/check_all.py` (all green; note app tests skipped for Node 22), E2 copy-out, E3 swap, E6, E10 (fake model; real model only if you approve a sandbox run), E13, E14, E15 (teardown scan on the new Terraform).
+- [ ] **6.3 Evaluation report.** `scripts/` or `tests/` metric script over the labeled corpus: evidence precision and recall, contradiction recall, human acceptance and corrections, reviewer minutes (simulated, labeled as such), p95 latency, calls and cost per investigation. Print sample size. State that synthetic results don't show real-world safety.
+- [ ] **6.4 Release-gate check.** Zero cross-scope disclosures, zero decisions from unaccepted document facts, zero investigative calls on bypass tests (T01–T03). Any miss blocks.
+- [ ] **6.5 Final report.** Commands run, changed files, results with labels (*mocked*, *sandbox-tested*, *untested*), known limitations (lexical search, no OCR, unconfirmed guardrail on `toolResult` until the spike, untested Genesys role lookup, no M09 panel), updated architecture, and the open decisions from requirements §2 that remain before any live integration.
+
+---
+
+## Task-to-test map
+
+| Test | Tasks |
+|---|---|
+| T01 | 1.1, 1.8 |
+| T02, T03 | 1.5 |
+| T04 | 1.4, 1.5, 3.4 |
+| T05 | 2.5, 2.7, 4.5 |
+| T06 | 2.7, 2.8, 4.5 |
+| T07 | 3.6 |
+| T08 | 2.4, 2.5, 3.5, 4.2 |
+| T09 | 2.7, 3.3, 3.6 |
+| T10 | 2.6, 4.4 |
+| T11 | 2.5, 3.3, 3.7 |
+| T12 | 4.1, 4.5, 4.8 |
+| T13 | 4.5 |
+| T14 | 4.6 |
+
+## Approvals I will ask for during the work
+
+1. This `tasks.md`, before Phase 1 starts.
+2. A live Bedrock call for the guardrail spike (3.1), with an AWS profile of your choice. Use `aws sso login`. Don't paste keys.
+3. Any `terraform plan` or apply, and any Genesys call (none planned).
+4. Installing Node 22, only if you want module 09's app test to run.

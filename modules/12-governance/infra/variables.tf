@@ -87,7 +87,13 @@ variable "governed_ai" {
     })), [])
     blocked_input_message  = string
     blocked_output_message = string
+    # Denied topics the evidence guardrail (evidence-guardrail.tf) leaves out: for document-reading calls that never reach a patient.
+    evidence_excluded_topics = optional(list(string), [])
   })
+  validation {
+    condition     = alltrue([for n in var.governed_ai.evidence_excluded_topics : contains([for t in var.governed_ai.denied_topics : t.name], n)])
+    error_message = "governed_ai.evidence_excluded_topics may name only topics in governed_ai.denied_topics."
+  }
 }
 
 variable "ai_label" {

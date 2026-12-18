@@ -68,3 +68,13 @@ output "ai_label" {
 output "harness_system_prompt" {
   value = var.harness_system_prompt
 }
+output "evidence_guardrail_id" {
+  description = "The evidence guardrail (the PHI guardrail minus governed_ai.evidence_excluded_topics), for document-reading calls that never reach a patient."
+  value       = aws_bedrock_guardrail.evidence.guardrail_id
+}
+output "evidence_guardrail_arn" {
+  value = aws_bedrock_guardrail.evidence.guardrail_arn
+}
+output "evidence_guardrail_version" {
+  value = aws_bedrock_guardrail_version.evidence.version
+}

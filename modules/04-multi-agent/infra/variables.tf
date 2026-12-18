@@ -26,6 +26,95 @@ variable "ai_red_team_entry_points" {
   default     = false
 }
 
+# ----------------------------------------------------------------- evidence investigation (all off by default)
+variable "investigation_enabled" {
+  description = "Admit new evidence investigations (parameter investigation.enabled). Off: module 04 behaves exactly as before."
+  type        = bool
+  default     = false
+}
+variable "investigation_admit_new_requests" {
+  description = "Accept new investigations while the feature is deployed. false drains: the version 2 routes stop admitting (they answer 404), open reviews can still be decided or expire. Used before turning investigation_enabled off."
+  type        = bool
+  default     = true
+}
+variable "investigation_verifier_enabled" {
+  description = "Make the separate model check of each piece of evidence (investigation.verifier_enabled). Off is shown to reviewers as unavailable, never as a pass."
+  type        = bool
+  default     = false
+}
+variable "investigation_live_connectors_enabled" {
+  description = "Reach documents through an AgentCore Gateway (MCP) target (investigation.live_connectors_enabled). Not built yet; scripts/params.py refuses true."
+  type        = bool
+  default     = false
+}
+variable "investigation_reviewer_user_id" {
+  description = "The Genesys Cloud user ID of the person who reviews evidence (a staff ID, not patient data). null: reviews stay unassigned and nobody can decide them."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.investigation_reviewer_user_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.investigation_reviewer_user_id))
+    error_message = "investigation_reviewer_user_id must be a Genesys Cloud user ID (a lowercase UUID), or null."
+  }
+}
+variable "genesys_region" {
+  description = "Genesys Cloud region (for example us-east-1), used by the review API to resolve a reviewer's access token. Needed only when investigation.enabled is true."
+  type        = string
+  default     = null
+}
+variable "investigation_protected_retention_days" {
+  description = "How long protected packets, review records, traces and quarantined packets stay in S3 before they expire. Documents are kept until teardown."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.investigation_protected_retention_days == floor(var.investigation_protected_retention_days) && var.investigation_protected_retention_days >= 1 && var.investigation_protected_retention_days <= 365
+    error_message = "investigation_protected_retention_days must be a whole number from 1 to 365."
+  }
+}
+variable "investigation_model_id" {
+  description = "Bedrock model or inference profile for the investigator and the verifier only (parameters file: investigation.model_id). null: module 12's ai_model_id. The specialist's patient-facing explanation always uses ai_model_id."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.investigation_model_id == null || can(regex("^[a-z0-9.:-]+$", var.investigation_model_id))
+    error_message = "investigation_model_id must be a Bedrock model or inference profile ID, or null."
+  }
+}
+variable "investigation_caps_tool_calls" {
+  description = "Most tool executions in one investigation (investigation.caps.tool_calls)."
+  type        = number
+  default     = 6
+  validation {
+    condition     = var.investigation_caps_tool_calls == floor(var.investigation_caps_tool_calls) && var.investigation_caps_tool_calls >= 1 && var.investigation_caps_tool_calls <= 20
+    error_message = "investigation_caps_tool_calls must be a whole number from 1 to 20."
+  }
+}
+variable "investigation_caps_model_turns" {
+  description = "Most model turns in one investigation (investigation.caps.model_turns)."
+  type        = number
+  default     = 4
+  validation {
+    condition     = var.investigation_caps_model_turns == floor(var.investigation_caps_model_turns) && var.investigation_caps_model_turns >= 1 && var.investigation_caps_model_turns <= 10
+    error_message = "investigation_caps_model_turns must be a whole number from 1 to 10."
+  }
+}
+variable "investigation_caps_seconds" {
+  description = "Most seconds of wall clock time in one investigation, excluding human review (investigation.caps.seconds)."
+  type        = number
+  default     = 45
+  validation {
+    condition     = var.investigation_caps_seconds == floor(var.investigation_caps_seconds) && var.investigation_caps_seconds >= 5 && var.investigation_caps_seconds <= 120
+    error_message = "investigation_caps_seconds must be a whole number from 5 to 120."
+  }
+}
+variable "investigation_caps_tokens" {
+  description = "Most input plus output tokens in one investigation, a cost ceiling (investigation.caps.tokens)."
+  type        = number
+  default     = 20000
+  validation {
+    condition     = var.investigation_caps_tokens == floor(var.investigation_caps_tokens) && var.investigation_caps_tokens >= 1000 && var.investigation_caps_tokens <= 200000
+    error_message = "investigation_caps_tokens must be a whole number from 1000 to 200000."
+  }
+}
 variable "adapters_ava_a2a" {
   description = "How the AVA reaches the A2A agent: data_action_bridge (GA path, built: a data action calls this module's bridge, which is the A2A client) or native_a2a (built when Genesys Cloud AVA A2A ships)."
   type        = string
@@ -91,6 +180,60 @@ variable "case" {
   })
 }
 
+variable "investigation_scenario" {
+  description = "Evidence investigation: the supported criteria, the reviewer role, the review time limit and the fixed patient wording (steps/3-multi-agent.yaml#investigation). Used only when investigation.enabled is true."
+  type = object({
+    criteria = list(object({
+      id             = string
+      procedure_id   = string
+      plan_id        = string
+      definition     = string
+      source_types   = list(string)
+      freshness_days = number
+    }))
+    review = object({
+      role_name = string
+      ttl_hours = number
+    })
+    messages = object({
+      pending_review = string
+      needs_info     = string
+      unresolved     = string
+    })
+    # What module 03's AVA says once it switches to the version 2 tools. Read by module 03 later, not by this module.
+    ava = optional(object({
+      instructions = list(string)
+      check_tool = object({
+        description        = string
+        output_instruction = string
+      })
+      result_tool = object({
+        name               = string
+        description        = string
+        input_instructions = list(string)
+        output_instruction = string
+      })
+    }))
+  })
+  validation {
+    condition = alltrue([for c in var.investigation_scenario.criteria : can(regex("^[a-z][a-z0-9_]{0,39}$", c.id))
+      && contains([for p in var.procedures : p.id], c.procedure_id)
+      && can(regex("^[a-z][a-z0-9_]{0,31}$", c.plan_id))
+      && length(c.definition) >= 1 && length(c.definition) <= 600
+      && length(c.source_types) > 0
+    && c.freshness_days >= 1 && c.freshness_days <= 3650])
+    error_message = "Each investigation criterion needs a lowercase ID, a configured procedure_id, a plan_id, a definition of 1 to 600 characters, at least one source type, and freshness_days from 1 to 3650."
+  }
+  validation {
+    condition     = length(var.investigation_scenario.review.role_name) >= 1 && length(var.investigation_scenario.review.role_name) <= 100 && var.investigation_scenario.review.ttl_hours >= 1 && var.investigation_scenario.review.ttl_hours <= 720
+    error_message = "investigation.review needs a role_name of 1 to 100 characters and ttl_hours from 1 to 720."
+  }
+  validation {
+    # Each message is data action output text, and must stay within the result's 600-character limit.
+    condition     = alltrue([for text in values(var.investigation_scenario.messages) : length(text) >= 1 && length(text) <= 600])
+    error_message = "Each investigation message must be 1 to 600 characters."
+  }
+}
 # ----------------------------------------------------------------- other modules' outputs (overrides for a copied module)
 
 variable "ehr_read_function_name" {

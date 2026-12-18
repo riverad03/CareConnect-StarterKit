@@ -1,0 +1,64 @@
+{
+  "title": "investigation response (version 2)",
+  "description": "What the AVA's version 2 tool gets back. final: a decision made by the scenario's rules from trusted facts; tell the patient the message word for word. pending_review, needs_info and unresolved: NOT a decision; there is no determination, no case is offered, and the message is fixed wording that promises nothing. not_found and unavailable behave as in version 1. The schema can't express 'only final carries a determination'; investigation/responses.py builds every response and enforces it, and a test checks it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "status",
+    "case_offer"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "enum": [
+        2
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "final",
+        "pending_review",
+        "needs_info",
+        "unresolved",
+        "not_found",
+        "unavailable"
+      ]
+    },
+    "determination": {
+      "type": "string",
+      "enum": [
+        "not_required",
+        "required",
+        "more_information_needed"
+      ],
+      "description": "Only when status is final. The same values as version 1."
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600,
+      "description": "Fixed wording from the scenario, never model text. Tell the patient word for word."
+    },
+    "message_id": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Which fixed message this is."
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^tsk_[A-Za-z0-9_-]{32}$",
+      "description": "Handle for asking again. Grants nothing without the verified patient reference."
+    },
+    "case_offer": {
+      "type": "boolean",
+      "description": "Always false unless status is final and the scenario offers a case for that determination."
+    }
+  }
+}

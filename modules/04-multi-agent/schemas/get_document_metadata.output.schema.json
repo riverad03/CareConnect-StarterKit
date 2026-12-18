@@ -1,0 +1,47 @@
+{
+  "title": "get_document_metadata output",
+  "description": "Provenance the source system recorded. Nothing here comes from the document's own words.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_alias",
+    "version",
+    "source_type",
+    "age_days",
+    "length",
+    "passage_count",
+    "latest_version",
+    "superseded"
+  ],
+  "properties": {
+    "document_alias": {
+      "type": "string",
+      "pattern": "^doc_[0-9a-f]{10}$",
+      "description": "A stable name for one document inside this task. It means nothing outside the task."
+    },
+    "version": {
+      "type": "integer"
+    },
+    "source_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "age_days": {
+      "type": "integer",
+      "description": "How many days old the document is (0 or more), worked out when the tool runs. The system also checks freshness itself."
+    },
+    "length": {
+      "type": "integer"
+    },
+    "passage_count": {
+      "type": "integer"
+    },
+    "latest_version": {
+      "type": "integer"
+    },
+    "superseded": {
+      "type": "boolean",
+      "description": "True when a later version exists."
+    }
+  }
+}

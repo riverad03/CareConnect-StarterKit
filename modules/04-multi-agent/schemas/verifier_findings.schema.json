@@ -1,0 +1,67 @@
+{
+  "title": "Verifier findings (evidence investigation)",
+  "description": "What the separate verifier model returns: enums only, no free text, so there is no prose to leak and none that could read as a decision. candidate_status says whether the passages support the candidate value; each finding says what one passage says about the criterion. The verifier never returns 'unavailable': code sets that when the verifier can't be used. Whether every evidence ID appears exactly once is checked in code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "candidate_status",
+    "findings"
+  ],
+  "properties": {
+    "candidate_status": {
+      "type": "string",
+      "enum": [
+        "supported",
+        "contradicted",
+        "insufficient",
+        "uncertain"
+      ],
+      "description": "supported: the passages support the candidate value. contradicted: they say otherwise. insufficient: not enough to tell. uncertain: the passages hedge."
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence",
+          "status",
+          "flags"
+        ],
+        "properties": {
+          "evidence": {
+            "type": "string",
+            "pattern": "^e[0-9]{1,2}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "contradicted",
+              "insufficient",
+              "uncertain"
+            ],
+            "description": "supported: the passage says the criterion is met. contradicted: it says it is not met. insufficient: it doesn't say. uncertain: it hedges."
+          },
+          "flags": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "enum": [
+                "negation",
+                "family_history",
+                "suspected",
+                "historical",
+                "conditional",
+                "other_person"
+              ]
+            },
+            "description": "Why a mention may not count: negation (it says no), family_history, suspected (possible or not confirmed), historical (past or resolved), conditional (if or when), other_person (about someone else)."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,966 @@
+{
+ "agent_unavailable": {
+  "result": {
+   "reason_code": "agent_unavailable",
+   "status": "unavailable"
+  }
+ },
+ "coverage_not_found": {
+  "result": {
+   "reason_code": "session_not_found",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|none|absent": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|none|present": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|none|unlisted": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_a|absent": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_a|present": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_a|unlisted": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_b|absent": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_b|present": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_b|unlisted": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_x|absent": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_x|present": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "not_a_procedure|plan_x|unlisted": {
+  "a2a_request": [],
+  "recorded": [],
+  "result": {
+   "reason_code": "unknown_procedure",
+   "status": "not_found"
+  }
+ },
+ "scan|none|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "none",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|none|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "none",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|none|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "none",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_a|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_a",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [],
+  "result": {
+   "case_offer": false,
+   "determination": "not_required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_a|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_a",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [],
+  "result": {
+   "case_offer": false,
+   "determination": "not_required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_a|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_a",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [],
+  "result": {
+   "case_offer": false,
+   "determination": "not_required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_b|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_b",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "required"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_b|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_b",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [],
+  "result": {
+   "case_offer": false,
+   "determination": "not_required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_b|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_b",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "required"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_x|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_x",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_x|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_x",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "scan|plan_x|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_x",
+    "procedure_id": "scan"
+   }
+  ],
+  "recorded": [
+   [
+    "scan",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|none|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "none",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|none|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "none",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|none|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "none",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_a|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_a",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "required"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_a|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_a",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "required"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_a|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_a",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "required"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "required",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_b|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_b",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_b|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_b",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_b|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_b",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_x|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_x",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_x|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_x",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "surgery|plan_x|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_x",
+    "procedure_id": "surgery"
+   }
+  ],
+  "recorded": [
+   [
+    "surgery",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|none|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "none",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|none|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "none",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|none|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "none",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_a|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_a",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_a|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_a",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_a|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_a",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_b|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_b",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_b|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_b",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_b|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_b",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_x|absent": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": false
+     }
+    ],
+    "plan_id": "plan_x",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_x|present": {
+  "a2a_request": [
+   {
+    "facts": [
+     {
+      "id": "fact_one",
+      "present": true
+     }
+    ],
+    "plan_id": "plan_x",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ },
+ "therapy|plan_x|unlisted": {
+  "a2a_request": [
+   {
+    "facts": [],
+    "plan_id": "plan_x",
+    "procedure_id": "therapy"
+   }
+  ],
+  "recorded": [
+   [
+    "therapy",
+    "more_information_needed"
+   ]
+  ],
+  "result": {
+   "case_offer": true,
+   "determination": "more_information_needed",
+   "explanation": "AI-generated: The scan doesn't need approval.",
+   "status": "ok"
+  }
+ }
+}

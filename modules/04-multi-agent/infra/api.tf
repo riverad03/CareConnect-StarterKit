@@ -86,3 +86,21 @@ resource "aws_lambda_permission" "api" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.pa.execution_arn}/*/POST/prior-auth"
 }
+# Evidence investigation routes (off by default). The same Lambda and the same shared key check as version 1; a route that
+# isn't built into the package answers 404, and so does one whose switch is off.
+resource "aws_apigatewayv2_route" "pa_v2" {
+  #checkov:skip=CKV_AWS_309:The shared key is checked in the function before anything runs (constant-time compare against Secrets Manager).
+  for_each  = var.investigation_enabled ? toset(["/v2/prior-auth", "/v2/prior-auth/result"]) : toset([])
+  api_id    = aws_apigatewayv2_api.pa.id
+  route_key = "POST ${each.value}"
+  target    = "integrations/${aws_apigatewayv2_integration.pa.id}"
+}
+resource "aws_lambda_permission" "api_v2" {
+  for_each      = var.investigation_enabled ? { prior_auth = "/v2/prior-auth", result = "/v2/prior-auth/result" } : {}
+  statement_id  = "AllowApiGatewayInvestigation${title(each.key)}"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.bridge.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.pa.execution_arn}/*/POST${each.value}"
+}
+

@@ -273,3 +273,108 @@ def test_scenario_inputs_need_existing_pack(tmp_path, make_module):
     module_dir = make_module(manifest=valid_manifest(scenario_inputs={"verification": "steps/1.yaml#verification"}))
     with pytest.raises(KeyError, match="not found under journey"):
         params.to_tfvars(minimal(), module_dir, journey_dir=tmp_path / "journey")
+# --------------------------------------------------------------------------- evidence investigation (module 04)
+def test_investigation_is_off_by_default():
+    resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
+    assert resolved["investigation"] == {"enabled": False, "admit_new_requests": True, "verifier_enabled": False, "live_connectors_enabled": False,
+                                         "reviewer_user_id": None, "model_id": None, "caps": {"tool_calls": 6, "model_turns": 4, "seconds": 45, "tokens": 20000}}
+def test_investigation_example_section_matches_the_defaults():
+    resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
+    assert EXAMPLE["investigation"] == resolved["investigation"]
+@pytest.mark.parametrize("section", [
+    {"enabled": True},
+    {"enabled": True, "verifier_enabled": True},
+    {"enabled": True, "caps": {"tool_calls": 20, "model_turns": 10, "seconds": 120, "tokens": 200000}},
+    {"enabled": True, "caps": {"tool_calls": 1, "model_turns": 1, "seconds": 5, "tokens": 1000}},
+])
+def test_investigation_valid_settings(section):
+    data = minimal()
+    data["investigation"] = section
+    capabilities = params.load_yaml(params.CAPABILITIES_PATH)
+    capabilities["investigation"]["deploy_built"] = True            # these settings are valid once the feature can be deployed
+    assert params.validate(data, capabilities=capabilities) == []
+@pytest.mark.parametrize("section", [{"enabled": True}, {"enabled": True, "verifier_enabled": True}])
+def test_investigation_cannot_be_turned_on_until_its_infrastructure_is_built(section):
+    data = minimal()
+    data["investigation"] = section
+    capabilities = params.load_yaml(params.CAPABILITIES_PATH)
+    capabilities["investigation"]["deploy_built"] = False           # the gate itself, whatever capabilities.yaml says today
+    findings = params.validate(data, capabilities=capabilities)
+    assert any("investigation.enabled: the infrastructure for this feature is a plan only" in f for f in findings)
+def test_investigation_off_is_always_valid():
+    data = minimal()
+    data["investigation"] = {"enabled": False, "caps": {"tool_calls": 3}}
+    assert params.validate(data) == []
+@pytest.mark.parametrize("section,path", [
+    ({"caps": {"tool_calls": 0}}, "investigation.caps.tool_calls"),
+    ({"caps": {"tool_calls": 21}}, "investigation.caps.tool_calls"),
+    ({"caps": {"model_turns": 11}}, "investigation.caps.model_turns"),
+    ({"caps": {"seconds": 4}}, "investigation.caps.seconds"),
+    ({"caps": {"seconds": 121}}, "investigation.caps.seconds"),
+    ({"caps": {"tokens": 999}}, "investigation.caps.tokens"),
+    ({"caps": {"tool_calls": "six"}}, "investigation.caps.tool_calls"),
+    ({"enabled": "yes"}, "investigation.enabled"),
+    ({"unlimited": True}, "investigation"),
+])
+def test_investigation_bad_settings_name_the_field(section, path):
+    data = minimal()
+    data["investigation"] = section
+    findings = params.validate(data)
+    assert findings and any(f.startswith(path) for f in findings)
+@pytest.mark.parametrize("name", ["verifier_enabled", "live_connectors_enabled"])
+def test_investigation_options_need_investigation_enabled(name):
+    data = minimal()
+    data["investigation"] = {name: True}
+    assert any(f"investigation.{name}: needs investigation.enabled" in f for f in params.validate(data))
+def test_investigation_live_connectors_are_refused_until_built():
+    data = minimal()
+    data["investigation"] = {"enabled": True, "live_connectors_enabled": True}
+    capabilities = params.load_yaml(params.CAPABILITIES_PATH)
+    capabilities["investigation"]["live_connectors_built"] = False   # the gate itself, whatever capabilities.yaml says today
+    findings = params.validate(data, capabilities=capabilities)
+    assert any("live_connectors_enabled: not built yet" in f for f in findings)
+def test_investigation_live_connectors_allowed_once_built():
+    data = minimal()
+    data["investigation"] = {"enabled": True, "live_connectors_enabled": True}
+    capabilities = params.load_yaml(params.CAPABILITIES_PATH)
+    capabilities["investigation"]["live_connectors_built"] = True
+    capabilities["investigation"]["deploy_built"] = True
+    assert params.validate(data, capabilities=capabilities) == []
+def test_investigation_reaches_module_04_as_terraform_variables():
+    tfvars = params.to_tfvars(copy.deepcopy(EXAMPLE), REPO_ROOT / "modules" / "04-multi-agent")
+    assert {k: v for k, v in tfvars.items() if k.startswith("investigation_") and k != "investigation_scenario"} == {
+        "investigation_enabled": False, "investigation_admit_new_requests": True, "investigation_verifier_enabled": False,
+        "investigation_live_connectors_enabled": False, "investigation_caps_tool_calls": 6,
+        "investigation_caps_model_turns": 4, "investigation_caps_seconds": 45, "investigation_caps_tokens": 20000}
+    # The pack's story values travel under a different name, so they can't collide with the flags.
+    assert "criteria" in tfvars["investigation_scenario"]
+
+@pytest.mark.parametrize("value", ["not-a-uuid", "PATIENT-1234", 5, "11111111-2222-4333-8444-55555555555", "11111111-2222-4333-8444-5555555555555", "11111111-2222-4333-8444-55555555555G"])
+def test_investigation_reviewer_must_be_a_genesys_user_id_or_null(value):
+    data = minimal()
+    data["investigation"] = {"reviewer_user_id": value}
+    assert any("investigation.reviewer_user_id" in f for f in params.validate(data))
+def test_investigation_reviewer_accepts_a_user_id_and_null():
+    for value in ("11111111-2222-4333-8444-555555555555", None):
+        data = minimal()
+        data["investigation"] = {"reviewer_user_id": value}
+        assert params.validate(data) == []
+
+def test_investigation_admissions_can_be_turned_off_to_drain():
+    data = minimal()
+    data["investigation"] = {"admit_new_requests": False}
+    assert params.validate(data) == []
+@pytest.mark.parametrize("value", ["no", 0, None])
+def test_investigation_admit_new_requests_must_be_a_boolean(value):
+    data = minimal()
+    data["investigation"] = {"admit_new_requests": value}
+    assert any("investigation.admit_new_requests" in f for f in params.validate(data))
+
+def test_investigation_model_defaults_to_ai_model_and_takes_a_model_id():
+    for value in (None, "us.anthropic.claude-sonnet-4-5-20250929-v1:0"):
+        data = minimal()
+        data["investigation"] = {"model_id": value}
+        assert params.validate(data) == []
+    data = minimal()
+    data["investigation"] = {"model_id": "Not A Model!"}
+    assert any("investigation.model_id" in f for f in params.validate(data))

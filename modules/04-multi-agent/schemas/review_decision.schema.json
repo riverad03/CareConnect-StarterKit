@@ -1,0 +1,38 @@
+{
+  "title": "Review decision (evidence investigation)",
+  "description": "What an authorized reviewer sends. A fact value is only ever set by accept_value, and only with a rationale. reject_candidate, request_information and defer carry no value: rejecting evidence is not a negative fact. expected_version is the review version the reviewer was shown, so a decision made on stale information is refused. The schema can't say 'value only with accept_value'; review_api.py enforces it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action",
+    "expected_version"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "accept_value",
+        "reject_candidate",
+        "request_information",
+        "defer"
+      ]
+    },
+    "value": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ],
+      "description": "The fact value being accepted. Only with accept_value."
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Why. Required with accept_value. Kept in protected storage, never in logs or events."
+    },
+    "expected_version": {
+      "type": "integer"
+    }
+  }
+}

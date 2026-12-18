@@ -1,0 +1,64 @@
+{
+  "title": "search_patient_documents output",
+  "description": "Matching passages, best first. A snippet is the start of the passage: read the passage for the rest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "results"
+  ],
+  "properties": {
+    "results": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "title": "result",
+        "description": "one matching passage",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document_alias",
+          "version",
+          "passage_id",
+          "source_type",
+          "age_days",
+          "snippet"
+        ],
+        "properties": {
+          "document_alias": {
+            "type": "string",
+            "pattern": "^doc_[0-9a-f]{10}$",
+            "description": "A stable name for one document inside this task. It means nothing outside the task."
+          },
+          "version": {
+            "type": "integer"
+          },
+          "passage_id": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$"
+          },
+          "source_type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "age_days": {
+            "type": "integer",
+            "description": "How many days old the document is (0 or more), worked out when the tool runs. The system also checks freshness itself."
+          },
+          "snippet": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "next_cursor": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Present when there are more results."
+    },
+    "withheld": {
+      "type": "integer",
+      "description": "How many matching passages the safety check withheld. Their content is not shown and they can't be cited."
+    }
+  }
+}

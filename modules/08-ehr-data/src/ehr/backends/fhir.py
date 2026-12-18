@@ -86,6 +86,10 @@ class FhirBackend:
 
     def get_grant(self, grant_id: str, now: int) -> Optional[str]:
         return self.control.get_grant(grant_id, now)
+    def put_subject(self, subject_key: str, patient_id: str) -> None:
+        self.control.put_subject(subject_key, patient_id)
+    def get_subject(self, subject_key: str) -> Optional[str]:
+        return self.control.get_subject(subject_key)
 
     def get_confirmation(self, confirmation_id: str, patient_ref: str, now: int) -> Optional[dict]:
         return self.control.get_confirmation(confirmation_id, patient_ref, now)

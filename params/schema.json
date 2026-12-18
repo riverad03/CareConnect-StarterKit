@@ -352,6 +352,88 @@
         }
       }
     },
+    "investigation": {
+      "description": "Evidence investigation in module 04 (off by default). When a fact the record can't answer decides a prior authorization check, a bounded search of synthetic documents looks for evidence and a person decides. Synthetic data only; not validated for clinical use.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "enabled": {
+          "description": "Admit new investigations. Off: module 04 behaves exactly as before.",
+          "type": "boolean",
+          "default": false
+        },
+        "admit_new_requests": {
+          "description": "Accept new investigations while the feature is deployed. Set false to drain: the version 2 routes stop admitting, reviews already open can still be decided or expire, and nothing is decided on anyone's behalf. Use it before turning investigation.enabled off (module 04 README, Rollback).",
+          "type": "boolean",
+          "default": true
+        },
+        "verifier_enabled": {
+          "description": "Make the separate model check of each piece of evidence. Off: every review shows 'verifier: unavailable', which never counts as a pass. Needs investigation.enabled.",
+          "type": "boolean",
+          "default": false
+        },
+        "model_id": {
+          "description": "Amazon Bedrock model or inference profile for the investigator and the verifier only. null: the same as ai.model_id. Patient-facing calls always use ai.model_id. A larger model costs more per investigation (see module 04's README, Cost).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9.:-]+$",
+          "default": null
+        },
+        "live_connectors_enabled": {
+          "description": "Reach documents through an AgentCore Gateway (MCP) target instead of the built-in local tools. Not built yet: the plan is written and untested, so true is refused. Needs investigation.enabled.",
+          "type": "boolean",
+          "default": false
+        },
+        "reviewer_user_id": {
+          "description": "The Genesys Cloud user ID of the person who reviews evidence (a staff ID, not patient data). Reviews are assigned to this person, and only an assigned person who holds the scenario's reviewer role can decide. null: reviews stay unassigned and nobody can decide them. Copy it from People > the user's URL; never use a patient's identifier.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "default": null
+        },
+        "caps": {
+          "description": "Limits for one investigation, excluding the human review. The loop stops at the first one it reaches.",
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "tool_calls": {
+              "description": "Most tool executions.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 6
+            },
+            "model_turns": {
+              "description": "Most model turns.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 4
+            },
+            "seconds": {
+              "description": "Most seconds of wall clock time.",
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 120,
+              "default": 45
+            },
+            "tokens": {
+              "description": "Most input plus output tokens, a cost ceiling.",
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 200000,
+              "default": 20000
+            }
+          }
+        }
+      }
+    },
     "governance": {
       "description": "Module 12 options. All opt-in.",
       "type": "object",

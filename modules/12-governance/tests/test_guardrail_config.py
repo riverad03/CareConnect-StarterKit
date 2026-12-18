@@ -107,3 +107,28 @@ def test_republish_adds_a_version_and_keeps_the_first():
                      r"aws_bedrock_guardrail_version\.phi_republished\[0\]\.version", BEDROCK_TF)
     outputs = (INFRA / "outputs.tf").read_text(encoding="utf-8")
     assert "value       = local.phi_guardrail_version" in outputs
+
+EVIDENCE_TF = (INFRA / "evidence-guardrail.tf").read_text(encoding="utf-8")
+def test_the_evidence_guardrail_masks_both_directions_and_blocks_prompt_attacks():
+    for kind in ("pii_entities_config", "regexes_config"):
+        match = re.search(rf'dynamic\s+"{kind}"\s*\{{.*?content\s*\{{(.*?)\n\s*\}}\n\s*\}}', EVIDENCE_TF, re.S)
+        assert match, f"evidence guardrail: {kind} missing"
+        found = settings(match.group(1))
+        for key, value in REQUIRED.items():
+            assert found.get(key) == value, f"evidence guardrail {kind}: {key} must be {value}"
+    assert re.search(r'type\s*=\s*"PROMPT_ATTACK"\s*\n\s*input_strength\s*=\s*"HIGH"', EVIDENCE_TF)
+    assert "for_each = toset(local.content_filters)" in EVIDENCE_TF
+def test_the_evidence_guardrail_differs_from_the_phi_guardrail_only_in_its_topics():
+    """Everything but the topic list is the same text as bedrock.tf, so the two can't drift apart."""
+    def body(text, resource):
+        start = text.index(f'resource "aws_bedrock_guardrail" "{resource}"')
+        block = text[start:text.index("\n}\n", start)]
+        block = block.split("sensitive_information_policy_config", 1)[1]
+        block = block.replace("local.evidence_topics", "TOPICS").replace("var.governed_ai.denied_topics", "TOPICS")
+        return "\n".join(line for line in block.splitlines() if line.strip())
+    assert body(EVIDENCE_TF, "evidence") == body(BEDROCK_TF, "phi")
+def test_the_evidence_guardrail_leaves_out_only_the_named_topics():
+    assert "if !contains(var.governed_ai.evidence_excluded_topics, t.name)" in EVIDENCE_TF
+    variables = (INFRA / "variables.tf").read_text(encoding="utf-8")
+    assert "evidence_excluded_topics = optional(list(string), [])" in variables
+    assert "may name only topics in governed_ai.denied_topics" in variables

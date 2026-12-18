@@ -1,0 +1,81 @@
+{
+  "title": "get_coverage_facts_for_subject output",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "not_found"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$",
+      "description": "Machine-readable reason. Safe to log and to attach to a conversation."
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "The scenario's fictional plan ID. Never the payer's name."
+    },
+    "subject_key": {
+      "type": "string",
+      "pattern": "^sk_[0-9a-f]{32}$",
+      "description": "A stable, opaque name for the patient that outlives the session (a one-way hash of the record's ID, not the ID itself). For keeping a review task or documents longer than patient_ref lasts. Opaque, not secret."
+    },
+    "facts": {
+      "type": "array",
+      "description": "One status per scenario fact. Never codes, descriptions or payer names.",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "The scenario's fact ID."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false",
+              "unknown",
+              "conflicting"
+            ],
+            "description": "true: a confirmed matching record. false: a matching record marked refuted. conflicting: both. unknown: no usable matching record. Unknown is never false."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "structured",
+              "none"
+            ],
+            "description": "structured: the record's coded data. none: nothing known."
+          },
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Date of the newest matching record (UTC). null when unknown, or when the record carries no date (a caller must treat that as not fresh)."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "source",
+          "as_of"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "additionalProperties": false,
+  "description": "Same shape as get_coverage_facts_v2. ok includes plan_id, subject_key and facts. Otherwise reason_code explains why. Served to AWS callers (module 04's recheck), not as a Genesys data action."
+}

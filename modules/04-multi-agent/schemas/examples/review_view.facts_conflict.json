@@ -1,0 +1,17 @@
+{
+ "task_ref": "tsk_AAAA\u2026ZZZZ",
+ "criterion_id": "knee_osteoarthritis",
+ "policy_version": "v1.abc",
+ "candidate": "facts_conflict",
+ "review_version": 1,
+ "evidence": [],
+ "gaps": [
+  "Structured records disagree."
+ ],
+ "verifier": {
+  "status": "unavailable",
+  "reason": "nothing_to_verify",
+  "findings": []
+ },
+ "ai_label": "AI-generated:"
+}

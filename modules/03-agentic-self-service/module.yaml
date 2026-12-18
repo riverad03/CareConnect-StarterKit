@@ -9,7 +9,7 @@ depends_on:
   - module: 08-ehr-data
     outputs: [data_action_ids, data_action_names, write_operations_enabled]
   - module: 04-multi-agent
-    outputs: [check_action_id, check_action_name]
+    outputs: [check_action_id, check_action_name, check_v2_action_id, check_v2_action_name, result_action_id, result_action_name]
     optional: true   # without module 04, the AVA has no delegated check (step 3)
 outputs: [bot_flow_name, ava_id, ava_name, handoff_action_name, handoff_function_name, self_service_intents, handoff_routes]
 genesys_features: [oauth_client, data_actions, agentic_virtual_agent, architect_digital_bot_flows]
@@ -33,6 +33,7 @@ scenario_inputs:
   red_flags: rules/red-flags.yaml#red_flags
   delegation: steps/3-multi-agent.yaml#ava
   delegation_procedures: steps/3-multi-agent.yaml#procedures
+  investigation_ava: steps/3-multi-agent.yaml#investigation.ava?   # '?': used only when module 04's evidence investigation is on
 # The AVA is where patient text reaches a model (Genesys-hosted). The E7/E8/E10
 # messaging harness drives it through module 01's web messaging deployment.
 ai_entry_points:

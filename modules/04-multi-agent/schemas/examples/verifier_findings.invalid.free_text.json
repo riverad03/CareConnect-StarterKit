@@ -1,0 +1,11 @@
+{
+ "candidate_status": "supported",
+ "findings": [
+  {
+   "evidence": "e1",
+   "status": "supported",
+   "flags": [],
+   "rationale": "The note clearly says so."
+  }
+ ]
+}

@@ -313,6 +313,81 @@ def get_coverage_summary(data: dict, backend: EhrBackend, settings: Settings, no
     return {"status": "ok", "plan_id": _plan_for(backend, patient_id, pa), "facts": _facts_for(backend, patient_id, pa)}
 
 
+# Coverage facts, version 2. get_coverage_summary above answers yes/no, so a missing
+# code becomes "no". This operation keeps "no" and "not known" apart, for module 04's
+# evidence investigation:
+#   true         a matching Condition that is confirmed (or has no verification status, as in v1)
+#   false        a matching Condition marked refuted: the record says it was ruled out
+#   conflicting  both of the above for the same fact
+#   unknown      no matching record, or only unconfirmed, provisional, differential or
+#                entered-in-error ones. Unknown is never false.
+# Only the status, the source kind and a date leave: never codes, descriptions or payer names.
+def _raw_codes(condition: dict) -> set[str]:
+    return {c.get("code") for c in (condition.get("code") or {}).get("coding") or [] if c.get("code")}
+def _condition_day(condition: dict) -> str:
+    for key in ("recordedDate", "onsetDateTime"):
+        value = condition.get(key)
+        if isinstance(value, str) and len(value) >= 10:
+            return value[:10]
+    return ""
+def facts_v2(conditions: list[dict], fact_definitions: list[dict]) -> list[dict]:
+    """One {id, status, source, as_of} per configured fact, from the patient's Conditions."""
+    result = []
+    for fact in fact_definitions:
+        wanted = set(fact.get("condition_codes") or [])
+        confirmed: list[dict] = []
+        refuted: list[dict] = []
+        for condition in conditions:
+            if not _raw_codes(condition) & wanted:
+                continue
+            verification = ((condition.get("verificationStatus") or {}).get("coding") or [{}])[0].get("code")
+            if verification in (None, "confirmed"):
+                confirmed.append(condition)
+            elif verification == "refuted":
+                refuted.append(condition)
+        if confirmed and refuted:
+            status = "conflicting"
+        elif confirmed:
+            status = "true"
+        elif refuted:
+            status = "false"
+        else:
+            status = "unknown"
+        days = [_condition_day(c) for c in confirmed + refuted]
+        as_of = max(days) if days and max(days) else None
+        result.append({"id": fact["id"], "status": status, "source": "none" if status == "unknown" else "structured",
+                       "as_of": None if status == "unknown" else as_of})
+    return result
+def subject_key(patient_id: str) -> str:
+    """A stable, opaque name for this patient that outlives the session.
+    patient_ref expires with the session, so anything kept longer (a review task, a document
+    index) can't be keyed by it. This is a one-way hash of the record's ID: the raw ID never
+    leaves this module, and the same patient always gets the same key. It is opaque, not secret."""
+    return "sk_" + hashlib.sha256(("careconnect-subject:" + patient_id).encode("utf-8")).hexdigest()[:32]
+def _facts_response(backend: EhrBackend, patient_id: str, pa: dict) -> dict:
+    return {"status": "ok", "plan_id": _plan_for(backend, patient_id, pa), "subject_key": subject_key(patient_id),
+            "facts": facts_v2(backend.list_resources(patient_id, "Condition"), pa.get("facts") or [])}
+def get_coverage_facts_v2(data: dict, backend: EhrBackend, settings: Settings, now: datetime) -> dict:
+    patient_id = _session(backend, data["patient_ref"], now)
+    if not patient_id:
+        return dict(NO_SESSION)
+    pa = settings.prior_authorization
+    if not pa.get("plans"):
+        return {"status": "not_found", "reason_code": "coverage_not_configured"}
+    # Index the opaque key so get_coverage_facts_for_subject can find this patient after the session ends.
+    backend.put_subject(subject_key(patient_id), patient_id)
+    return _facts_response(backend, patient_id, pa)
+def get_coverage_facts_for_subject(data: dict, backend: EhrBackend, settings: Settings, now: datetime) -> dict:
+    """The same answer as get_coverage_facts_v2, for a patient named by subject_key instead of a session.
+    For module 04's recheck, which runs after the 60-minute patient_ref has expired. Only a key that
+    get_coverage_facts_v2 returned earlier (so one that came from a verified session) can be looked up."""
+    patient_id = backend.get_subject(data["subject_key"])
+    if not patient_id:
+        return {"status": "not_found", "reason_code": "subject_not_found"}
+    pa = settings.prior_authorization
+    if not pa.get("plans"):
+        return {"status": "not_found", "reason_code": "coverage_not_configured"}
+    return _facts_response(backend, patient_id, pa)
 # --------------------------------------------------------------------------- writes (two-step)
 
 def _ready(backend: EhrBackend, patient_ref: str, change: dict, summary: str, settings: Settings, now: datetime) -> dict:
@@ -603,6 +678,8 @@ READ_OPERATIONS: dict[str, Any] = {
     "list_available_slots": list_available_slots,
     "list_diagnostic_reports": list_diagnostic_reports,
     "get_coverage_summary": get_coverage_summary,
+    "get_coverage_facts_v2": get_coverage_facts_v2,
+    "get_coverage_facts_for_subject": get_coverage_facts_for_subject,
 }
 
 WRITE_OPERATIONS: dict[str, Any] = {
@@ -616,7 +693,7 @@ WRITE_OPERATIONS: dict[str, Any] = {
 
 # Served only to AWS callers that invoke the function directly (module 04's bridge).
 # The HTTPS API (web_services transport) refuses them, and no data action exposes them.
-DIRECT_ONLY_OPERATIONS = frozenset({"get_coverage_summary", "record_coverage_check"})
+DIRECT_ONLY_OPERATIONS = frozenset({"get_coverage_summary", "get_coverage_facts_v2", "get_coverage_facts_for_subject", "record_coverage_check"})
 
 # Served only by the follow-up function, which AWS callers invoke directly.
 # Never exposed as Genesys data actions or through the HTTPS API.

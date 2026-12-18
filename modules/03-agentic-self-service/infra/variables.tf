@@ -133,6 +133,29 @@ variable "delegation" {
   default = null
 }
 
+variable "investigation_ava" {
+  description = <<-EOT
+    What the AVA says and does when module 04's evidence investigation is on
+    (steps/3-multi-agent.yaml#investigation.ava). Used only when module 04 publishes real version 2 data actions
+    (its check_v2_action_id and result_action_id are not "-"). Then the AVA's check tool uses the version 2 action, a
+    second tool asks again about an earlier check, and these instructions replace the delegation's.
+    null, or module 04's investigation off: the AVA keeps the version 1 check exactly as before.
+  EOT
+  type = object({
+    instructions = list(string)
+    check_tool = object({
+      description        = string
+      output_instruction = string
+    })
+    result_tool = object({
+      name               = string
+      description        = string
+      input_instructions = list(string)
+      output_instruction = string
+    })
+  })
+  default = null
+}
 variable "delegation_procedures" {
   description = "Procedures the delegated check knows (steps/3-multi-agent.yaml#procedures). Their IDs are the only values the AVA may pass as procedure_id."
   type        = list(object({ id = string, label = string }))

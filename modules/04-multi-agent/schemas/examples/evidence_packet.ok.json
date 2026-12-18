@@ -1,0 +1,17 @@
+{
+ "criterion_id": "knee_osteoarthritis",
+ "assessment": "supports_true",
+ "support": [
+  {
+   "doc": "doc_0123456789",
+   "version": 1,
+   "passage": "p2",
+   "start": 20,
+   "end": 50,
+   "interpretation": "States that osteoarthritis of the knee was confirmed."
+  }
+ ],
+ "contradictions": [],
+ "gaps": [],
+ "stop_reason": "packet_submitted"
+}

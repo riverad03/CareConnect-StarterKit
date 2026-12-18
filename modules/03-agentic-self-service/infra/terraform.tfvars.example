@@ -83,3 +83,15 @@ red_flags            = ["chest pain", "trouble breathing"]
 #   input_types = { procedure_id = "The procedure the patient asked about.", determination = "The result returned." }
 # }
 # delegation_procedures = [{ id = "example_scan", label = "an example scan" }]
+# Optional: only when module 04's evidence investigation is on (it then publishes real version 2 action IDs).
+# Without it, the AVA keeps the version 1 check.
+# investigation_ava = {
+#   instructions = ["Check whether a procedure needs approval with example_check, which answers with a status. Say the message word for word."]
+#   check_tool   = { description = "Check whether a procedure needs approval.", output_instruction = "Say the message word for word." }
+#   result_tool = {
+#     name               = "get_investigation_result"
+#     description        = "Ask again about an earlier check, using its task_id."
+#     input_instructions = ["Use only a task_id an earlier answer gave you."]
+#     output_instruction = "Say the message word for word."
+#   }
+# }

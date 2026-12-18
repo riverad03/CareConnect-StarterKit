@@ -1,0 +1,85 @@
+{
+  "title": "Document manifest (evidence investigation)",
+  "description": "Written by the ingest step, the only place a document's hash and passage boundaries are computed. A model never supplies either. Offsets count decoded characters (not bytes) from 0 over the canonical text, and every interval is half-open: start is in, end is out. A passage is a paragraph of the canonical text. The schema can't say start < end or version >= 1; ingest.py checks those.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "doc_id",
+    "version",
+    "subject_key",
+    "source_type",
+    "date",
+    "sha256",
+    "length",
+    "passages"
+  ],
+  "properties": {
+    "doc_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "description": "Stable name of the document across versions."
+    },
+    "version": {
+      "type": "integer",
+      "description": "1, 2, 3... A version's text never changes once ingested; a correction is a new version."
+    },
+    "subject_key": {
+      "type": "string",
+      "pattern": "^sk_[0-9a-f]{32}$",
+      "description": "Whose document this is: module 08's opaque, stable subject key."
+    },
+    "source_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "A source type the scenario allows, for example a note or a referral."
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "The document's own date (UTC), used to judge whether it applies."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the canonical text as UTF-8."
+    },
+    "length": {
+      "type": "integer",
+      "description": "Number of characters in the canonical text."
+    },
+    "passages": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "references": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Other documents of the same subject that this one points to (for example a referral naming a specialist's note), by doc_id. Set by ingest from the source system, never by a model. A reference that names a document the subject doesn't have is ignored by the tools.",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      }
+    }
+  }
+}

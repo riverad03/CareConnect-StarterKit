@@ -1,0 +1,46 @@
+{
+  "title": "Fact status (evidence investigation, version 2 path only)",
+  "description": "One criterion's status. Unlike the v1 yes/no fact, this can say unknown. unknown is never false: a missing code or an empty search result is unknown. A false status needs an explicit recorded negative or a reviewer's acceptance. Rules the schema can't express (an unknown status has no as_of, a reviewer_accepted fact has one) are checked in code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "criterion_id",
+    "status",
+    "source",
+    "as_of"
+  ],
+  "properties": {
+    "criterion_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "description": "The scenario's criterion ID (the same ID space as v1 fact IDs)."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "true",
+        "false",
+        "unknown",
+        "conflicting"
+      ],
+      "description": "A string, not a boolean, so unknown and conflicting can't be mistaken for false."
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "structured",
+        "reviewer_accepted",
+        "none"
+      ],
+      "description": "structured: the EHR's coded data. reviewer_accepted: a person accepted a document-derived value. none: nothing known."
+    },
+    "as_of": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "Date of the newest source record (UTC). null when the status is unknown, or when the record carries no date. A true or false fact with no date can't show it is fresh, so the coordinator treats it as stale."
+    }
+  }
+}

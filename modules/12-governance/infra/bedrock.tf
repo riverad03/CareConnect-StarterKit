@@ -17,7 +17,8 @@ locals {
 
   # A change to the guardrail's configuration publishes a new version.
   guardrail_config_hash = sha256(jsonencode({
-    governed_ai     = var.governed_ai
+    # evidence_excluded_topics belongs to the evidence guardrail only: changing it must not publish a new PHI version.
+    governed_ai     = { for k, v in var.governed_ai : k => v if k != "evidence_excluded_topics" }
     content_filters = local.content_filters
   }))
 }
