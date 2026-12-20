@@ -340,4 +340,13 @@ def _v2_context() -> Any:
         specialist=specialist, record=record_check,
         on_admitted=lambda task: workflow.start_execution(stateMachineArn=arn, name=task.task_id, input=json.dumps({"task_id": task.task_id})),
         clock=lambda: datetime.now(timezone.utc), reviews=DynamoReviewStore(config.get("INVESTIGATION_TABLE")),
-        links=DynamoLinks(config.get("INVESTIGATION_TABLE")))
+        links=DynamoLinks(config.get("INVESTIGATION_TABLE")), handoff=_handoff_invoker())
+def _handoff_invoker():
+    """Invoke the deterministic handoff function asynchronously ("Event"): the patient's answer never waits for it. None when it isn't deployed."""
+    name = config.get("INVESTIGATION_HANDOFF_FUNCTION", "")
+    if not name:
+        return None
+    import boto3
+    client = boto3.client("lambda")
+    return lambda conversation_id, task_id: client.invoke(FunctionName=name, InvocationType="Event",
+                                                         Payload=json.dumps({"conversation_id": conversation_id, "task_id": task_id}).encode())

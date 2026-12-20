@@ -144,3 +144,7 @@ def test_tagging_a_scripted_chats_task_sets_only_its_tenant_and_only_on_an_exist
     assert call["ExpressionAttributeValues"] == {"t": "eval-panel"} and call["Key"]["pk"] == "TASK#tsk_" + "a" * 32
     assert smoke.tag_as_eval(SimpleNamespace(env={}, tasks=store, session=None), "tsk_" + "a" * 32) is False
     assert smoke.require_eval_task(SimpleNamespace(tenant="eval-panel")) is None
+def test_the_queue_check_is_not_run_when_the_queue_ids_cannot_be_read():
+    box = SimpleNamespace(pack_dir=REPO / "journey" / "careconnect-health", ssm=lambda module: {})
+    passed, detail = smoke.queue_reached(box, None, "123e4567-e89b-12d3-a456-426614174000", "p4")
+    assert passed is None and "couldn't be read" in detail

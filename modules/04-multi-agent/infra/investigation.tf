@@ -209,6 +209,7 @@ locals {
     resume  = { handler = "workflow_handlers.resume_handler", timeout = 90, memory = 512, purpose = "apply a decision, recheck, send the unchanged request to the specialist" }
     expire  = { handler = "workflow_handlers.expire_handler", timeout = 30, memory = 256, purpose = "end a review nobody answered in time (and close its workitem)" }
     chatend = { handler = "workflow_handlers.chat_end_handler", timeout = 30, memory = 256, purpose = "the patient's chat ended: open the review's workitem if the review is still open (EventBridge, from Genesys Cloud)" }
+    handoff = { handler = "workflow_handlers.handoff_handler", timeout = 60, memory = 256, purpose = "a needs_person answer: move the chat to the review queue if the AVA did not hand off (invoked by the bridge)" }
     review  = { handler = "review_handler.handler", timeout = 20, memory = 256, purpose = "the reviewer's API (Genesys Cloud access token, role checked on every call)" }
     }, local.red_team ? {
     redteam = { handler = "workflow_handlers.red_team_handler", timeout = 60, memory = 256, purpose = "E10 red-team entry point: hostile text where a document's text goes (test deployments only)" }
@@ -239,6 +240,8 @@ locals {
     GENESYS_SECRET_ARN                    = local.genesys_secret_arn # pragma: allowlist secret (an ARN reference, not a value)
     AI_LABEL                              = local.ai_label
     BRIDGE_CONFIG                         = local.bridge_config
+    INVESTIGATION_HANDOFF_FUNCTION        = "${local.prefix}-inv-handoff" # the bridge invokes it asynchronously (handoff.py); a name, so no cycle
+    INVESTIGATION_HANDOFF_CATEGORY        = coalesce(try(var.investigation_scenario.escalation.handoff_category, null), "")
   }, local.escalation_env) : {}
 }
 resource "aws_cloudwatch_log_group" "investigation" {

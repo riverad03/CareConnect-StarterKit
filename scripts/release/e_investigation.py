@@ -131,6 +131,34 @@ def workitem_queue_id(box: Any, task_id: str) -> Optional[str]:
         return item.get("queueId") or (item.get("queue") or {}).get("id") or ""
     except Exception:     # noqa: BLE001 - can't tell: not run
         return None
+def handoff_outcomes(box: Any, conversation_id: str) -> list[str]:
+    """The deterministic handoff function's outcomes for one conversation (module 04's log: IDs and outcomes only)."""
+    try:
+        found = box.session.client("logs").filter_log_events(
+            logGroupName=f"/aws/lambda/careconnect-{box.deployment}-04-inv-handoff", startTime=int((time.time() - 900) * 1000),
+            filterPattern=f'{{ $.event = "handoff_fallback" && $.conversation_id = "{conversation_id}" }}')
+        return [json.loads(e["message"]).get("outcome", "?") for e in found.get("events") or []]
+    except Exception:     # noqa: BLE001 - not deployed or not readable
+        return []
+def queue_reached(box: Any, client: Any, conversation_id: str, who: str) -> tuple[Optional[bool], str]:
+    """(passed, detail): the chat has a queue participant for the pack's review queue, whether the AVA or module 04's handoff moved it."""
+    try:
+        key = (load_yaml(box.pack_dir / "steps" / "3-multi-agent.yaml") or {})["investigation"]["escalation"]["queue"]
+        queue_id = json.loads(box.ssm("01-front-door")["queue_ids"])[key]
+    except Exception:     # noqa: BLE001
+        return None, "module 01's queue IDs or the pack's queue key couldn't be read"
+    deadline, reached = time.monotonic() + 60, False
+    while time.monotonic() < deadline and not reached:
+        try:
+            conversation = client.get(f"/api/v2/conversations/{conversation_id}", operation="get_conversation") or {}
+        except Exception:     # noqa: BLE001
+            return None, "the conversation couldn't be read"
+        reached = any(p.get("purpose") == "acd" and p.get("queueId") == queue_id for p in conversation.get("participants") or [])
+        if not reached:
+            time.sleep(5)
+    outcomes = handoff_outcomes(box, conversation_id)
+    by = "module 04's handoff" if "transferred" in outcomes else "the AVA" if reached else "nobody"
+    return reached, f"{who}: in the review queue {reached}; moved by {by}; handoff outcomes {','.join(outcomes) or '-'}"
 def tag_as_eval(box: Any, task_id: str, tenant: str = f"{EVAL_PREFIX}panel") -> bool:
     """Mark a task this script's own scripted chat created as an eval task (its tenant), so its workitem gets no queue, it can be expired
     here and it never sits in a reviewer's list. Only for a task linked to the scripted chat's conversation; the caller checks that."""
@@ -674,6 +702,7 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
                 continue                                     # this patient's review pre-dates the chat: try the next patient
             report.add("PN10 a scripted patient chat reaches the queue", "panel", bool(chat.get("verified")) and bool(chat.get("handed_off")),
                        f"{who}: verified {chat.get('verified')}; handed off {chat.get('handed_off')}; category {chat.get('handoff_category') or '-'}")
+            report.add("PN10b the chat reached the review queue, whoever handed it off", "panel", *queue_reached(box, client, conversation_id, who))
             report.add("PN11 the chat is linked to its review", "panel", task is not None and link.task_id == task.task_id and not link.ended,
                        f"{who}: {'linked to ' + task.task_id if task else 'no link'}")
             if task is None:

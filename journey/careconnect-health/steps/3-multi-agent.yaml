@@ -171,6 +171,7 @@ investigation:
   # workitem for it in this queue (a module 01 queue key, organization.yaml). The AVA hands the patient to the same queue.
   escalation:
     queue: prior_auth_specialist
+    handoff_category: prior_auth_review   # module 03's handoff category for this queue; written when module 04 hands the chat off itself
   # What the patient hears, by message ID. Fixed text; a model never writes it. Never a
   # promise of approval, coverage, payment, a follow-up or a time.
   messages:

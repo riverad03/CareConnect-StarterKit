@@ -94,10 +94,12 @@ REQUIRED_PERMISSIONS = {
     "12": [],
 }
 # Module 04's evidence investigation (investigation.enabled), on top of the list above. The service OAuth client (module 12's secret) makes
-# these calls from AWS: it creates, finds, closes and terminates review workitems, reads the worktype's statuses and reads a chat.
+# these calls from AWS: it creates, finds, closes and terminates review workitems, reads the worktype's statuses and reads a chat, and the
+# deterministic handoff writes participant data and moves a chat to the review queue (POST .../participants/{id}/replace/queue).
 # Each string is in the org's permission catalog and in the endpoint's x-inin-requires-permissions (Platform API swagger).
 INVESTIGATION_SERVICE_PERMISSIONS = ["workitems:workitem:add", "workitems:workitem:view", "workitems:workitem:edit",
-                                     "workitems:workitem:terminate", "workitems:worktype:view", "conversation:communication:view"]
+                                     "workitems:workitem:terminate", "workitems:worktype:view", "conversation:communication:view",
+                                     "conversation:communication:blindTransferQueue", "conversation:participant:attributesedit"]
 # What a reviewer needs for the review panel and the review queue (the same list as modules/04-multi-agent/infra/investigation_roles.tf; a test
 # keeps them equal). No admin permissions.
 REVIEWER_PERMISSIONS = ["conversation:communication:view", "conversation:message:create", "conversation:webmessaging:create",

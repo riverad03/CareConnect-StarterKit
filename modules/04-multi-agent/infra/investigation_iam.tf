@@ -317,6 +317,40 @@ data "aws_iam_policy_document" "investigation_chatend" {
     resources = [local.queue_ids_parameter_arn]
   }
 }
+# ---- handoff: a needs_person chat the AVA didn't hand off. Reads the chat's link; writes participant data and moves the chat to the
+# review queue with the service credential. No documents, no model, no task writes.
+data "aws_iam_policy_document" "investigation_handoff" {
+  count = local.inv ? 1 : 0
+  statement {
+    sid       = "ReadTheChatsLink"
+    effect    = "Allow"
+    actions   = ["dynamodb:GetItem"]
+    resources = [aws_dynamodb_table.investigation[0].arn]
+  }
+  statement {
+    sid       = "ReadTheGenesysServiceCredential"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [local.genesys_secret_arn]
+  }
+  statement {
+    sid       = "DecryptItThroughSecretsManager"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [local.governance_kms_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${local.region}.amazonaws.com"]
+    }
+  }
+  statement {
+    sid       = "ReadTheQueueIdsModule01Publishes"
+    effect    = "Allow"
+    actions   = ["ssm:GetParameter"]
+    resources = [local.queue_ids_parameter_arn]
+  }
+}
 # ---- review: the only function that records a decision
 data "aws_iam_policy_document" "investigation_review" {
   #checkov:skip=CKV_AWS_356:SendTaskSuccess takes no resource-level permission. It needs a valid one-time token, held only in this module's table.
@@ -417,6 +451,7 @@ locals {
     expire  = data.aws_iam_policy_document.investigation_expire[0].json
     review  = data.aws_iam_policy_document.investigation_review[0].json
     chatend = data.aws_iam_policy_document.investigation_chatend[0].json
+    handoff = data.aws_iam_policy_document.investigation_handoff[0].json
     }, local.red_team ? { redteam = data.aws_iam_policy_document.investigation_redteam[0].json } : {},
     local.live_connectors ? { connector = data.aws_iam_policy_document.investigation_connector[0].json } : {}
   ) : {}
@@ -666,6 +701,12 @@ data "aws_iam_policy_document" "bridge_investigation" {
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = [local.inv_s3.config]
+  }
+  statement {
+    sid       = "StartTheDeterministicHandoffOnly"
+    effect    = "Allow"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.investigation["handoff"].arn]
   }
   statement {
     sid       = "StartTheInvestigationOnly"

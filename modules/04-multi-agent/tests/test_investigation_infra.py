@@ -68,7 +68,8 @@ def test_no_new_role_can_write_to_the_ehr():
     for name in re.findall(r'data "aws_iam_policy_document" "([a-z_]+)"', IAM):
         body = policy(name)
         if "lambda:InvokeFunction" in body:
-            assert "local.ehr_read_function_arn" in body or "investigation[k].arn" in body or 'investigation["connector"].arn' in body, name
+            assert ("local.ehr_read_function_arn" in body or "investigation[k].arn" in body or 'investigation["connector"].arn' in body
+                    or (name == "bridge_investigation" and 'resources = [aws_lambda_function.investigation["handoff"].arn]' in body)), name
 def test_wait_and_expire_cannot_read_documents_or_call_a_model():
     for name in ("investigation_wait", "investigation_expire"):
         body = policy(name)
@@ -205,18 +206,19 @@ def test_the_investigation_has_its_own_model_setting_and_the_specialist_keeps_ai
     assert "resources = local.model_arns" in agent and "investigation_model" not in agent
     assert "merge(local.governed_env, {" in agent or "local.governed_env" in agent            # the specialist's environment is unchanged
 
-def test_only_advance_resume_expire_and_chatend_read_the_genesys_service_credential():
+def test_only_advance_resume_expire_chatend_and_handoff_read_the_genesys_service_credential():
     """The recheck (resume) asks Genesys Cloud for the reviewer's roles; the same credential opens (advance, chatend) and closes (resume, expire) the
-    workitem of a review. Nothing else needs it, and the review API resolves each caller's own token."""
+    workitem of a review, and moves a needs_person chat to the queue (handoff). Nothing else needs it, and the review API resolves each caller's own
+    token. The bridge never reads it: it invokes the handoff function."""
     holders = [n for n in re.findall(r'data "aws_iam_policy_document" "([a-z_]+)"', IAM) if "local.genesys_secret_arn" in policy(n)]
-    assert holders == ["investigation_advance", "investigation_resume", "investigation_expire", "investigation_chatend"]
+    assert holders == ["investigation_advance", "investigation_resume", "investigation_expire", "investigation_chatend", "investigation_handoff"]
     for name in holders:
         body = policy(name)
         assert "secretsmanager:GetSecretValue" in body and "local.governance_kms_key_arn" in body and '"secretsmanager.${local.region}.amazonaws.com"' in body
     assert "GENESYS_SECRET_ARN" in text("investigation.tf") and "= local.genesys_secret_arn" in text("investigation.tf")
 def test_only_the_functions_that_open_a_workitem_read_module_01s_queue_ids_and_only_that_one_parameter():
     holders = [n for n in re.findall(r'data "aws_iam_policy_document" "([a-z_]+)"', IAM) if "ssm:" in policy(n)]
-    assert holders == ["investigation_advance", "investigation_chatend"]
+    assert holders == ["investigation_advance", "investigation_chatend", "investigation_handoff"]     # handoff: the review queue's ID
     for name in holders:
         assert re.findall(r'"(ssm:[A-Za-z*]+)"', policy(name)) == ["ssm:GetParameter"]
         assert "resources = [local.queue_ids_parameter_arn]" in policy(name)

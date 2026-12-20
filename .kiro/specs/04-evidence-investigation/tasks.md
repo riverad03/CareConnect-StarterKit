@@ -207,6 +207,8 @@ Spikes: `build/review-panel/spikes.md` (widget filter value `webmessaging`; `cus
 - [x] **9.12 Roles for people and the service client.** `scripts/genesys_roles.py add-reviewer` (additive, dry run by default) and `add-service-permissions` (merges, never removes, never edits a default role); preflight checks the reviewer role and the service client's workitem and conversation permissions. Tests: `test_genesys_roles.py`, `test_preflight.py`.
 - [x] **9.13 Eval workitems off the live queue.** A task whose tenant starts with `eval-` gets its workitem in the workbin with no queue and no preferred agent (`test_escalation.py`). The smoke test tags its scripted chat's review as eval (`PN11b`), checks the no-queue rule (`E-esc`, `PN14b`) and expires that review.
 
+- [x] **9.14 Deterministic handoff.** The bridge invokes `inv-handoff` asynchronously for every answer with `needs_person` true. After a grace period it writes the handoff participant data and moves the chat to the review queue with `replace/queue` on the flow's participant, unless a person has it, the AVA handed off or the chat ended. Approved by the maintainer after a sandbox spike (option A, December 2026). Tests: `test_handoff.py`, `test_investigation_infra.py`; smoke check `PN10b`.
+
 ## Task-to-test map
 
 | Test | Tasks |

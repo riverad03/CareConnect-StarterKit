@@ -56,6 +56,7 @@ class Context:
     clock: Callable[[], datetime]
     reviews: Optional[ReviewStore] = None                 # kept for callers that pass it; every open review now asks for a person
     links: Optional[ConversationLinks] = None             # links the patient's chat to the task, for the review panel and the chat-end workitem
+    handoff: Optional[Callable[[str, str], None]] = None   # (conversation_id, task_id): the deterministic handoff (handoff.py), asynchronous
 def _case_offer(ctx: Context, patient_ref: str, procedure_id: str, determination: str) -> bool:
     """Offer a case only for a determination the scenario offers one for, and only when module 08 recorded this check."""
     if determination not in ctx.case_offer_for:
@@ -74,6 +75,15 @@ def _link(ctx: Context, conversation_id: str, task: Task) -> None:
     except Exception as exc:     # noqa: BLE001 - class name only
         logs.warning("pa_bridge_link_failed", error_type=type(exc).__name__, task_id=task.task_id)
 
+def _hand_off(ctx: Context, conversation_id: str, task: Task, answer: dict) -> dict:
+    """An answer with needs_person also starts the deterministic handoff, so the chat reaches the queue even if the AVA doesn't hand off.
+    Never blocks or changes the answer."""
+    if answer.get("needs_person") is True and ctx.handoff is not None:
+        try:
+            ctx.handoff(conversation_id, task.task_id)
+        except Exception as exc:     # noqa: BLE001 - class name only
+            logs.warning("pa_bridge_handoff_failed", error_type=type(exc).__name__, task_id=task.task_id)
+    return answer
 def _for_task(ctx: Context, task: Task, patient_ref: str) -> dict:
     """The answer for a task as it stands."""
     if task.state == "DECIDED":
@@ -116,7 +126,8 @@ def check_v2(request: dict, ctx: Context) -> dict:
     if result.created:
         ctx.on_admitted(result.task)
     logs.info("pa_bridge", outcome="pending" if result.task.state != "DECIDED" else "final", task_id=result.task.task_id, criterion_id=result.task.criterion_id)
-    return _for_task(ctx, ctx.store.get(result.task.task_id) or result.task, request["patient_ref"])
+    task = ctx.store.get(result.task.task_id) or result.task
+    return _hand_off(ctx, request["conversation_id"], task, _for_task(ctx, task, request["patient_ref"]))
 def result_v2(request: dict, ctx: Context) -> dict:
     validate(schema("investigation_result_request"), request)
     coverage = ctx.coverage(request["patient_ref"])
@@ -126,4 +137,4 @@ def result_v2(request: dict, ctx: Context) -> dict:
     if task is None or task.subject_key != coverage["subject_key"]:
         return error_response("not_found", "task_not_found")                  # not yours and not there look the same
     _link(ctx, request["conversation_id"], task)
-    return _for_task(ctx, task, request["patient_ref"])
+    return _hand_off(ctx, request["conversation_id"], task, _for_task(ctx, task, request["patient_ref"]))

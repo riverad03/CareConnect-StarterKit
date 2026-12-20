@@ -249,7 +249,8 @@ variable "investigation_scenario" {
     }))
     # Where an unknown result goes (module 01's queue key, from the pack). Optional: without it the workitem waits in the workbin.
     escalation = optional(object({
-      queue = string
+      queue            = string
+      handoff_category = optional(string) # written with the deterministic handoff, as the AVA's handoff tool would (analytics)
     }))
     # What module 03's AVA says once it switches to the version 2 tools. Read by module 03 later, not by this module.
     ava = optional(object({
