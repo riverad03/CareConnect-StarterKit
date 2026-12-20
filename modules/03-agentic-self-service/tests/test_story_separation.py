@@ -116,13 +116,13 @@ def test_bot_flow_accepts_the_intent_and_procedure_id_and_passes_them_to_the_ava
     flow = (MODULE / "flows" / "self-service-bot-flow.yaml.tftpl").read_text(encoding="utf-8")
     for name in ("Flow.intent", "Flow.procedure_id"):
         assert re.search(rf"name: {re.escape(name)}\n\s+isInput: true", flow)          # an input of the flow
-    assert "intent:\n                        exp: Flow.intent" in flow
+    assert "intent_id:\n                        exp: Flow.intent" in flow
     assert "procedure_id:\n                        exp: Flow.procedure_id" in flow
     assert "Message" not in flow                                                       # no patient text reaches the AVA from here
 def test_start_context_carries_only_the_two_ids_and_no_tool_takes_them():
     ava_tf = (MODULE / "infra" / "ava.tf").read_text(encoding="utf-8")
     block = ava_tf.split("start_context = {", 1)[1].split("\n  }\n", 1)[0]
-    assert re.findall(r"^\s+(\w+)\s+= \{ type", block, re.M) == ["intent", "procedure_id"]
+    assert re.findall(r"^\s+(\w+)\s+= \{ type", block, re.M) == ["intent_id", "procedure_id"]
     assert 'for_each = local.start_context' in ava_tf
     # The tools still take only patient_ref and conversation_id from the flow; the new IDs are context, not tool inputs.
     assert "source = \"External\" }" in ava_tf and "intent" not in ava_tf.split("tool_shapes = {", 1)[1].split("# With module 04 deployed", 1)[0]

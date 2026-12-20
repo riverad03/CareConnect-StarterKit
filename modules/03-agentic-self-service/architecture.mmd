@@ -2,7 +2,7 @@
 flowchart LR
   subgraph G["Genesys Cloud org"]
     M01["Module 01 inbound message flow<br/>(verification unchanged)"] -->|"1. verified + self-service intent"| BF["Module 03 bot flow"]
-    BF -->|"2. patient_ref, conversation_id, intent, procedure_id (Start Context)"| AVA["AVA<br/>wording from the scenario pack"]
+    BF -->|"2. patient_ref, conversation_id, intent_id, procedure_id (Start Context)"| AVA["AVA<br/>wording from the scenario pack"]
     AVA -->|"3. data actions"| DA["Module 08 EHR actions<br/>prepare_* / confirm_change"]
     AVA -->|"4. request_handoff"| HA["Handoff data action"]
     M01 -->|"6. transfer or end"| Q["Queues (module 01)"]

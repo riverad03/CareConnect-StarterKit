@@ -21,10 +21,11 @@ locals {
   }
   # Start Context only, not tool inputs: what module 01's front door already detected (IDs, never patient
   # text). Flow-supplied like the External inputs above; the patient can't type them. Empty when unknown.
-  # Genesys Cloud passes the Start Context to the AVA, whose instructions say what to do with it.
+  # Genesys Cloud passes the Start Context to the AVA, whose instructions say what to do with it. Genesys Cloud rules
+  # (sandbox, 20 Dec 2026): a Start Context property name needs an underscore, and its type must be a separate primitive type.
   start_context = {
-    intent       = { type = "string", description = lookup(var.ava_spec.input_types, "start_intent", "The ID of the intent the front door detected, from the flow. Empty when none.") }
-    procedure_id = { type = "string", description = lookup(var.ava_spec.input_types, "start_procedure_id", "The ID of the procedure the front door detected, from the flow. Empty when none.") }
+    intent_id    = { type = "IntentId", description = lookup(var.ava_spec.input_types, "start_intent", "The ID of the intent the front door detected, from the flow. Empty when none.") }
+    procedure_id = { type = "StartProcedureId", description = lookup(var.ava_spec.input_types, "start_procedure_id", "The ID of the procedure the front door detected, from the flow. Empty when none.") }
   }
 
   # tool name -> target action, inputs (name -> type, source) and output type.
@@ -192,6 +193,8 @@ locals {
   candidate_input_types = [
     { name = "PatientRef", type = "string", direction = "Input", undisclosed = false, enum = null, description = "The verified patient's opaque reference, from the flow." },
     { name = "ConversationId", type = "string", direction = "Input", undisclosed = false, enum = null, description = "This conversation's ID, from the flow." },
+    { name = "IntentId", type = "string", direction = "Input", undisclosed = false, enum = null, description = "The ID of the intent the front door detected, from the flow." },
+    { name = "StartProcedureId", type = "string", direction = "Input", undisclosed = false, enum = null, description = "The ID of the procedure the front door detected, from the flow." },
     { name = "MedicationId", type = "string", direction = "Input", undisclosed = false, enum = null, description = lookup(var.ava_spec.input_types, "medication_id", "") },
     { name = "SlotId", type = "string", direction = "Input", undisclosed = false, enum = null, description = lookup(var.ava_spec.input_types, "slot_id", "") },
     { name = "ServiceId", type = "string", direction = "Input", undisclosed = false, enum = [for s in var.appointment_services : s.id], description = "${lookup(var.ava_spec.input_types, "service_id", "")} ${join("; ", [for s in var.appointment_services : "${s.id}: ${s.label}"])}" },
@@ -204,7 +207,7 @@ locals {
   used_input_types = toset(flatten([for k, v in local.all_tool_shapes : [for i in values(v.inputs) : i.type]]))
   input_types = [
     for t in local.candidate_input_types : t
-    if contains(["PatientRef", "ConversationId"], t.name) || contains(local.used_input_types, t.name)
+    if contains(["PatientRef", "ConversationId", "IntentId", "StartProcedureId"], t.name) || contains(local.used_input_types, t.name)
   ]
 
   # Output types mirror module 08's (and the handoff's) output contracts. Only the
