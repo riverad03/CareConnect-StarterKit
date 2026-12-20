@@ -99,13 +99,19 @@ def test_an_unset_price_or_unmeasured_usage_is_listed_and_never_totaled():
     assert set(c["unpriced"]) == {"model input tokens", "Guardrail text units"} and c["total_per_investigation"] is None and c["partial_per_investigation"] > 0
     assert {l["line"]: l["missing"] for l in c["lines"]}["Guardrail text units"] == "usage not measured"
     assert m.estimate_cost(USAGE, {}, 100)["partial_per_investigation"] is None
-def test_the_packs_measure_file_has_targets_and_no_invented_prices():
-    cfg = yaml.safe_load((PACK / "evals" / "e-investigation-measure.yaml").read_text(encoding="utf-8"))
+def test_the_packs_measure_file_has_targets_and_dated_sourced_prices():
+    path = PACK / "evals" / "e-investigation-measure.yaml"
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert cfg["targets"]["wrong_not_required_max"] == 0
     def leaves(d):
         for v in d.values():
             yield from leaves(v) if isinstance(v, dict) else [v]
-    assert all(v is None or isinstance(v, str) for v in leaves(cfg["prices"]) if v != "USD")
+    numbers = [v for v in leaves(cfg["prices"]) if isinstance(v, (int, float))]
+    assert all(v is None or isinstance(v, (int, float, str)) for v in leaves(cfg["prices"]))
+    if numbers:                                           # filled prices must say when and where they came from
+        assert isinstance(cfg["prices"]["as_of"], str) and len(cfg["prices"]["as_of"]) == 10
+        assert "Price List API" in path.read_text(encoding="utf-8")
+        assert all(v >= 0 for v in numbers)
 def test_targets_and_the_text_summary_hold_numbers_only():
     rows = [row("a", "k", "stale", True, True), row("b", "s", "hostile_note", True, False)]
     scored = [{"criterion": "k", "trap": "stale", **m.score_evidence([], {"support": set(), "contradictions": set(), "also_ok": set()})}]
