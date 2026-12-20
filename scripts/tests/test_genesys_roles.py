@@ -26,7 +26,7 @@ class Org:
     def __call__(self, method, url, headers, data):
         self.methods.append(method)
         if url.endswith("/oauth/token"):
-            return 200, {"access_token": "bearer-for-tests"}
+            return 200, {"access_token": "bearer-for-tests"}  # pragma: allowlist secret  (a fake token in a mocked reply)
         path = url.split(".cloud", 1)[1]
         if method != "GET":
             self.changes.append((method, path, json.loads(data) if data else None))
