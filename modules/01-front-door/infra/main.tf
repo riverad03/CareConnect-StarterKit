@@ -81,6 +81,10 @@ resource "terraform_data" "checks" {
       error_message = "The scenario pack is missing prompts: ${join(", ", local.missing_prompts)}."
     }
     precondition {
+      condition     = !local.procedure_slot || (length(var.procedures) > 0 && alltrue([for i in var.intents : alltrue([for t in i.procedure_templates : strcontains(t, "{procedure}")])]))
+      error_message = "An intent has procedure_templates, so the scenario needs procedures, and each template must contain {procedure}."
+    }
+    precondition {
       condition     = length(local.unknown_routes) == 0
       error_message = "Intents route to queues that aren't defined: ${join(", ", local.unknown_routes)}."
     }

@@ -42,6 +42,9 @@ def bot_variables() -> dict:
         "queues": {q["id"]: f"{q['id']} (t)" for q in TFVARS["queues"]},
         "unverified_route_to": TFVARS["unverified_route_to"],
         "data_action_category": STORY["data_action_category"], "data_actions": STORY["data_actions"],
+        # As infra/flows.tf builds them.
+        "procedure_slot": any(i.get("procedure_templates") for i in TFVARS["intents"]),
+        "procedure_items": [{"id": p["id"], "terms": list(dict.fromkeys([p["label"], *p.get("synonyms", [])]))} for p in TFVARS.get("procedures", [])],
     }
 
 
@@ -80,3 +83,9 @@ def test_every_prompt_placeholder_resolves(bot):
             if isinstance(value, str):
                 leftovers |= set(re.findall(r"\{[a-z_]+\}", value))
     assert leftovers == set()
+
+def test_procedure_entity_values_are_the_scenarios_ids(bot):
+    nlu = bot["settingsNaturalLanguageUnderstanding"]["nluDomainVersion"]
+    wanted = [p["id"] for p in TFVARS.get("procedures", [])] if any(i.get("procedure_templates") for i in TFVARS["intents"]) else []
+    got = [i["value"] for t in nlu["entityTypes"] for i in t["mechanism"]["items"]]
+    assert got == wanted                                   # IDs from the pack's list, never free text

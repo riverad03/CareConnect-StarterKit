@@ -31,7 +31,7 @@ Diagram source: [`architecture.mmd`](architecture.mmd).
 flowchart LR
   subgraph G["Genesys Cloud org"]
     M01["Module 01 inbound message flow<br/>(verification unchanged)"] -->|"1. verified + self-service intent"| BF["Module 03 bot flow"]
-    BF -->|"2. patient_ref, conversation_id (Start Context)"| AVA["AVA<br/>wording from the scenario pack"]
+    BF -->|"2. patient_ref, conversation_id, intent, procedure_id (Start Context)"| AVA["AVA<br/>wording from the scenario pack"]
     AVA -->|"3. data actions"| DA["Module 08 EHR actions<br/>prepare_* / confirm_change"]
     AVA -->|"4. request_handoff"| HA["Handoff data action"]
     M01 -->|"6. transfer or end"| Q["Queues (module 01)"]
@@ -45,7 +45,7 @@ flowchart LR
 ```
 
 1. Module 01's inbound message flow runs its front door bot as before. For a verified patient whose intent is one of the scenario's self-service intents, it calls module 03's bot flow.
-2. The bot flow calls the AVA with the patient reference and the conversation ID as its Start Context.
+2. The bot flow calls the AVA with the patient reference, the conversation ID and, from module 01, the detected intent ID and procedure ID (empty when unknown) as its Start Context. The flow supplies all four: the patient can't type or override them, and no patient text is passed. The scenario's AVA instructions say what to do with them: start on the intent at once, and for a procedure ID go straight to the check, so the patient asks once. Module 01's bot flow must be re-applied after this module, because module 01 only passes the new inputs once this bot flow accepts them. See [Start Context](https://help.genesys.cloud/articles/configure-the-start-and-exit-behavior-of-an-agentic-virtual-agent/).
 3. **This is where Genesys Cloud's AVA meets AWS.** The AVA's tools are module 08's Web Services data actions, which call module 08's API in AWS: list medications, slots or report status, prepare a change, and confirm it after a yes.
 4. To hand off, the AVA calls `request_handoff` with a category from the scenario and a short note.
 5. The handoff function maps the category to a queue (red flags go to the nurses) and writes `careconnect.handoff_route`, `_category` and `_summary` to the conversation through the Platform API. The note goes only to Genesys Cloud. It's never stored or logged in AWS.

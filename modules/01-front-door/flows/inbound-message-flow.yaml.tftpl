@@ -32,6 +32,10 @@ inboundShortMessage:
         initialValue:
           lit: ""
     - stringVariable:
+        name: Flow.procedure_id
+        initialValue:
+          lit: ""
+    - stringVariable:
         name: Flow.reason_code
         initialValue:
           lit: ""
@@ -111,6 +115,8 @@ inboundShortMessage:
                         var: Flow.patient_ref
                       Flow.out_reason_code:
                         var: Flow.reason_code
+                      Flow.out_procedure_id:
+                        var: Flow.procedure_id
           - setParticipantData:
               name: Attach the front door outcome
               attributes:
@@ -175,6 +181,13 @@ inboundShortMessage:
                                 lit: careconnect.journey_step
                               value:
                                 lit: "2"
+%{ if before_assistant != "" ~}
+                    # Accurate wording: the assistant answers next, not a person.
+                    - sendResponse:
+                        name: Say the assistant is next
+                        messageBody:
+                          exp: ${jsonencode(jsonencode(before_assistant))}
+%{ endif ~}
                     - callDigitalBotFlow:
                         name: Self-service assistant
                         digitalBotFlow:
@@ -185,6 +198,12 @@ inboundShortMessage:
                                   exp: Flow.patient_ref
                                 Flow.conversation_id:
                                   exp: Message.ConversationId
+                                # What the front door detected, as IDs only (never the patient's words):
+                                # the intent and the procedure ("" when none was recognised).
+                                Flow.intent:
+                                  exp: Flow.intent
+                                Flow.procedure_id:
+                                  exp: Flow.procedure_id
                               outputs:
                                 Flow.out_ava_status:
                                   var: Flow.ava_status

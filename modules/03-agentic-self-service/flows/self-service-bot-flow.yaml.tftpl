@@ -2,8 +2,10 @@
 # CareConnect 03-agentic-self-service: digital bot flow template (Archy YAML).
 #
 # Module 01's inbound message flow calls this after verification, with the
-# patient reference and conversation ID. It hands them to the AVA as its Start
-# Context (inputs the patient can't supply) and exits on every outcome.
+# patient reference, the conversation ID and what the front door detected (the
+# intent ID and the procedure ID, empty when unknown; IDs only, never patient
+# text). It hands them to the AVA as its Start Context (inputs the patient can't
+# supply) and exits on every outcome.
 #
 # The transfer is NOT here: after a handoff the AVA exits as a user exit and
 # this flow's own branches don't run, so module 01's flow reads
@@ -44,6 +46,16 @@ digitalBot:
         initialValue:
           lit: ""
     - stringVariable:
+        name: Flow.intent
+        isInput: true
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.procedure_id
+        isInput: true
+        initialValue:
+          lit: ""
+    - stringVariable:
         name: Flow.out_ava_status
         isOutput: true
         initialValue:
@@ -63,6 +75,10 @@ digitalBot:
                         exp: Flow.patient_ref
                       conversation_id:
                         exp: Flow.conversation_id
+                      intent:
+                        exp: Flow.intent
+                      procedure_id:
+                        exp: Flow.procedure_id
                     exitReason:
                       noValue: true
               outputs:

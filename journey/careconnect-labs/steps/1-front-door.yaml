@@ -74,6 +74,13 @@ intents:
     samples:
       - Does my MRI need approval from my insurance
       - Is my procedure covered
+    # Training phrases that name a procedure. {procedure} is replaced by each name
+    # and synonym of each procedure in steps/3-multi-agent.yaml#procedures, and the
+    # bot reads the matched procedure's ID, never the patient's own words.
+    procedure_templates:
+      - Does my {procedure} need approval from my insurance
+      - Do I need prior authorization for {procedure}
+      - Is {procedure} covered without approval
     route_to: patient_services
   - id: symptom_report
     label: Report symptoms
@@ -128,6 +135,8 @@ prompts:
   not_found_retry: I couldn't find a record with those details. Let's try once more.
   verified: Thanks, {first_name}. You're verified.
   handoff: I'll connect you with someone from our team who can help.
+  # Said before the assistant (module 03) takes over, not before a person does.
+  before_assistant: Our assistant can check that for you.
   red_flag_handoff: That sounds like something a nurse should hear about right away. I'm connecting you with a nurse now.
   # Voice front door: the same intents and verification, by speech.
   voice_greeting: Thank you for calling CareConnect Health. This call may be recorded and transcribed.

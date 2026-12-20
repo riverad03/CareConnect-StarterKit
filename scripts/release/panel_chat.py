@@ -2,7 +2,8 @@
 """One scripted patient chat for the review panel's smoke test (scripts/release/e_investigation.py, area panel).
 A synthetic corpus patient (documents.yaml: p1 ... p5) asks the pack's procedure question through module 01's web messaging
 deployment, as messaging_evals.py does: module 01 verifies them, module 03's AVA asks module 04, and a pending review hands the
-chat to the review queue. The chat is left OPEN for the caller, which closes it. Prints one JSON line of IDs and booleans only:
+chat to the review queue. The patient asks ONCE: the question is sent as the opening message and never repeated, so reaching the
+check proves module 01 passed the intent and procedure ID to the AVA, which acted on them (the ask-once check). The chat is left OPEN for the caller, which closes it. Prints one JSON line of IDs and booleans only:
 {"conversation_id", "verified", "handed_off", "handoff_category"}. Never prints what was said.
     uv run --with websockets --with boto3 --with pyyaml python scripts/release/panel_chat.py --deployment sandbox --region us-east-1 --genesys-region us-west-2 --who p4
 """
@@ -45,7 +46,7 @@ def main(argv: list[str]) -> int:
     label = {i["id"]: i["label"] for i in step1["intents"]}.get(intent, "")
     box = me.Sandbox(boto3.session.Session(region_name=args.region), args.deployment, args.genesys_region)
     started = datetime.now(timezone.utc) - timedelta(seconds=3)
-    asyncio.run(asyncio.wait_for(me.run_conversation(box.genesys_domain(), box.m01["web_deployment_id"], patient, question, [question],
+    asyncio.run(asyncio.wait_for(me.run_conversation(box.genesys_domain(), box.m01["web_deployment_id"], patient, question, [],      # no second ask
                                                     me.prompt_fragments(step1["prompts"]), label, None), timeout=CHAT_TIMEOUT))
     time.sleep(10)                                     # let analytics catch up
     conversation = box.conversation_since(started)

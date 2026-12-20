@@ -666,7 +666,7 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
     # ---- a real scripted chat, end to end
     client = genesys_client(box)
     if client is None or not genesys_region or shutil.which("uv") is None:
-        report.add("PN10 a scripted patient chat reaches the queue", "panel", None, "no service credential, --genesys-region or uv")
+        report.add("PN10 a scripted patient chat, asked once, reaches the queue", "panel", None, "no service credential, --genesys-region or uv")
         return
     from investigation.conversations import DynamoLinks
     links = DynamoLinks(box.env["INVESTIGATION_TABLE"], box.session.client("dynamodb"))
@@ -677,7 +677,7 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
         chat = scripted_chat(box, who, genesys_region)
         conversation_id = (chat or {}).get("conversation_id") or ""
         if not conversation_id:
-            report.add("PN10 a scripted patient chat reaches the queue", "panel", False, f"{who}: no conversation found")
+            report.add("PN10 a scripted patient chat, asked once, reaches the queue", "panel", False, f"{who}: no conversation found")
             return
         try:
             link = links.get(conversation_id)
@@ -685,7 +685,7 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
             fresh = task is not None and task.created_at >= before.strftime("%Y-%m-%dT%H:%M:%SZ")
             if task is not None and not fresh:
                 continue                                     # this patient's review pre-dates the chat: try the next patient
-            report.add("PN10 a scripted patient chat reaches the queue", "panel", bool(chat.get("verified")) and bool(chat.get("handed_off")),
+            report.add("PN10 a scripted patient chat, asked once, reaches the queue", "panel", bool(chat.get("verified")) and bool(chat.get("handed_off")),
                        f"{who}: verified {chat.get('verified')}; handed off {chat.get('handed_off')}; category {chat.get('handoff_category') or '-'}")
             report.add("PN10b the chat reached the review queue, whoever handed it off", "panel", *queue_reached(box, client, conversation_id, who))
             report.add("PN11 the chat is linked to its review", "panel", task is not None and link.task_id == task.task_id and not link.ended,
@@ -722,7 +722,7 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
         link = links.get(conversation_id)
         report.add("PN15 the chat-end event marked the chat ended", "panel", bool(link and link.ended), f"ended {bool(link and link.ended)}")
         return
-    report.add("PN10 a scripted patient chat reaches the queue", "panel", None, f"every patient tried ({tried}) already had an open review from an earlier chat")
+    report.add("PN10 a scripted patient chat, asked once, reaches the queue", "panel", None, f"every patient tried ({tried}) already had an open review from an earlier chat")
 def workflow_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> None:
     report.out("workflow")
     task = tasks.get("p1c")

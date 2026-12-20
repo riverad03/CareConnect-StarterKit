@@ -26,10 +26,14 @@ STORY = {
     "flow_name": "Test Bot",
     "description": "test",
     "intents": [
-        {"id": "track_parcel", "label": "Track a parcel", "samples": ["where is my package", "tracking please"], "route_to": "desk"},
+        {"id": "track_parcel", "label": "Track a parcel", "samples": ["where is my package", "tracking please"], "route_to": "desk",
+         "procedure_templates": ["Where is my {procedure}", "Status of {procedure}"]},
         {"id": "speak_human", "label": "Talk to someone", "samples": ["agent please"], "route_to": "desk"},
     ],
     "fallback_intent": {"id": "other", "route_to": "desk"},
+    # As infra/flows.tf builds them from the scenario's procedures: the ID is the entity value, the terms its names.
+    "procedure_slot": True,
+    "procedure_items": [{"id": "crate_small", "terms": ["small crate", "little crate"]}, {"id": "crate_large", "terms": ["large crate"]}],
     "prompts": {
         "ask_intent": "Hello, what do you need?", "intent_retry": "Again please.", "confirm_intent": "You want {intent}?",
         "ask_family_name": "Surname?", "ask_birth_date": "Birthday?", "ask_postal_code": "Postcode?",
@@ -46,6 +50,7 @@ STORY = {
 INBOUND = {
     "flow_name": "Test Inbound", "description": "test", "bot_flow_name": "Test Bot",
     "fallback_intent_id": "other", "default_queue": "Help Desk (t)", "self_service": None, "red_flag": None,
+    "before_assistant": "",
 }
 # With red-flag phrases (scenario rules): a match in the first message skips the bot and goes straight to a queue.
 INBOUND_RED_FLAG = {**INBOUND, "red_flag": {
@@ -54,7 +59,7 @@ INBOUND_RED_FLAG = {**INBOUND, "red_flag": {
 # With module 03 deployed (step 2): verified patients asking for these intents go to its bot flow first.
 INBOUND_SELF_SERVICE = {**INBOUND, "self_service": {
     "bot_flow_name": "Test Self-Service Bot", "intents": ["intent_a", "intent_b"],
-    "queues": {"queue_urgent": "Urgent (t)", "queue_general": "Help Desk (t)"}}}
+    "queues": {"queue_urgent": "Urgent (t)", "queue_general": "Help Desk (t)"}}, "before_assistant": "The helper will look at that."}
 
 STORY_WORDS = ["refill", "prescription", "medication", "appointment", "maya", "okafor", "careconnect health",
                "patient services", "nurse", "triage", "pharmacy"]
@@ -138,7 +143,8 @@ def test_data_actions_come_from_variables(bot):  # 6.3
 def test_answers_never_leave_the_bot(bot):  # 2.6, 3.2
     outputs = {v["stringVariable"]["name"] if "stringVariable" in v else v.get("booleanVariable", {}).get("name")
                for v in bot["variables"] if (v.get("stringVariable") or v.get("booleanVariable") or {}).get("isOutput")}
-    assert outputs == {"Flow.out_intent", "Flow.out_route_queue", "Flow.out_verified", "Flow.out_patient_ref", "Flow.out_reason_code"}
+    assert outputs == {"Flow.out_intent", "Flow.out_route_queue", "Flow.out_verified", "Flow.out_patient_ref", "Flow.out_reason_code",
+                       "Flow.out_procedure_id"}
     # No message, and no output assignment, uses a slot (the patient's answers).
     for node in walk(bot):
         if "communicate" in node:
@@ -146,7 +152,8 @@ def test_answers_never_leave_the_bot(bot):  # 2.6, 3.2
         if "updateData" in node:
             for statement in node["updateData"]["statements"]:
                 body = next(iter(statement.values()))
-                if body["variable"].startswith("Flow.out_"):
+                # The one allowed exception: the procedure entity's value, an ID from the scenario's list.
+                if body["variable"].startswith("Flow.out_") and body["variable"] != "Flow.out_procedure_id":
                     assert "Slot." not in json.dumps(body["value"])
 
 
@@ -196,7 +203,7 @@ def test_self_service_adds_no_participant_data(inbound_self_service):  # module 
 def test_self_service_marks_journey_step_2_before_the_ava(inbound_self_service):  # module 11 containment query
     gate = next(n["decision"] for n in walk(inbound_self_service) if n.get("decision", {}).get("name") == "Self-service request?")
     actions = gate["outputs"]["yes"]["actions"]
-    assert [next(iter(a)) for a in actions[:2]] == ["setParticipantData", "callDigitalBotFlow"]
+    assert [next(iter(a)) for a in actions[:3]] == ["setParticipantData", "sendResponse", "callDigitalBotFlow"]
     [attr] = actions[0]["setParticipantData"]["attributes"]
     assert attr["attribute"]["name"]["lit"] == "careconnect.journey_step" and attr["attribute"]["value"]["lit"] == "2"
 
@@ -372,3 +379,46 @@ def test_voice_flow_republishes_when_a_queue_is_recreated():
     trigger = block.split("update_trigger_hash", 1)[1].split("\n  #", 1)[0]
     assert "local_file.voice_flow[0].content" in trigger
     assert "genesyscloud_routing_queue.queue[k].id" in trigger
+
+# ---- the procedure is detected once, as an ID, and passed on (no free text)
+def test_procedure_entity_is_a_list_built_from_the_scenario(bot):
+    nlu = bot["settingsNaturalLanguageUnderstanding"]["nluDomainVersion"]
+    [entity_type] = nlu["entityTypes"]
+    assert entity_type["mechanism"]["type"] == "List" and entity_type["mechanism"]["restricted"] is True
+    items = {i["value"]: i["synonyms"] for i in entity_type["mechanism"]["items"]}
+    assert items == {"crate_small": ["small crate", "little crate"], "crate_large": ["large crate"]}   # values are IDs
+    assert {"name": "procedure", "type": entity_type["name"]} in nlu["entities"]
+    intents = {i["name"]: i for i in nlu["intents"]}
+    assert intents["track_parcel"]["entityNameReferences"] == ["procedure"]
+    assert intents["speak_human"]["entityNameReferences"] == []
+    # Training phrases carry the entity: 2 templates x 3 names, each with the entity segment.
+    tagged = [u for u in intents["track_parcel"]["utterances"] if any("entity" in s for s in u["segments"])]
+    assert len(tagged) == 6
+    assert {"text": "small crate", "entity": {"name": "procedure"}} in tagged[0]["segments"]
+def test_bot_outputs_only_the_procedure_id(bot):
+    var = next(v["stringVariable"] for v in bot["variables"] if v.get("stringVariable", {}).get("name") == "Flow.out_procedure_id")
+    assert var["isOutput"] is True and var["initialValue"]["lit"] == ""
+    tasks = {t["task"]["name"]: t["task"] for t in bot["tasks"]}
+    sets = lambda task: [n for n in walk(task) if n.get("updateData", {}).get("name") == "Record the procedure ID"]  # noqa: E731
+    [update] = sets(tasks["intent_track_parcel"])
+    assert "Slot.procedure" in update["updateData"]["statements"][0]["string"]["value"]["exp"]
+    assert sets(tasks["intent_speak_human"]) == [] and sets(tasks["intent_fallback"]) == []
+def test_no_procedure_entity_without_templates(tmp_path):
+    story = {**STORY, "procedure_slot": False, "procedure_items": [],
+             "intents": [{k: v for k, v in i.items() if k != "procedure_templates"} for i in STORY["intents"]]}
+    nlu = render("bot-flow.yaml.tftpl", story, tmp_path)["digitalBot"]["settingsNaturalLanguageUnderstanding"]["nluDomainVersion"]
+    assert nlu["entityTypes"] == [] and all(e["name"] != "procedure" for e in nlu["entities"])
+def test_inbound_passes_the_intent_and_procedure_id_only(inbound_self_service):
+    call = [n["callDigitalBotFlow"] for n in walk(inbound_self_service) if "callDigitalBotFlow" in n][1]
+    inputs = call["digitalBotFlow"]["Test Self-Service Bot"]["ver_latestPublished"]["inputs"]
+    assert inputs == {"Flow.patient_ref": {"exp": "Flow.patient_ref"}, "Flow.conversation_id": {"exp": "Message.ConversationId"},
+                      "Flow.intent": {"exp": "Flow.intent"}, "Flow.procedure_id": {"exp": "Flow.procedure_id"}}   # IDs only, no Message.Message.body
+    bot_call = next(n["callDigitalBotFlow"] for n in walk(inbound_self_service) if "callDigitalBotFlow" in n)
+    outputs = bot_call["digitalBotFlow"]["Test Bot"]["ver_latestPublished"]["outputs"]
+    assert outputs["Flow.out_procedure_id"] == {"var": "Flow.procedure_id"}
+def test_message_before_the_assistant_comes_from_the_scenario(inbound_self_service, inbound):
+    gate = next(n["decision"] for n in walk(inbound_self_service) if n.get("decision", {}).get("name") == "Self-service request?")
+    actions = gate["outputs"]["yes"]["actions"]
+    assert [next(iter(a)) for a in actions[:3]] == ["setParticipantData", "sendResponse", "callDigitalBotFlow"]
+    assert "The helper will look at that." in actions[1]["sendResponse"]["messageBody"]["exp"]
+    assert not any(n.get("sendResponse", {}).get("name") == "Say the assistant is next" for n in walk(inbound))

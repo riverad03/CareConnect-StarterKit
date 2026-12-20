@@ -19,6 +19,13 @@ locals {
     patient_ref     = { type = "PatientRef" }
     conversation_id = { type = "ConversationId" }
   }
+  # Start Context only, not tool inputs: what module 01's front door already detected (IDs, never patient
+  # text). Flow-supplied like the External inputs above; the patient can't type them. Empty when unknown.
+  # Genesys Cloud passes the Start Context to the AVA, whose instructions say what to do with it.
+  start_context = {
+    intent       = { type = "string", description = lookup(var.ava_spec.input_types, "start_intent", "The ID of the intent the front door detected, from the flow. Empty when none.") }
+    procedure_id = { type = "string", description = lookup(var.ava_spec.input_types, "start_procedure_id", "The ID of the procedure the front door detected, from the flow. Empty when none.") }
+  }
 
   # tool name -> target action, inputs (name -> type, source) and output type.
   # Every tool module 03 knows; the AVA gets only the ones the scenario words
@@ -376,7 +383,8 @@ resource "genesyscloud_agentic_virtual_agent_version" "patient" {
       }
     }
 
-    # The Start Context: what the bot flow passes in (Flow.patient_ref, Flow.conversation_id).
+    # The Start Context: what the bot flow passes in (Flow.patient_ref, Flow.conversation_id,
+    # Flow.intent, Flow.procedure_id).
     types {
       name      = "InputData"
       type      = "object"
@@ -387,6 +395,15 @@ resource "genesyscloud_agentic_virtual_agent_version" "patient" {
           name     = properties.key
           type     = properties.value.type
           required = false
+        }
+      }
+      dynamic "properties" {
+        for_each = local.start_context
+        content {
+          name        = properties.key
+          type        = properties.value.type
+          description = properties.value.description
+          required    = false
         }
       }
     }

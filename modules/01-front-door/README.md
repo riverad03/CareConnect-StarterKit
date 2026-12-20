@@ -44,10 +44,10 @@ flowchart LR
   IM -->|"2"| B["Digital bot flow<br/>NLU intents + digital menu"]
   B -->|"3. verify_patient, get_patient_context"| DA["Module 08 data actions<br/>(Web Services, HTTPS)"]
   DA --> EHR["Module 08 EHR on AWS"]
-  B -->|"4. outputs: intent, verified, patient_ref, reason, queue"| IM
+  B -->|"4. outputs: intent, procedure_id, verified, patient_ref, reason, queue"| IM
   IM -->|"5. careconnect.* participant data"| C["Conversation"]
   IM -->|"6. transfer"| Q["Queue: per intent, or patient services with the reason"]
-  IM -.->|"4a. verified + self-service intent"| SS["Module 03 AVA bot flow (optional)"]
+  IM -.->|"4a. verified + self-service intent: intent, procedure_id (IDs only)"| SS["Module 03 AVA bot flow (optional)"]
   SS -.->|"careconnect.handoff_route, or end"| IM
   IM -.->|"red flag in the first message"| Q
 ```
@@ -55,11 +55,12 @@ flowchart LR
 1. The patient opens the Messenger on the test page and types a message. The web messaging deployment starts the inbound message flow.
 2. The inbound flow calls the front door bot flow. The bot greets the patient and detects the intent from free text or a quick-reply button.
 3. The bot asks for the verification factors (from configuration) and calls module 08's `verify_patient`. If two records match, it asks for a disambiguation factor and calls again. Once the patient is verified, it calls `get_patient_context` and greets them by first name. Otherwise it retries up to the limit.
-4. The bot returns its outputs: intent, verified, patient reference, reason code and target queue.
-   - 4a. Optional, with module 03 deployed: if the patient is verified and the intent is one of module 03's self-service intents, the inbound flow sets `careconnect.journey_step = 2` and calls module 03's AVA bot flow. When the AVA hands off, it writes `careconnect.handoff_route` and the flow transfers to that queue. When the AVA completes the request, the conversation ends. `frontdoor_self_service = false` turns this branch off.
+4. The bot returns its outputs: intent, procedure ID (empty when none was recognised), verified, patient reference, reason code and target queue.
+   - 4a. Optional, with module 03 deployed: if the patient is verified and the intent is one of module 03's self-service intents, the inbound flow sets `careconnect.journey_step = 2`, says the scenario's `before_assistant` line (the assistant is next, not a person), and calls module 03's AVA bot flow with `Flow.patient_ref`, `Flow.conversation_id`, `Flow.intent` and `Flow.procedure_id`. The last two are IDs only (`procedure_id` is empty when no procedure was recognised); no patient text is passed, so the patient asks once. When the AVA hands off, it writes `careconnect.handoff_route` and the flow transfers to that queue. When the AVA completes the request, the conversation ends. `frontdoor_self_service = false` turns this branch off.
 5. The inbound flow attaches those as `careconnect.*` participant data.
 6. It transfers to the intent's queue, or to patient services with the reason when verification failed.
 
+**What it detects, and what it passes on.** An intent with `procedure_templates` in the scenario (health pack: the prior authorization intent) also reads a procedure from the message. The bot flow's NLU has a restricted list entity (`*.ProcedureType`, slot `procedure`) built from the scenario's `procedures` (`steps/3-multi-agent.yaml#procedures`: `id`, `label` and optional `synonyms`). Each item's value is the procedure ID and its synonyms are the label plus the pack's synonyms, so the flow outputs `Flow.out_procedure_id` as an ID from that list, or empty, and never the patient's words. Training phrases come from each template, with `{procedure}` replaced by every name. The inbound flow passes `Flow.intent` and `Flow.procedure_id` to module 03 (which must be applied first, so its bot flow accepts them). Capabilities used: [list entity types in Architect bot flows](https://developer.genesys.cloud/devapps/archy/appendices/bot_flow_nlu_configuration) and the [Call Digital Bot Flow](https://help.genesys.cloud/articles/bot-flow-orchestration/) inputs.
 **Red flags first (Slice 4).** Before anything else, the inbound message flow checks the patient's first message against the scenario's red-flag phrases (`rules/red-flags.yaml`). On a match it tells the patient a nurse is coming and transfers to `red_flag_routing.route_to` at once, with `careconnect.intent`, `verified = false` and the `red_flag` reason code. There's no verification and no self-service first. The match is a plain case-insensitive substring check in an Architect expression (`FindString(Lower(Message.Message.body), ...)`), so it can over-escalate but needs no model. Module 05 then triages the conversation from the same words.
 
 **Capability note:** Genesys Cloud only lets voice bot, secure call and common module flows call *secure* data actions. Web messaging flows can't, so module 08's read actions are non-secure for this front door. Their inputs and outputs can appear in Genesys flow execution data, which is acceptable here only because all data is synthetic. Module 08's write actions are secure unless module 03 is deployed, which needs them non-secure (`ehr.secure_write_actions: false`).

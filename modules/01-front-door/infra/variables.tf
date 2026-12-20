@@ -136,8 +136,20 @@ variable "intents" {
     label         = string
     samples       = list(string)
     voice_samples = optional(list(string), [])
-    route_to      = string
+    # Training phrases that name a procedure; {procedure} stands for each procedure name. An intent with
+    # templates also reads the procedure from the message (a list entity) and passes its ID on.
+    procedure_templates = optional(list(string), [])
+    route_to            = string
   }))
+}
+variable "procedures" {
+  description = "Procedures the front door can recognise in a message (scenario pack: steps/3-multi-agent.yaml#procedures). The id is what is passed on, never the patient's words; label and synonyms are the names the NLU list entity matches."
+  type = list(object({
+    id       = string
+    label    = string
+    synonyms = optional(list(string), [])
+  }))
+  default = []
 }
 
 variable "verification_profiles" {

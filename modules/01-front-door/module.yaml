@@ -34,6 +34,7 @@ scenario_inputs:
   red_flag_routing: steps/1-front-door.yaml#red_flag_routing
   verification_profiles: steps/1-front-door.yaml#verification_profiles
   voice: steps/1-front-door.yaml#voice
+  procedures: steps/3-multi-agent.yaml#procedures?   # '?': the pack may leave it out; trains the procedure entity
   red_flags: rules/red-flags.yaml#red_flags
   queues: organization.yaml#queues
   wrap_up_codes: steps/7-follow-up.yaml#wrap_up_codes

@@ -24,7 +24,7 @@ All people and records are synthetic (Synthea). The persona is **Maya Okafor** f
 
 ## Step 3: Multi-agent collaboration (modules 04, 08)
 
-1. In a new chat, verify as Maya and ask "Does my knee MRI need approval?"
+1. In a new chat, ask once: "Does my knee MRI need approval from my insurance?" Confirm the intent, then verify as Maya. The front door passes the intent and the procedure ID to the assistant, which runs the check at once.
 2. Expected: an AI-generated explanation from module 04's agent. Maya's synthetic record has no coverage on file, so the result is "more information needed", and the assistant offers to have a person follow up.
 3. Say yes to the summary. Expected: module 08 opens a benefits case (a FHIR `Task`).
 4. Talking point: the AVA delegates to an A2A agent on Amazon Bedrock AgentCore. The rules are fictional placeholders, not a payer's policy, and the agent receives only a plan ID, the procedure and yes/no facts.

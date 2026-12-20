@@ -175,7 +175,7 @@ Each module README has a **Try it** section. The quickest end-to-end check is mo
 cd modules/01-front-door/infra/.build && uv run python -m http.server 8000   # open http://localhost:8000/test-page.html
 ```
 
-Start a chat as a synthetic patient (`persona.demo_verification` in `journey/<pack>/organization.yaml`), ask for a refill, verify, and let the AVA renew it. Then ask whether a knee MRI needs approval (step 3), and mention chest pain in a new chat (red flag, straight to the Nurse Line).
+Start a chat as a synthetic patient (`persona.demo_verification` in `journey/<pack>/organization.yaml`), ask for a refill, verify, and let the AVA renew it. Then, in a new chat, ask once whether a knee MRI needs approval (step 3): module 01 passes the intent and the procedure ID to module 03's assistant, so the question isn't repeated after verification. (When you re-apply, apply module 03 before module 01: module 01 passes inputs that module 03's bot flow must accept first.) Then mention chest pain in a new chat (red flag, straight to the Nurse Line).
 
 With `careconnect-labs`, ask "Are my lab results back?" instead of a refill and verify as the same persona. The AVA lists each result's status, date and whether a clinician reviewed it, with no values. Ask what a result means: it offers a clinician callback, reads the request back and records it only after a clear yes. Steps 3 and 4 are the same. The full walk-through is in [journey/careconnect-labs/demo-script.md](journey/careconnect-labs/demo-script.md).
 

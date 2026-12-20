@@ -5,9 +5,9 @@ flowchart LR
   IM -->|"2"| B["Digital bot flow<br/>NLU intents + digital menu"]
   B -->|"3. verify_patient, get_patient_context"| DA["Module 08 data actions<br/>(Web Services, HTTPS)"]
   DA --> EHR["Module 08 EHR on AWS"]
-  B -->|"4. outputs: intent, verified, patient_ref, reason, queue"| IM
+  B -->|"4. outputs: intent, procedure_id, verified, patient_ref, reason, queue"| IM
   IM -->|"5. careconnect.* participant data"| C["Conversation"]
   IM -->|"6. transfer"| Q["Queue: per intent, or patient services with the reason"]
-  IM -.->|"4a. verified + self-service intent"| SS["Module 03 AVA bot flow (optional)"]
+  IM -.->|"4a. verified + self-service intent: intent, procedure_id (IDs only)"| SS["Module 03 AVA bot flow (optional)"]
   SS -.->|"careconnect.handoff_route, or end"| IM
   IM -.->|"red flag in the first message"| Q

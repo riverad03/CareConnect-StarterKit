@@ -148,3 +148,9 @@ def test_the_queue_check_is_not_run_when_the_queue_ids_cannot_be_read():
     box = SimpleNamespace(pack_dir=REPO / "journey" / "careconnect-health", ssm=lambda module: {})
     passed, detail = smoke.queue_reached(box, None, "123e4567-e89b-12d3-a456-426614174000", "p4")
     assert passed is None and "couldn't be read" in detail
+def test_the_scripted_patient_asks_once():
+    # PN10 is the ask-once check: the question is the opening message and is never repeated, so reaching the review queue
+    # proves module 01 passed the intent and procedure ID and module 03's AVA acted on them.
+    source = (Path(__file__).resolve().parents[1] / "release" / "panel_chat.py").read_text(encoding="utf-8")
+    call = source.split("me.run_conversation(", 1)[1].split("\n", 1)[0]
+    assert "patient, question, []," in call

@@ -40,25 +40,32 @@ facts:
   - id: colon_history
     condition_codes: ["68496003", "713197008", "363406005"]
 
+# synonyms: other names the patient may use; module 01 trains its procedure entity on the label and these.
 procedures:
   - id: knee_mri
     label: an MRI of the knee
     samples: [Does my knee MRI need approval, Do I need prior authorization for a knee MRI]
+    synonyms: [knee MRI, MRI of my knee, MRI of the knee, knee scan]
   - id: knee_arthroscopy
     label: knee arthroscopy
     samples: [Do I need approval for knee arthroscopy, Is knee surgery covered without authorization]
+    synonyms: [knee arthroscopy, knee surgery, arthroscopic knee surgery]
   - id: brain_mri
     label: an MRI of the brain
     samples: [Does a brain MRI need prior authorization, Do I need approval for a head MRI]
+    synonyms: [brain MRI, head MRI, MRI of my brain, brain scan]
   - id: colonoscopy
     label: a colonoscopy
     samples: [Does my colonoscopy need approval, Do I need prior authorization for a colonoscopy]
+    synonyms: [colonoscopy, colon screening]
   - id: sleep_study
     label: a sleep study
     samples: [Does a sleep study need approval, Do I need prior authorization for a sleep test]
+    synonyms: [sleep study, sleep test, overnight sleep test]
   - id: physical_therapy
     label: physical therapy
     samples: [Do I need approval for physical therapy, Is physical therapy covered without authorization]
+    synonyms: [physical therapy, physio, physiotherapy]
 
 # The determination for each procedure and plan. "unless" changes it when a fact
 # is true. A plan missing from a procedure uses default_rule. Determinations are
@@ -131,6 +138,7 @@ ava:
     - Besides renewing prescriptions and booking appointments, you can check whether a procedure needs approval in advance, with check_prior_authorization. Don't hand that question off as out_of_scope.
     - Give the patient the explanation check_prior_authorization returns word for word, including its first words (the AI-generated label). Never say a procedure is approved, covered or paid for, and never guess a result yourself.
     - The check uses CareConnect Health's demo plan rules. If the patient asks about cost, payment or a different insurer, offer a person.
+    - If the intent input is prior_authorization and a procedure_id input is given, call check_prior_authorization for that procedure straight away, without asking the patient again. If the intent is prior_authorization and no procedure_id is given, ask only which procedure.
   check_tool:
     name: check_prior_authorization
     description: Check whether a procedure needs prior authorization under the verified patient's plan. Use it when the patient asks whether a test, scan, surgery or therapy needs approval.
@@ -225,6 +233,7 @@ investigation:
       - Check whether a procedure needs approval in advance with check_prior_authorization, which now answers with a status. Say the message word for word and add nothing to it. Never say a procedure is approved, covered or paid for.
       - If the status is pending_review, needs_info or unresolved, that is not an answer. Do not guess one. Do not say anyone will call or when anything will happen.
       - Whenever needs_person is true (every open review, and unresolved), say the message word for word (for a pending review it is the hold message), then call request_handoff with the category prior_auth_review and a short note that gives only the task_id and the procedure. Never put symptoms or clinical details in the note. Never keep the patient waiting in the self-service chat for an open review.
+      - If the intent input is prior_authorization and a procedure_id input is given, call check_prior_authorization for that procedure straight away, without asking the patient again. If the intent is prior_authorization and no procedure_id is given, ask only which procedure.
       - To ask again about an earlier check, use get_investigation_result with the task_id you were given earlier in this conversation. Never make a task_id up.
     check_tool:
       description: Check whether a procedure needs prior authorization under the verified patient's plan. The answer may be final, or it may say a review of documents is still needed.

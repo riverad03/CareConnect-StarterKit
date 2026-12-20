@@ -13,6 +13,8 @@ resource "local_file" "bot_flow" {
     flow_name            = local.bot_flow_name
     description          = "CareConnect ${var.deployment_name} front door: detect intent, verify the patient against the EHR, choose the queue. Synthetic data; demo only."
     intents              = var.intents
+    procedure_slot       = local.procedure_slot
+    procedure_items      = local.procedure_items
     fallback_intent      = var.fallback_intent
     prompts              = var.prompts
     verification         = local.verification
@@ -47,6 +49,7 @@ resource "local_file" "inbound_flow" {
     default_queue      = local.queue_names[var.unverified_route_to]
     self_service       = local.self_service
     red_flag           = local.red_flag
+    before_assistant   = lookup(var.prompts, "before_assistant", "")
   })
 }
 
@@ -69,4 +72,10 @@ resource "genesyscloud_flow" "inbound" {
   update_trigger_hash = sha256(local_file.inbound_flow.content)
   # The bot flow must be published, and the queues must exist, before this validates.
   depends_on = [genesyscloud_flow.bot, genesyscloud_routing_queue.queue]
+}
+locals {
+  # Does any intent read a procedure from the message? Then the bot flow gets a list entity built from the pack.
+  procedure_slot = anytrue([for i in var.intents : length(i.procedure_templates) > 0])
+  # Each procedure's matchable names: its label and the pack's synonyms. The ID is the entity's value.
+  procedure_items = [for p in var.procedures : { id = p.id, terms = distinct(concat([p.label], p.synonyms)) }]
 }

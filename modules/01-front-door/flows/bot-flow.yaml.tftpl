@@ -16,6 +16,11 @@
 #
 # The patient's answers live only in slots; they are never echoed back, never
 # flow outputs and never participant data.
+#
+# One exception, by ID only: an intent with procedure_templates also reads a
+# procedure from the message with a list entity (procedure). The flow outputs
+# the entity's value, which is an ID from the scenario's list and never the
+# patient's words, or "" when none was recognised. Module 03's assistant gets it.
 # ---------------------------------------------------------------------------
 # helper: an Architect communication expression from plain prompt text
 digitalBot:
@@ -44,7 +49,12 @@ digitalBot:
       intents:
 %{ for intent in intents ~}
         - name: ${jsonencode(intent.id)}
+%{ if length(lookup(intent, "procedure_templates", [])) > 0 ~}
+          entityNameReferences:
+            - procedure
+%{ else ~}
           entityNameReferences: []
+%{ endif ~}
           utterances:
             - segments:
                 - text: ${jsonencode(intent.label)}
@@ -52,13 +62,48 @@ digitalBot:
             - segments:
                 - text: ${jsonencode(sample)}
 %{ endfor ~}
+%{ for template in lookup(intent, "procedure_templates", []) ~}
+%{ for item in procedure_items ~}
+%{ for term in item.terms ~}
+            - segments:
+%{ if split("{procedure}", template)[0] != "" ~}
+                - text: ${jsonencode(split("{procedure}", template)[0])}
+%{ endif ~}
+                - text: ${jsonencode(term)}
+                  entity:
+                    name: procedure
+%{ if split("{procedure}", template)[1] != "" ~}
+                - text: ${jsonencode(split("{procedure}", template)[1])}
+%{ endif ~}
+%{ endfor ~}
+%{ endfor ~}
+%{ endfor ~}
 %{ endfor ~}
       entities:
 %{ for factor in all_factors ~}
         - name: ${jsonencode(factor)}
           type: ${jsonencode(factor == "birth_date" ? "builtin:date" : "builtin:any")}
 %{ endfor ~}
+%{ if procedure_slot ~}
+        - name: procedure
+          type: "*.ProcedureType"
+      entityTypes:
+        - name: "*.ProcedureType"
+          description: The procedures in the scenario. The value is the procedure ID.
+          mechanism:
+            type: List
+            restricted: true
+            items:
+%{ for item in procedure_items ~}
+              - value: ${jsonencode(item.id)}
+                synonyms:
+%{ for term in item.terms ~}
+                  - ${jsonencode(term)}
+%{ endfor ~}
+%{ endfor ~}
+%{ else ~}
       entityTypes: []
+%{ endif ~}
   variables:
     - stringVariable:
         name: Flow.out_intent
@@ -77,6 +122,11 @@ digitalBot:
           lit: false
     - stringVariable:
         name: Flow.out_patient_ref
+        isOutput: true
+        initialValue:
+          lit: ""
+    - stringVariable:
+        name: Flow.out_procedure_id
         isOutput: true
         initialValue:
           lit: ""
@@ -198,6 +248,16 @@ digitalBot:
                     variable: Flow.out_route_queue
                     value:
                       lit: ${jsonencode(queues[intent.route_to])}
+%{ if length(lookup(intent, "procedure_templates", [])) > 0 ~}
+          # The matched procedure's ID (the list entity's value), or "" when none was recognised.
+          - updateData:
+              name: Record the procedure ID
+              statements:
+                - string:
+                    variable: Flow.out_procedure_id
+                    value:
+                      exp: ${jsonencode("If(IsNotSetOrEmpty(Slot.procedure), \"\", Slot.procedure)")}
+%{ endif ~}
           - callTask:
               name: Verify the patient
               targetTaskRef: "/digitalBot/tasks/task[verify]"
