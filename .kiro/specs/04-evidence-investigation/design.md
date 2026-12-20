@@ -1,6 +1,6 @@
 # Design: 04-evidence-investigation (extension of module 04)
 
-> Status: **draft for review**. Implements `requirements.md` (R01–R14, T01–T14). Nothing here is deployed. Local fixtures and tests come first. Synthetic data only. Not validated for clinical use. Not HIPAA compliant as delivered.
+> Status: **built, sandbox-tested with synthetic data (December 2026)**. Implements `requirements.md` (R01–R14, T01–T14). On by default (maintainer decision, December 2026), demo only, not production ready. Deployed and run in one sandbox only. Synthetic data only. Not validated for clinical use. Not HIPAA compliant as delivered.
 
 ## 1. Approach in one page
 
@@ -20,7 +20,7 @@ Module layout rules allow only `src/`, `lib/`, `schemas/`, `infra/`, `tests/`, `
 |---|---|
 | Investigation code | `modules/04-multi-agent/src/investigation/` (new package, generic names: `criterion`, `evidence`, `task`) |
 | New schemas | `modules/04-multi-agent/schemas/` (`investigation_*.schema.json`, plus examples) |
-| Infrastructure | `modules/04-multi-agent/infra/investigation.tf` and friends (plan only, not applied) |
+| Infrastructure | `modules/04-multi-agent/infra/investigation.tf` and friends (on by default; applied and tested in one sandbox) |
 | Tests and fixtures for code | `modules/04-multi-agent/tests/` |
 | Story content (criteria, synthetic documents, wording, reviewer role name, caps) | `journey/careconnect-health/steps/3-multi-agent.yaml` (new `investigation:` block) and `journey/careconnect-health/data/documents/` |
 | Shared model helper extension | `shared/python/careconnect_lib/bedrock.py`, then `uv run scripts/sync_helpers.py` |
@@ -115,16 +115,22 @@ A `ToolSet` interface with exactly the brief's allowlist:
 - Scope and limits are enforced on **every** call, including cursors and aliases. Aliases are per-task opaque IDs that resolve only inside the task's subject partition.
 - `get_related_documents` returns aliases of documents in the same partition. No URLs.
 - `submit_evidence_packet` validates against the packet schema and ends the loop. It writes nothing but the protected packet.
-- **Two transports, one contract.** `LocalToolSet` (in process, default, used in all tests) and an optional AgentCore Gateway MCP target (`investigation.live_connectors_enabled`, plan only). Both load the same tool schemas from `schemas/`.
+- **Two transports, one contract.** `LocalToolSet` (in process, default, used in all tests) and an optional AgentCore Gateway MCP target backed by the `connector` Lambda (`investigation.live_connectors_enabled`, built and sandbox-tested). Both load the same tool schemas from `schemas/`.
 - There is no `evaluate_policy` tool. Policy evaluation is only reachable from the coordinator.
 
 ### 3.5 Investigator loop (R05, R06)
 
 Runs in a **new AgentCore Runtime** (HTTP protocol, IAM inbound auth), separate from the stateless A2A specialist. The runtime hosts the loop. Bedrock does inference.
 
-- Loop code (`investigation/loop.py`) owns the caps: 6 tool executions, 4 model turns, 45 s wall clock, token ceiling. All come from parameters.
-- Stop reasons: `packet_submitted`, `cap_tools`, `cap_turns`, `cap_time`, `cap_tokens`, `no_progress` (the same query or the same passage twice), `tool_denied`, `unusable_output`, `guardrail_blocked`, `model_error`. Every stop that is not `packet_submitted` produces an `unknown` packet with that stop reason. Nothing is auto-accepted.
+- Loop code (`investigation/loop.py`) owns the caps: tool executions, model turns, wall clock seconds and tokens. All come from parameters. Schema defaults are 14 / 10 / 45 / 70,000 (maximum 16 model turns), because the gold set needed up to 9 turns on Haiku 4.5.
+- Stop reasons: `packet_submitted`, `conflict`, `cap_tools`, `cap_turns`, `cap_time`, `cap_tokens`, `no_progress` (a second repeat, see below), `tool_denied`, `unusable_output`, `guardrail_blocked`, `model_error`. Every stop that is not `packet_submitted` produces an `unknown` packet with that stop reason. Nothing is auto-accepted.
 - The model sees: the criterion definition (from the scenario), task instructions, and tool results. Tool results containing document text go in as **guard** parts, because they are untrusted. System text is pack-authored.
+- **Packet hand-back.** A packet that fails the schema or a packet rule (`packet.py`) is handed back to the model, up to 3 times in total (`MAX_PACKET_FIXES`). The note holds a field path, a rule name and the schema's own number for a size rule (for example `packet.gaps[0]: maxLength 200`), never a value. Told only "maxLength", the model wrote the same long gap again until it ran out of turns. Any other refused call (scope, unknown tool, a cursor from elsewhere) ends the loop with `tool_denied`.
+- **Repeats.** A repeated call, or a read that returns nothing new, is handed back once with a fixed note (`MAX_REPEATS = 1`). The second repeat ends the loop as `no_progress`.
+- **Stop reason set by the loop.** For an answered packet the loop sets `stop_reason` (`packet_submitted`, or `conflict` for a conflicting packet). An `unknown` packet keeps the model's own reason. `packet.py` still checks every packet.
+- **Model retries.** `ThrottlingException`, `ServiceUnavailableException` and `ModelNotReadyException` are retried up to 3 times (`MAX_MODEL_RETRIES`) with waits of 2^n seconds plus jitter, only while the time cap allows. Any other model error ends the loop with `model_error`. Bedrock throttles by requests per minute, and a few investigations at once had ended at their first throttled call.
+- **Tool results.** Tools return `age_days`, not calendar dates, and the opening message carries the criterion's freshness window. A passage the guardrail blocks is withheld: it is counted, listed in the trace and shown to the reviewer, and the investigation goes on. A withheld passage is never read, so it can never be cited. Every turn must call a tool (`tool_choice: any`).
+- **Assessments.** A later version of the same note that withdraws an entry is a correction: `supports_false`. Two current clinicians in different documents who disagree: `conflicting`. A mention alone is `unknown`.
 - Model-supplied scope, hashes or paths are ignored or rejected. Offsets in the packet are validated, not trusted.
 - No chain of thought is stored. The record holds tool names, argument IDs, result IDs and reason codes.
 
@@ -136,6 +142,11 @@ Edit `shared/` only, then sync.
 - The `guardrailConfig` and the audit record per call stay. `purpose` is one of `evidence_investigation` or `evidence_verification` (new fixed identifiers).
 - Structured output: a helper that parses JSON and validates it with `contracts.validate`. A failure is `unusable_output`, never a repaired guess.
 - **Risk A6, resolved from AWS documentation (no live call needed).** The Converse API guardrail note says that with tools, `guardrailConfig` does **not** evaluate `toolResult` content, tool definitions or the arguments the model writes for a tool call. Only text and `guardContent` in prompts, system prompts and model responses are evaluated (https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html). So `converse_turn` sends every tool result through `ApplyGuardrail` (source INPUT) before it goes in the request, inside the same governed turn and the same audit record: blocked means the model is never called, masked text replaces the original, and a failed check raises instead of passing text through. Model-written tool arguments are not guardrail-checked; the tool layer limits them (schema, length) and they are never logged. A live call is still worth making once, to confirm ApplyGuardrail's real response shape with the deployed guardrail (task 3.1).
+
+### 3.6a Evidence guardrail and investigation model
+- Module 12's `evidence-guardrail.tf` creates a second guardrail: the PHI guardrail minus the topics in `governed_ai.evidence_excluded_topics` (the health pack sets `[Diagnosis]`). A criterion such as "a clinician's diagnosis of ..." trips the Diagnosis topic (found on the first sandbox run), which exists to stop patient-facing chat diagnosing. The investigator, the verifier, the red-team entry point and the connector use it. Patient-facing calls (the specialist's explanation) keep the PHI guardrail.
+- The pack's criterion text goes in a trusted block that the guardrail's input check skips. Document text always goes through `ApplyGuardrail`.
+- `investigation.model_id` (Terraform `investigation_model_id`) sets the model for the investigator and the verifier only. `null` uses `ai.model_id`. The IAM policy for the investigation roles covers that model.
 
 ### 3.7 Provenance validator (R07)
 
@@ -259,12 +270,13 @@ stateDiagram-v2
 |---|---|---|
 | `investigation.enabled` | `false` | Admit new investigations. Off = legacy path only |
 | `investigation.verifier_enabled` | `false` | Off = every review shows "verifier: unavailable" |
-| `investigation.live_connectors_enabled` | `false` | Off = local tool adapters only; on = MCP gateway target (plan only) |
-| `investigation.caps.*` | 6 / 4 / 45 / ceiling | From the parameters file |
+| `investigation.live_connectors_enabled` | `false` | Off = local tool adapters only; on = MCP gateway target (built, sandbox-tested) |
+| `investigation.model_id` | `null` | Model for the investigator and the verifier only; `null` = `ai.model_id` |
+| `investigation.caps.*` | 14 / 10 / 45 / 70,000 | Tool calls, model turns (maximum 16), seconds, tokens. From the parameters file |
 | `investigation.freshness_days` | 365 (scenario) | A2 |
 | `investigation.review_ttl_hours` | scenario | A3/A4 |
 
-Parameters schema in `params/` gains these keys. `scripts/params.py` rejects invalid values. `capabilities.yaml` is unchanged because no non-GA capability is used. Rollback: set `investigation.enabled=false`. New admissions stop, pending tasks stay `REVIEW_PENDING` or become `EXPIRED`, and are reconciled by a person. Nothing is auto-decided.
+Parameters schema in `params/` gains these keys. `scripts/params.py` rejects invalid values. `capabilities.yaml` has `investigation.deploy_built` and `investigation.live_connectors_built` (both `true`), which only allow a parameters file to turn the path on. Rollback: set `investigation.enabled=false`. New admissions stop, pending tasks stay `REVIEW_PENDING` or become `EXPIRED`, and are reconciled by a person. Nothing is auto-decided.
 
 ## 8. Test strategy (R14 and the T-matrix)
 
@@ -286,6 +298,11 @@ Parameters schema in `params/` gains these keys. `scripts/params.py` rejects inv
 7. **Bridge packaging.** The bridge zip doesn't ship `investigation/` or `agent/`. Task 5.1 adds them. Until then the v2 route is a 404.
 8. **Node 22 not installed.** Only affects module 09 tests. No work here touches module 09.
 
+## 9a. Escalation of unknown results (R15)
+- **State move.** `VALIDATING -> REVIEW_PENDING` is allowed for an `unknown` packet (`pipeline._unknown_result`). The evidence snapshot has `evidence: []`, the packet's gaps and `searched` (tool names and call counts from the trace). The review has candidate `unknown`, verifier `unavailable` (reason `nothing_to_verify`) and the hash of the empty evidence set. Quarantined and invalid packets still end `UNRESOLVED`.
+- **Recheck.** For candidate `unknown` the evidence check passes only if the stored packet still validates as "no evidence" and the empty hash matches. Everything else is unchanged. The result record gets `accepted_without_document_evidence: true`; so do the decision record and the review audit entry and log line.
+- **Workitem.** `escalation.py`: query by tag, then create (`externalTag` = task ID). The queue ID comes from module 01's SSM `queue_ids` at run time by the pack's key. `Workflow.advance` opens it; `resume` and `expire` close it (the worktype's `Closed` status, read from the worktype). Terraform: `investigation_escalation.tf` (workbin; worktype whose assignment and default queue follow module 01's published `queue_ids`, read at plan time, because Genesys Cloud refuses assignment without a default queue; off on a first deploy, so module 04 is applied again after module 01). IAM: `advance`, `resume` and `expire` read module 12's Genesys secret; only `advance` reads the one SSM parameter.
+- **`needs_person`.** `bridge_v2` decides it from the task state and, for a waiting task, the review's candidate (`Context.reviews`). `responses.py` enforces where it may be true.
 ## 10. What stays untouched
 
 `rules.decide`, v1 schemas, v1 bridge route, the explanation fallback, the red-team path, benefits case consent flow, M12 guardrail and audit, existing reason codes, and the legacy status and determination enums.
@@ -302,6 +319,7 @@ Parameters schema in `params/` gains these keys. `scripts/params.py` rejects inv
 
 
 ## Implementation notes (Phase 5)
+_Written before the sandbox runs. Where it says "never run against AWS" or "untested", see Phase 6 below._
 - **Functions.** Five Lambdas on one package, one role each: `advance` (start, investigate, validate, verify, open the review), `wait` (keep the wait token), `resume` (apply, recheck, ask the specialist), `expire`, `review` (the API). A sixth, `redteam`, exists only with `ai.red_team_entry_points`. The plan listed separate provenance, verifier and ingest functions; they run inside `advance` because they are sequential steps of one task. Documents are loaded by a script, not a function.
 - **Wait.** `waitForTaskToken` with a timeout equal to the review's time limit. The token is kept in the table (`WAIT` item), handed out once (`take` deletes), and released at once if a decision landed before the wait began. The timeout path goes to `Expire`. Errors and causes are dropped from the history (`ResultPath: null`).
 - **History.** Encrypted with the module key; `include_execution_data` is false.
@@ -309,3 +327,11 @@ Parameters schema in `params/` gains these keys. `scripts/params.py` rejects inv
 - **Assignment.** `investigation.reviewer_user_id` (a staff user ID from the parameters file). Reviews are assigned to that person. With it null, nobody can decide.
 - **Drain.** `investigation.admit_new_requests: false` turns the bridge's v2 routes off without destroying anything.
 - **Open gaps.** Reviews are listed by a table scan (demo). Nothing reads `ApplyGuardrail`'s real response shape yet. The role lookup, `wiring.build`, the Step Functions start and AgentCore hosting have never run against AWS.
+
+
+## Implementation notes (Phase 6, evaluation)
+- **Status.** Applied and tested in one sandbox with synthetic data. The earlier "never run against AWS" gaps (role lookup, `wiring.build`, the Step Functions start, AgentCore hosting, `ApplyGuardrail`'s response shape, the MCP gateway) were first exercised by the sandbox runs and are covered by the release smoke test `scripts/release/e_investigation.py`. Per-investigation cost is not measured.
+- **Smoke test areas.** `patient`, `eval`, `review`, `workflow`, `safety` (E10 on both entry points and E14), and the opt-in `gold`. Fresh tasks each run under a tenant `eval-<run>`; review decisions use the operator's own sign-in on eval tasks only.
+- **Gold set.** `journey/careconnect-health/evals/e-investigation-gold.yaml`, 17 cases, each a fresh task under its own made-up subject key. Final runs, 3 per case: Haiku 4.5 51/51, Sonnet 4.6 51/51 (model answer right, no give-ups). The first run scored 21/51. Fixes that got it there: see tasks.md Phase 6.
+- **Labels.** `t06_later_correction_withdraws_the_entry` (p2) is `supports_false`, matching gold case `g10`.
+- **Still open.** Lexical search only. No OCR. No module 09 reviewer panel. 17 synthetic cases don't show real-world safety.

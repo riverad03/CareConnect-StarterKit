@@ -28,7 +28,7 @@ def test_T14_a_missing_fact_gives_the_pending_answer_and_nothing_else():
     b = Bridge(s)
     response = checked(b.check())
     assert response == {"version": 2, "status": "pending_review", "message_id": "pending_review", "message": PENDING_WORDS["pending_review"],
-                        "task_id": response["task_id"], "case_offer": False}
+                        "task_id": response["task_id"], "case_offer": False, "needs_person": False}
     assert not {"determination", "reason_code", "explanation"} & set(response)         # no decision fields while pending
     assert b.records == [] and s.counters["specialist_calls"] == 0                       # no case recorded, nothing sent to the rules
     assert not PROMISES.search(response["message"])
@@ -45,7 +45,7 @@ def test_T14_after_a_person_accepts_the_patient_gets_the_final_fixed_wording():
     for answer in (b.result(task_id), b.check()):                                       # by task ID, and by asking the same question again
         checked(answer)
         assert answer == {"version": 2, "status": "final", "determination": "not_required", "reason_code": "documented",
-                          "message": "Your record already shows it.", "task_id": task_id, "case_offer": False}
+                          "message": "Your record already shows it.", "task_id": task_id, "case_offer": False, "needs_person": False}
     assert b.records == []                                                              # not_required: no case can follow, so nothing recorded
 def test_T14_a_final_answer_with_a_case_offers_one_only_because_module_08_recorded_the_check():
     s = Stack()
@@ -78,7 +78,7 @@ def test_T02_out_of_scope_plans_keep_the_existing_check_and_touch_nothing_new():
     b = Bridge(s, plan="plan_a", status="unknown")
     answer = checked(b.check())
     assert answer == {"version": 2, "status": "final", "determination": "required", "reason_code": "legacy_check",
-                      "message": "AI-generated: Needs approval first.", "case_offer": True}
+                      "message": "AI-generated: Needs approval first.", "case_offer": True, "needs_person": False}
     assert b.counters["legacy"] == 1 and b.started == [] and s.counters["specialist_calls"] == 0     # the existing check ran; no new path did
     assert s.tasks._tasks == {} and b.records == []                                                  # no task, and the bridge recorded nothing itself
 @pytest.mark.parametrize("status,determination,reason,records", [("true", "not_required", "documented", []),
@@ -103,15 +103,15 @@ def test_conflicting_structured_facts_wait_for_a_person_and_no_model_searches():
 def test_an_unknown_procedure_is_not_found_before_anything_is_read():
     s = Stack()
     b = Bridge(s)
-    assert checked(b.check("no_such_procedure")) == {"version": 2, "status": "not_found", "reason_code": "unknown_procedure", "case_offer": False}
+    assert checked(b.check("no_such_procedure")) == {"version": 2, "status": "not_found", "reason_code": "unknown_procedure", "case_offer": False, "needs_person": False}
     assert b.counters["coverage"] == 0
 def test_no_coverage_is_not_found_with_the_reason():
     b = Bridge(Stack(), plan=None)
-    assert checked(b.check()) == {"version": 2, "status": "not_found", "reason_code": "session_not_found", "case_offer": False}
+    assert checked(b.check()) == {"version": 2, "status": "not_found", "reason_code": "session_not_found", "case_offer": False, "needs_person": False}
 def test_a_specialist_that_fails_is_unavailable_and_no_case_is_offered():
     s = Stack(specialist=lambda request: (_ for _ in ()).throw(TimeoutError("down")))
     b = Bridge(s, status="true")
-    assert checked(b.check()) == {"version": 2, "status": "unavailable", "reason_code": "agent_unavailable", "case_offer": False}
+    assert checked(b.check()) == {"version": 2, "status": "unavailable", "reason_code": "agent_unavailable", "case_offer": False, "needs_person": False}
     assert b.records == []
 def test_a_version_1_shaped_fact_list_is_unavailable_never_read_as_no():
     b = Bridge(Stack(), status=[{"id": "fact_one", "present": False}])
@@ -130,7 +130,7 @@ def test_re_entry_for_another_patients_task_is_not_found_exactly_like_a_task_tha
     task_id = mine.check()["task_id"]
     theirs = Bridge(s, subject="sk_" + "fedcba9876543210" * 2)             # a different verified patient
     stranger, nothing = checked(theirs.result(task_id)), checked(theirs.result("tsk_" + "Z" * 32))
-    assert stranger == nothing == {"version": 2, "status": "not_found", "reason_code": "task_not_found", "case_offer": False}
+    assert stranger == nothing == {"version": 2, "status": "not_found", "reason_code": "task_not_found", "case_offer": False, "needs_person": False}
     assert task_id not in json.dumps(stranger)
 def test_re_entry_needs_a_verified_session():
     s = Stack()
@@ -162,25 +162,54 @@ def test_a_rejected_deferred_or_information_requested_question_never_offers_or_r
     answer = checked(b.result(task_id))
     assert answer["status"] == status and answer["case_offer"] is False and "determination" not in answer
     assert answer["message"] == PENDING_WORDS[status] and b.records == [] and s.counters["specialist_calls"] == 0
-def test_nothing_found_is_unresolved_and_offers_no_case():
+def test_nothing_found_waits_for_a_person_asks_for_one_and_offers_no_case():
+    s = Stack()
+    b = Bridge(s, script=script_nothing)
+    first = checked(b.check())
+    task_id = first["task_id"]
+    answer = checked(b.result(task_id))
+    assert answer["status"] == "pending_review" and answer["case_offer"] is False and b.records == []
+    assert first["needs_person"] is True and answer["needs_person"] is True            # a review for an unknown result
+    assert answer["message"] == PENDING_WORDS["pending_review"]                        # the wording is the same fixed pending text
+def test_an_ordinary_review_with_evidence_does_not_ask_for_a_person():
+    s = Stack()
+    b = Bridge(s)
+    assert checked(b.check())["needs_person"] is False
+def test_a_nurse_rejecting_an_unknown_review_leaves_the_patient_with_a_person():
     s = Stack()
     b = Bridge(s, script=script_nothing)
     task_id = b.check()["task_id"]
+    s.api.decide(NURSE_TOKEN, task_id, {"action": "reject_candidate", "expected_version": 1})
     answer = checked(b.result(task_id))
-    assert answer["status"] == "unresolved" and answer["case_offer"] is False and b.records == []
+    assert answer["status"] == "unresolved" and answer["needs_person"] is True
+def test_asking_for_more_information_does_not_ask_for_a_person():
+    s = Stack()
+    b = Bridge(s, script=script_nothing)
+    task_id = b.check()["task_id"]
+    s.api.decide(NURSE_TOKEN, task_id, {"action": "request_information", "expected_version": 1})
+    answer = checked(b.result(task_id))
+    assert answer["status"] == "needs_info" and answer["needs_person"] is False
+def test_an_expired_task_asks_for_a_person():
+    s = Stack()
+    b = Bridge(s, script=script_nothing)
+    task_id = b.check()["task_id"]
+    s.engine.expire_review(task_id, s.now)
+    answer = checked(b.result(task_id))
+    assert answer["status"] == "unresolved" and answer["needs_person"] is True
 def test_a_failed_task_is_unresolved_never_an_answer():
     s = Stack()
     b = Bridge(s, workflow=False)
     task_id = b.check()["task_id"]
     s.tasks.update(task_id, expected_version=3, expected_state="QUEUED", to_state="FAILED", reason_code="retries_exhausted", now=s.now)
-    assert checked(b.result(task_id))["status"] == "unresolved" and b.records == []
+    answer = checked(b.result(task_id))
+    assert answer["status"] == "unresolved" and answer["needs_person"] is True and b.records == []
 def test_a_decided_task_with_no_result_on_file_fails_closed():
     s = Stack()
     b = Bridge(s)
     task_id = b.check()["task_id"]
     s.accept(task_id)
     s.packets.delete(task_id)
-    assert checked(b.result(task_id)) == {"version": 2, "status": "unavailable", "reason_code": "result_missing", "case_offer": False}
+    assert checked(b.result(task_id)) == {"version": 2, "status": "unavailable", "reason_code": "result_missing", "case_offer": False, "needs_person": False}
 # ------------------------------------------------------------------ the route: switch and error mapping
 def ctx_of(s=None):
     return Bridge(s or Stack()).ctx

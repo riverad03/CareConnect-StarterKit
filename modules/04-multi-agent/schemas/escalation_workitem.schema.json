@@ -1,0 +1,42 @@
+{
+  "title": "Escalation workitem create request",
+  "description": "Body the investigation sends to POST /api/v2/taskmanagement/workitems when a review is created for an unknown result. Only these fields are sent. The name and description hold fixed words plus the task ID, the criterion ID and the procedure ID. No patient reference, name, date of birth or clinical text: the nurse opens the review for detail (minimum necessary). queueId is left out when the queue could not be resolved; the workitem then waits in the workbin.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "typeId",
+    "workbinId",
+    "externalTag",
+    "description"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 256
+    },
+    "typeId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "workbinId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "queueId": {
+      "description": "A Genesys Cloud queue ID, read at run time from module 01's published queue IDs by the scenario's queue key.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "externalTag": {
+      "description": "Idempotency tag: the task ID. A second create for the same task finds this workitem first.",
+      "type": "string",
+      "pattern": "^tsk_[A-Za-z0-9_-]{32}$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 512
+    }
+  }
+}

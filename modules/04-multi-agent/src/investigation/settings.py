@@ -5,8 +5,8 @@ unreadable flag means off: the feature fails closed, and the existing check keep
 from __future__ import annotations
 from dataclasses import dataclass
 from careconnect_lib import config
-CAP_RANGES = {"tool_calls": (1, 20), "model_turns": (1, 10), "seconds": (5, 120), "tokens": (1000, 200000)}
-CAP_DEFAULTS = {"tool_calls": 6, "model_turns": 4, "seconds": 45, "tokens": 20000}
+CAP_RANGES = {"tool_calls": (1, 20), "model_turns": (1, 16), "seconds": (5, 120), "tokens": (1000, 200000)}
+CAP_DEFAULTS = {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}   # what the gold set needs (December 2026)
 @dataclass(frozen=True)
 class Caps:
     tool_calls: int = CAP_DEFAULTS["tool_calls"]

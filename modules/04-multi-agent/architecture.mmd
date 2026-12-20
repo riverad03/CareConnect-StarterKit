@@ -17,15 +17,26 @@ flowchart LR
   end
   RT -->|"7. DataPart: determination, explanation"| B
   B -->|"8. status, determination, explanation, case_offer"| DA
-  subgraph I["Optional: evidence investigation (off by default; plan only, never applied)"]
+  subgraph I["Evidence investigation (on by default; demo only, sandbox-tested with synthetic data)"]
     B -.->|"v2: POST /v2/prior-auth"| WF["Step Functions Standard<br/>task IDs and states only"]
     WF -.-> ADV["Lambda advance"]
-    ADV -.-> INV["AgentCore Runtime (HTTP)<br/>investigator: bounded tool loop"]
-    INV -.-> DOCS["Synthetic documents and index<br/>(S3, DynamoDB, one patient's scope)"]
+    ADV -.-> INV["AgentCore Runtime (HTTP)<br/>investigator: bounded tool loop<br/>model: investigation.model_id"]
+    INV -.->|"built-in tools"| DOCS["Synthetic documents and index<br/>(S3, DynamoDB, one patient's scope)"]
+    INV -.->|"live connectors: MCP, task header"| GW["AgentCore Gateway (MCP)<br/>IAM inbound auth"]
+    GW -.-> CON["Lambda connector<br/>rebuilds scope from the stored task"]
+    CON -.-> DOCS
+    INV -.->|"governed model call"| EG["Evidence guardrail (module 12)<br/>PHI guardrail minus excluded topics"]
     ADV -.-> VER["Verifier<br/>governed Bedrock call"]
+    VER -.-> EG
+    CON -.->|"ApplyGuardrail on passages"| EG
     ADV -.-> REV["Review item<br/>protected packet (S3)"]
-    RAPI["Lambda review API<br/>Genesys token, role, assignment"] -.->|"decision, SendTaskSuccess"| WF
+    NURSE["Nurse reviewer<br/>Genesys Cloud sign-in (PKCE)"] -.-> RAPI["Lambda review API<br/>Genesys token, role, assignment"]
+    RAPI -.->|"decision, SendTaskSuccess"| WF
     RAPI -.-> REV
+    WF -.->|"after review.ttl_hours"| EXP["Lambda expire<br/>unanswered review ends as EXPIRED"]
     WF -.-> RES["Lambda resume<br/>recheck, then the unchanged v1 request"]
     RES -.->|"A2A, as step 4"| RT
+    ADV -.->|"unknown result: a workitem, queue read from module 01's SSM queue_ids"| WI["Genesys Cloud workitem<br/>this module's workbin and worktype<br/>fixed words and IDs only"]
+    RES -.->|"review decided: close it"| WI
+    EXP -.->|"review expired: close it"| WI
   end

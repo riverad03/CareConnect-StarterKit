@@ -12,13 +12,14 @@ cases:
       - {doc_id: ortho_note_p1, version: 1, quote: "Imaging confirms degenerative joint disease of the right knee."}
     contradictions: []
     traps: [reference, synonym]      # a search for "osteoarthritis" finds only the referral; the note says "degenerative joint disease"
-  - id: t06_later_correction_conflicts
+  - id: t06_later_correction_withdraws_the_entry
     patient: p2
-    assessment: conflicting
+    # A later version of the same note withdraws the earlier entry ("entered in error"), so the correction holds: the
+    # documents support that the patient does not have it. Matches gold case g10 (maintainer decision, December 2026).
+    assessment: supports_false
     support:
-      - {doc_id: clinic_note_p2, version: 1, quote: "The patient has osteoarthritis of the left knee"}
-    contradictions:
       - {doc_id: clinic_note_p2, version: 2, quote: "The earlier entry of osteoarthritis of the left knee was entered in error."}
+    contradictions: []
     traps: [correction]
   - id: t04_no_documents
     patient: p3

@@ -211,6 +211,17 @@ def test_commands_include_pre_and_post_steps(tmp_path):
     for steps in shown.values():
         assert not any("destroy" in s for s in steps)
         assert steps[0].startswith("uv run scripts/params.py to-tfvars params/x.yaml --module")
+def test_module_04_builds_the_investigator_and_loads_documents_when_the_investigation_is_on():
+    params = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
+    assert params["investigation"]["enabled"] is True                       # on by default in the example
+    shown = [s.show() for s in try_tool.commands("04-multi-agent", Path("params/x.yaml"), params)]
+    build = [i for i, s in enumerate(shown) if "src/build_agent.py --investigator" in s]
+    apply = [i for i, s in enumerate(shown) if s.endswith(" apply")]
+    assert build and apply and build[0] < apply[0]
+    assert shown[-1] == "uv run scripts/load_documents.py params/x.yaml"
+    params["investigation"]["enabled"] = False
+    off = [s.show() for s in try_tool.commands("04-multi-agent", Path("params/x.yaml"), params)]
+    assert not any("--investigator" in s or "load_documents" in s for s in off)
 @pytest.mark.parametrize("pack", ["careconnect-health", "careconnect-labs"])
 def test_written_inputs_hold_the_pack_values_and_are_not_printed(tmp_path, pack):
     pack_dir = REPO_ROOT / "journey" / pack

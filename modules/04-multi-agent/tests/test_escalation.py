@@ -1,0 +1,191 @@
+"""An unknown result goes to a person: the workitem, its queue, and what must never be in it.
+Genesys Cloud and SSM are scripted. Nothing here has run against a real org. Fictional values. Self-contained (E2).
+"""
+from __future__ import annotations
+import json
+import pytest
+from careconnect_lib.contracts import InvalidInput, validate
+from investigation.escalation import Escalation, EscalationSettings, workitem_text
+from investigation.schemas import schema
+from investigation.workflow import Workflow
+from stack import NURSE, NURSE_TOKEN, Stack, script_confirmed, script_nothing
+WORKBIN, WORKTYPE, QUEUE, CLOSED = ("1b1b1b1b-0000-4000-8000-000000000001", "2c2c2c2c-0000-4000-8000-000000000002",
+                                    "3d3d3d3d-0000-4000-8000-000000000003", "4e4e4e4e-0000-4000-8000-000000000004")
+PARAMETER = "/careconnect/demo/01-front-door/queue_ids"
+SETTINGS = EscalationSettings(queue_key="specialists", queue_ids_parameter=PARAMETER, workbin_id=WORKBIN, worktype_id=WORKTYPE)
+class FakeGenesys:
+    """Scripted Task Management: a query by tag, a create, a worktype read and a patch."""
+    def __init__(self, *, fail_on=None, statuses=None):
+        self.items: dict[str, dict] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.fail_on = fail_on
+        self.statuses = [{"id": "open-status", "category": "Open"}, {"id": CLOSED, "category": "Closed"}] if statuses is None else statuses
+    def _fail(self, op):
+        if self.fail_on == op:
+            raise RuntimeError("scripted failure")
+    def post(self, path, body, operation="post"):
+        self.calls.append(("POST", path))
+        self._fail(operation)
+        if path.endswith("/query"):
+            tag = body["filters"][1]["values"][0]
+            return {"entities": [{"id": w["id"]} for w in self.items.values() if w["externalTag"] == tag]}
+        item = {**body, "id": f"workitem-{len(self.items) + 1}"}
+        self.items[item["id"]] = item
+        return item
+    def get(self, path, operation="get"):
+        self.calls.append(("GET", path))
+        self._fail(operation)
+        return {"statuses": self.statuses}
+    def request(self, method, path, body=None, operation="request"):
+        self.calls.append((method, path))
+        self._fail(operation)
+        self.items[path.rsplit("/", 1)[1]]["statusId"] = body["statusId"]
+def parameter(value=None, error=None):
+    def read(name):
+        assert name == PARAMETER
+        if error:
+            raise error
+        return json.dumps({"specialists": QUEUE} if value is None else value)
+    return read
+def task_of(stack, script=script_nothing):
+    return stack.ask(script).task
+# ------------------------------------------------------------------ the workitem
+def test_the_workitem_is_created_in_the_queue_with_the_task_as_its_tag():
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    assert Escalation(SETTINGS, g, parameter()).open(task) == "created"
+    (item,) = g.items.values()
+    assert item["queueId"] == QUEUE and item["workbinId"] == WORKBIN and item["typeId"] == WORKTYPE and item["externalTag"] == task.task_id
+    validate(schema("escalation_workitem"), {k: v for k, v in item.items() if k != "id"})
+def test_the_words_are_fixed_text_and_three_ids_only():
+    task = task_of(Stack())
+    name, description = workitem_text(task)
+    assert name == f"CareConnect evidence review {task.task_id}"
+    rest = description.replace(task.task_id, "T").replace(task.criterion_id, "C").replace(task.procedure_id, "P")
+    assert rest == "The evidence search found no answer. Task T, criterion C, procedure P. Open the review for the detail. Demo only."
+    assert task.subject_key not in name + description and "pr_" not in name + description
+def test_a_second_open_for_the_same_task_creates_nothing():
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    escalation = Escalation(SETTINGS, g, parameter())
+    assert [escalation.open(task), escalation.open(task)] == ["created", "exists"] and len(g.items) == 1
+@pytest.mark.parametrize("reader", [parameter(error=RuntimeError("no such parameter")), parameter(value={"other": QUEUE}), parameter(value={"specialists": ""}),
+                                    lambda name: "not json"])
+def test_a_missing_parameter_or_key_creates_the_workitem_without_a_queue(reader):
+    s, g = Stack(), FakeGenesys()
+    assert Escalation(SETTINGS, g, reader).open(task_of(s)) == "created_without_queue"
+    (item,) = g.items.values()
+    assert "queueId" not in item
+def test_a_pack_with_no_queue_key_creates_it_without_a_queue():
+    s, g = Stack(), FakeGenesys()
+    settings = EscalationSettings("", PARAMETER, WORKBIN, WORKTYPE)
+    assert Escalation(settings, g, parameter()).open(task_of(s)) == "created_without_queue"
+def test_without_a_workbin_and_worktype_nothing_is_called():
+    s, g = Stack(), FakeGenesys()
+    assert Escalation(EscalationSettings("k", PARAMETER, "", ""), g, parameter()).open(task_of(s)) == "not_configured" and g.calls == []
+@pytest.mark.parametrize("operation", ["query_workitems", "create_workitem"])
+def test_a_failure_is_an_outcome_never_an_exception_and_never_logs_text(operation, capsys):
+    s, g = Stack(), FakeGenesys(fail_on=operation)
+    assert Escalation(SETTINGS, g, parameter()).open(task_of(s)) == "failed"
+    logged = capsys.readouterr().out
+    assert "RuntimeError" in logged and "scripted failure" not in logged
+# ------------------------------------------------------------------ closing
+def test_closing_sets_the_closed_status_and_a_second_close_is_harmless():
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    escalation = Escalation(SETTINGS, g, parameter())
+    escalation.open(task)
+    assert escalation.close(task.task_id) == "closed" and next(iter(g.items.values()))["statusId"] == CLOSED
+    assert escalation.close(task.task_id) == "closed"
+def test_closing_with_no_workitem_does_nothing():
+    assert Escalation(SETTINGS, FakeGenesys(), parameter()).close("tsk_" + "A" * 32) == "none"
+def test_a_worktype_with_no_closed_status_is_reported_not_raised():
+    s, g = Stack(), FakeGenesys(statuses=[{"id": "x", "category": "Open"}])
+    task = task_of(s)
+    escalation = Escalation(SETTINGS, g, parameter())
+    escalation.open(task)
+    assert escalation.close(task.task_id) == "no_closed_status"
+@pytest.mark.parametrize("operation", ["query_workitems", "get_worktype", "close_workitem"])
+def test_a_failure_to_close_is_an_outcome_not_an_exception(operation):
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    Escalation(SETTINGS, g, parameter()).open(task)
+    g.fail_on = operation
+    assert Escalation(SETTINGS, g, parameter()).close(task.task_id) == "failed"
+# ------------------------------------------------------------------ the contract
+def test_the_contract_refuses_anything_beyond_the_fixed_fields():
+    body = {"name": "CareConnect evidence review x", "typeId": WORKTYPE, "workbinId": WORKBIN, "externalTag": "tsk_" + "A" * 32, "description": "Fixed."}
+    validate(schema("escalation_workitem"), body)
+    for extra in ({"patientName": "Example"}, {"dateOfBirth": "2000-01-01"}, {"externalTag": "not-a-task"}):
+        with pytest.raises(InvalidInput):
+            validate(schema("escalation_workitem"), {**body, **extra})
+# ------------------------------------------------------------------ the workflow around it
+def workflow_for(s, escalation):
+    return Workflow(pipeline=s.pipeline, tasks=s.tasks, reviews=s.reviews, waits=None, engine=s.engine, send_success=lambda t, o: None,
+                    clock=lambda: s.now, wait_ttl_seconds=3600, escalation=escalation)
+class Recorder:
+    def __init__(self, fail=False):
+        self.opened, self.closed, self.fail = [], [], fail
+    def open(self, task):
+        self.opened.append(task.task_id)
+        if self.fail:
+            raise RuntimeError("boom")
+    def close(self, task_id):
+        self.closed.append(task_id)
+        if self.fail:
+            raise RuntimeError("boom")
+def test_an_unknown_review_opens_one_workitem_and_an_ordinary_one_opens_none():
+    s = Stack()
+    rec = Recorder()
+    flow = workflow_for(s, rec)
+    unknown = s.ask(script_nothing).task
+    flow.advance({"task_id": unknown.task_id})
+    assert rec.opened == [unknown.task_id]
+    ordinary = Stack()
+    rec2 = Recorder()
+    task = ordinary.ask(script_confirmed).task
+    workflow_for(ordinary, rec2).advance({"task_id": task.task_id})
+    assert rec2.opened == []
+def test_a_workitem_failure_never_blocks_the_review():
+    s = Stack()
+    task = s.ask(script_nothing).task
+    flow = workflow_for(s, Recorder(fail=True))
+    assert flow.advance({"task_id": task.task_id}) == {"task_id": task.task_id, "state": "REVIEW_PENDING"}
+    assert s.api.view(NURSE_TOKEN, task.task_id)["notice"] == "no document evidence found"
+    s.api.decide(NURSE_TOKEN, task.task_id, {"action": "reject_candidate", "expected_version": 1})
+    assert flow.resume({"task_id": task.task_id})["state"] == "UNRESOLVED"
+def test_the_workitem_is_closed_when_the_review_is_decided_or_expires_and_not_for_other_reviews():
+    s = Stack()
+    rec = Recorder()
+    flow = workflow_for(s, rec)
+    decided = s.ask(script_nothing).task
+    s.api.after_decision = lambda task_id: None
+    s.api.decide(NURSE_TOKEN, decided.task_id, {"action": "defer", "expected_version": 1})
+    flow.resume({"task_id": decided.task_id})
+    assert rec.closed == [decided.task_id]
+    class NoWaits:
+        def take(self, task_id):
+            return None
+    flow.waits = NoWaits()
+    other = Stack()
+    task = other.ask(script_confirmed).task
+    rec3 = Recorder()
+    flow3 = workflow_for(other, rec3)
+    flow3.waits = NoWaits()
+    flow3.expire({"task_id": task.task_id})
+    assert rec3.closed == []                                                        # a review with evidence has no workitem
+    third = Stack()
+    unknown = third.ask(script_nothing).task
+    rec4 = Recorder()
+    flow4 = workflow_for(third, rec4)
+    flow4.waits = NoWaits()
+    assert flow4.expire({"task_id": unknown.task_id})["state"] == "EXPIRED" and rec4.closed == [unknown.task_id]
+def test_the_workitem_stays_open_when_a_stale_decision_opens_a_new_review():
+    s = Stack()
+    rec = Recorder()
+    flow = workflow_for(s, rec)
+    task = s.ask(script_nothing).task
+    s.api.after_decision = lambda task_id: None
+    s.accept(task.task_id)
+    s.roles.current[NURSE] = frozenset()                                          # the reviewer lost the role before the recheck
+    assert flow.resume({"task_id": task.task_id})["state"] == "REVIEW_PENDING" and rec.closed == []

@@ -17,6 +17,7 @@ def write_params(tmp_path: Path, **sections) -> Path:
     params = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
     params["aws"]["region"] = "us-west-2"
     params["genesys"]["region"] = "us-west-2"
+    params["investigation"]["reviewer_user_id"] = "11111111-2222-4333-8444-555555555555"   # made up; the investigation is on by default
     for name, values in sections.items():
         params[name].update(values)
     path = tmp_path / "p.yaml"
@@ -298,3 +299,19 @@ def test_genesys_credentials_are_found_beyond_the_first_ssm_page():
             return {"ssm": Ssm(), "secretsmanager": Secrets()}[name]
     creds, source = preflight.genesys_credentials({"deployment": {"name": "demo"}}, {}, Session())
     assert creds == ("id", "s") and source == "module 12's secret"
+
+# --------------------------------------------------------------------------- module 04's evidence investigation (on by default)
+def test_the_investigation_needs_a_named_reviewer_before_module_04_is_applied():
+    on = {"investigation": {"enabled": True, "reviewer_user_id": None}}
+    [result] = preflight.check_investigation(["12-governance", "08-ehr-data", "04-multi-agent"], on)
+    assert result.status == "fail" and "reviewer_user_id" in result.fix and "enabled: false" in result.fix
+    named = {"investigation": {"enabled": True, "reviewer_user_id": "11111111-2222-4333-8444-555555555555"}}
+    assert [r.status for r in preflight.check_investigation(["04-multi-agent"], named)] == ["pass"]
+    off = {"investigation": {"enabled": False, "reviewer_user_id": None}}
+    assert [r.status for r in preflight.check_investigation(["04-multi-agent"], off)] == ["pass"]
+    assert preflight.check_investigation(["12-governance"], on) == []                 # only when module 04 is chosen
+def test_module_04_needs_the_task_management_permissions_for_an_unknown_results_workitem():
+    needed = set(preflight.REQUIRED_PERMISSIONS["04"])
+    assert {"workitems:workbin:add", "workitems:worktype:add", "workitems:workitem:add"} <= needed
+    assert {"integrations:integration:add", "integrations:action:add"} <= needed        # what it needed before
+    assert set(preflight.REQUIRED_PERMISSIONS["02"]) >= {"workitems:workbin:add", "workitems:worktype:add", "workitems:workitem:add"}

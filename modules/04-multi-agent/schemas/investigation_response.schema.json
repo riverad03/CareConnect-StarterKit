@@ -1,12 +1,13 @@
 {
   "title": "investigation response (version 2)",
-  "description": "What the AVA's version 2 tool gets back. final: a decision made by the scenario's rules from trusted facts; tell the patient the message word for word. pending_review, needs_info and unresolved: NOT a decision; there is no determination, no case is offered, and the message is fixed wording that promises nothing. not_found and unavailable behave as in version 1. The schema can't express 'only final carries a determination'; investigation/responses.py builds every response and enforces it, and a test checks it.",
+  "description": "What the AVA's version 2 tool gets back. final: a decision made by the scenario's rules from trusted facts; tell the patient the message word for word. pending_review, needs_info and unresolved: NOT a decision; there is no determination, no case is offered, and the message is fixed wording that promises nothing. not_found and unavailable behave as in version 1. The schema can't express 'only final carries a determination'; investigation/responses.py builds every response and enforces it, and a test checks it. needs_person is always present: true when the check ended with no answer and a person should take over (a review created for an unknown result, or unresolved, failed or expired). The AVA hands the patient to that person. It is never true for final, needs_info, not_found or unavailable, or for an ordinary review that has evidence.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "version",
     "status",
-    "case_offer"
+    "case_offer",
+    "needs_person"
   ],
   "properties": {
     "version": {
@@ -59,6 +60,10 @@
     "case_offer": {
       "type": "boolean",
       "description": "Always false unless status is final and the scenario offers a case for that determination."
+    },
+    "needs_person": {
+      "type": "boolean",
+      "description": "True when the AVA should hand the patient to a person now. See the schema description."
     }
   }
 }

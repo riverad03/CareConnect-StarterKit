@@ -62,8 +62,16 @@ def build() -> SimpleNamespace:
     # every recheck counts the reviewer as holding no role and opens a new review (sandbox, December 2026).
     from careconnect_lib.genesys import GenesysClient
     region = env.get("GENESYS_REGION")
-    roles = GenesysRoleLookup(region, client=GenesysClient(region, env.get("GENESYS_SECRET_ARN")))
+    genesys = GenesysClient(region, env.get("GENESYS_SECRET_ARN"))
+    roles = GenesysRoleLookup(region, client=genesys)
     sfn = boto3.client("stepfunctions")
+    # Where an unknown result goes (escalation.py). The queue is read at run time from module 01's published queue IDs, by the pack's key.
+    from .escalation import Escalation, EscalationSettings
+    ssm = boto3.client("ssm")
+    escalation = Escalation(
+        EscalationSettings(queue_key=env.get("ESCALATION_QUEUE_KEY", ""), queue_ids_parameter=env.get("ESCALATION_QUEUE_IDS_PARAMETER", ""),
+                           workbin_id=env.get("ESCALATION_WORKBIN_ID", ""), worktype_id=env.get("ESCALATION_WORKTYPE_ID", "")),
+        genesys, lambda name: ssm.get_parameter(Name=name)["Parameter"]["Value"])
     def specialist(request: dict) -> dict:
         reply = bridge.reply_data(bridge.invoke_agent(bridge.a2a_message(request), bridge.session_id(None)))
         if reply is None or "error" in reply:
@@ -79,7 +87,7 @@ def build() -> SimpleNamespace:
     workflow = Workflow(
         pipeline=pipeline, tasks=tasks, reviews=reviews, waits=DynamoWaitStore(table), engine=engine,
         send_success=lambda token, output: sfn.send_task_success(taskToken=token, output=json.dumps(output)),
-        clock=_now, wait_ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600 * 2)
+        clock=_now, wait_ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600 * 2, escalation=escalation)
     api = ReviewApi(reviews=reviews, tasks=tasks, packets=packets, roles=roles, reviewer_role=scenario["review"]["role_name"],
                     ai_label=env.get("AI_LABEL"), clock=_now, after_decision=workflow.release_wait)
     return SimpleNamespace(pipeline=pipeline, workflow=workflow, api=api)

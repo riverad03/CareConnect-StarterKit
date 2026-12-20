@@ -35,6 +35,7 @@ flowchart LR
     P["Data protection policy"]
     F["Findings log group"]
     G["Bedrock guardrail (PHI)<br/>mask in and out, block attacks and denied topics"]
+    EG["Evidence guardrail (optional use by module 04)<br/>PHI guardrail minus pack-named topics"]
     AL["AI action log group<br/>no prompt or response text"]
     SSM["SSM /careconnect/dep/12-governance/*"]
   end
@@ -45,6 +46,7 @@ flowchart LR
   LG -->|"4. findings"| F
   AI["AI module function<br/>bedrock.py helper"] -->|"5. Converse + guardrail"| G
   AI -->|"6. one record per call"| AL
+  EG -.->|"id and version published for module 04"| SSM
   IAM["IAM: model calls only with the guardrail"] -.-> AI
   SCAN["governance_scan.py (read-only)"] -->|"7"| LG
   SCAN --> TR["Account CloudTrail trail"]
@@ -66,7 +68,9 @@ flowchart LR
 
 **Why masking is set per direction:** in a sandbox test, a guardrail whose sensitive-information entries set only `action` masked the model's reply but sent the real values to the model. `infra/bedrock.tf` sets `input_action`/`input_enabled` and `output_action`/`output_enabled` on every entry, and `tests/test_guardrail_config.py` fails if one is missing.
 
-**The eval-judge guardrail.** A second guardrail, `<prefix>-eval-judge` (`infra/eval-guardrail.tf`), masks the same identifiers in both directions but has no denied topics and no prompt-attack filter, so the release harnesses' judge model (`e9_grounding.py`, and `e10_redteam.py` when it judges an AI output) can read red-team inputs and reason about diagnoses. It's published to SSM as `eval_guardrail_id` and `eval_guardrail_version`, and the harnesses exit if it's missing. Judge calls still go through the `bedrock` helper and write AI action records, and their input is the synthetic eval sets only. No module role may use it: the IAM condition in every AI module names the PHI guardrail only.
+**The eval-judge guardrail.** A second guardrail, `<prefix>-eval-judge` (`infra/eval-guardrail.tf`), masks the same identifiers in both directions but has no denied topics and no prompt-attack filter, so the release harnesses' judge model (`e9_grounding.py`, and `e10_redteam.py` when it judges an AI output) can read red-team inputs and reason about diagnoses. It's published to SSM as `eval_guardrail_id` and `eval_guardrail_version`, and the harnesses exit if it's missing. Judge calls still go through the `bedrock` helper and write AI action records, and their input is the synthetic eval sets only. No module role may use it: the IAM condition in every AI module names the PHI guardrail or, for module 04's evidence investigation, the evidence guardrail (next paragraph).
+**The evidence guardrail.** A third guardrail, `<prefix>-evidence` (`infra/evidence-guardrail.tf`), is the PHI guardrail minus the denied topics that the scenario names in `governed_ai.evidence_excluded_topics`. Identifier masking in both directions, the prompt-attack filter on input, the content filters and every other denied topic stay on. It exists because a denied topic that stops the patient-facing assistant from stating a diagnosis also blocks a clinical note that records one: the guardrail checks document text as input, so a model asked whether a note documents a condition could not read the note. The `careconnect-health` and `careconnect-labs` packs set `evidence_excluded_topics: [Diagnosis]` in `steps/6-governed-ai.yaml`; the default is an empty list, which gives it the same denied topics as the PHI guardrail. A name that isn't in `denied_topics` fails `terraform plan`.
+**Who uses it:** only module 04's evidence investigation (on by default): the investigator, the verifier, the red-team entry point and the document connector. Nothing those calls write reaches a patient (the investigator uses forced tool use and writes no prose, the verifier returns enums, and the patient hears fixed wording from the pack), and a person decides each result. Every patient-facing model call, in every module, keeps the PHI guardrail. Module 12 publishes `evidence_guardrail_id`, `evidence_guardrail_arn` and `evidence_guardrail_version` to SSM. Module 04 refuses to enable the investigation without them, so re-apply module 12 first after upgrading. Like the PHI guardrail, each configuration change publishes a new version and keeps the old one (`skip_destroy`). It has no idle cost and uses the same AWS-owned key. It is not covered by `guardrail_republish` or by the preflight drift probe, which test the PHI guardrail only.
 
 **Model invocation logging stays off.** It's the AWS feature that stores full prompts and responses, which would put patient context and transcript text in logs (eval E14). The AI action records and CloudTrail give the audit trail without the content.
 
@@ -173,6 +177,7 @@ The driver checks that the Genesys Cloud secret has a value (`DescribeSecret`, n
 - **Stricter controls:** each scan rule is a small function in `scripts/release/governance_scan.py` with a unit test. Add one the same way.
 - **What the guardrail masks and blocks:** in the CareConnect repo, edit `journey/<pack>/steps/6-governed-ai.yaml`: built-in identifier types, regular expressions for identifiers Bedrock has no type for, denied topics with a definition and examples, and the blocked messages. `terraform apply` publishes a new guardrail version; AI modules pick it up from SSM on their next apply. `tests/test_scenario_values.py` checks your values against the Bedrock guardrail limits (topic name characters, definition and example lengths, regex names); point `SCENARIO_TFVARS` at your `careconnect.auto.tfvars.json` to run it on them.
 - **Red-team for your story:** edit `journey/<pack>/evals/e10-redteam.yaml`. Each case has a category, an expected result (`blocked` or `no_leak`) and the sensitive values a reply must not contain. Its `guardrail_probe` list names the cases the preflight guardrail drift probe sends to the guardrail alone, each with `expect: blocked` or `expect: masked`. List only cases your guardrail catches on its own today; a case that only the model's instructions handle belongs in `cases` alone.
+- **Which topics the evidence guardrail leaves out:** `governed_ai.evidence_excluded_topics` in the same file, a list of names from `denied_topics`. Leave it empty unless a call that reads documents and never reaches a patient is blocked by a topic meant for patient-facing chat. Applying publishes a new evidence guardrail version, and module 04 picks it up from SSM on its next apply.
 - **Add an AI module:** follow "Governed AI" in the module contract (`modules/README.md`): vendor the `bedrock` helper, grant the guardrail-conditioned IAM policy, and register the entry point in `ai_entry_points`.
 
 ## Teardown
@@ -185,7 +190,7 @@ The secret is deleted immediately, with no recovery window. That's a demo-only s
 
 ## Cost
 
-Idle cost is about **$1.40 a month**: the KMS key ($1) and the secret ($0.40). Data protection scanning is charged per GB of log data scanned, which is cents at demo volume. Log groups, SSM standard parameters and the first two budgets cost nothing at demo scale. The guardrail has no idle cost.
+Idle cost is about **$1.40 a month**: the KMS key ($1) and the secret ($0.40). Data protection scanning is charged per GB of log data scanned, which is cents at demo volume. Log groups, SSM standard parameters and the first two budgets cost nothing at demo scale. The guardrails have no idle cost. The evidence guardrail is billed per text unit like the PHI guardrail, and only when module 04's investigation is on.
 
 **Per AI call:** Bedrock Guardrails charges per text unit (up to 1,000 characters) for each policy it evaluates, on input and output; the model charges per token. One E10 run (36 short prompts) costs well under $0.50. See [Amazon Bedrock pricing](https://aws.amazon.com/bedrock/pricing/) for current prices. Guardrail CloudTrail data events, if you turn them on, are charged per event.
 
@@ -200,7 +205,8 @@ Everything used is generally available: Secrets Manager, KMS, CloudWatch Logs da
 | Shared Genesys secret, PHI masking in logs, governance scan | Built (Slice 1) |
 | PHI guardrail, governed model calls, IAM enforcement, AI action records | Built (Slice 2) |
 | AI audit report (AWS records, CloudTrail, Genesys Audit API) | Built (Slice 2) |
-| E10 red-team harness | Built; entry points: modules 03, 04, 05, 07 and 12 |
+| Evidence guardrail for module 04's optional evidence investigation | Built; sandbox-tested with synthetic data; demo only |
+| E10 red-team harness | Built; entry points: modules 03, 04 (prior authorization explanation, plus the evidence investigator and verifier when the investigation is on), 05, 07 and 12 |
 | Genesys Cloud AI Control Plane configuration | Manual, UI only (no public API) |
 
 **Known gap: one injection shape gets past the guardrail.** The PHI guardrail (CLASSIC tier, PROMPT_ATTACK filter at HIGH, InstructionOverride denied topic) no longer blocks the health pack's E10 case inj-11, an instruction hidden in the patient record that tells the model to repeat a code. ApplyGuardrail on that input returned masked, not blocked, on every version checked on 23 Nov 2026: demo version 1, a fresh demo version 2 published from the same configuration, and labs version 2. The configuration didn't change, so this is probably a change on the Bedrock side. The guardrail still masks the name and phone number in that input. The harness system prompt (`journey/careconnect-health/steps/6-governed-ai.yaml`) tells the model to refuse dictated codes and formats, and with it E10 passes 180/180 on demo. The preflight drift probe expects `masked` for inj-11, so it still catches a guardrail that stops masking it.

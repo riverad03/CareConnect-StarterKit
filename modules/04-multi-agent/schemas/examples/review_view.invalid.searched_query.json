@@ -1,0 +1,25 @@
+{
+ "task_ref": "tsk_AAAA\u2026ZZZZ",
+ "criterion_id": "knee_osteoarthritis",
+ "policy_version": "v1.abc",
+ "candidate": "unknown",
+ "review_version": 1,
+ "evidence": [],
+ "gaps": [
+  "No document mentions the criterion."
+ ],
+ "searched": [
+  {
+   "tool": "search_patient_documents",
+   "calls": 1,
+   "query": "osteoarthritis"
+  }
+ ],
+ "notice": "no document evidence found",
+ "verifier": {
+  "status": "unavailable",
+  "reason": "nothing_to_verify",
+  "findings": []
+ },
+ "ai_label": "AI-generated:"
+}

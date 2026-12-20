@@ -5,7 +5,7 @@
 #
 # Who can do what (the point of splitting them):
 #   investigator runtime   reads documents and the index, writes packets and traces. Cannot write documents, the index, tasks or reviews.
-#   advance                moves a task through investigate, validate and verify, and opens the review. Cannot decide it.
+#   advance                moves a task through investigate, validate and verify, and opens the review (and, for an unknown result, its workitem). Cannot decide it.
 #   wait, expire           keep or drop the wait token and end an unanswered review. Cannot read documents.
 #   review                 records a person's decision and wakes the execution. The only function that writes a decision.
 #   resume                 applies a decision, rechecks, and asks the specialist. The only function that calls the rules' agent about this.
@@ -148,6 +148,30 @@ data "aws_iam_policy_document" "investigation_advance" {
     actions   = ["sqs:SendMessage"]
     resources = [aws_sqs_queue.investigation_dlq[0].arn]
   }
+  # An unknown result opens a workitem in Genesys Cloud (module 12's service credential) and reads module 01's queue IDs to route it. Nothing else is read.
+  statement {
+    sid       = "ReadTheGenesysServiceCredential"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [local.genesys_secret_arn]
+  }
+  statement {
+    sid       = "DecryptItThroughSecretsManager"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [local.governance_kms_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${local.region}.amazonaws.com"]
+    }
+  }
+  statement {
+    sid       = "ReadTheQueueIdsModule01Publishes"
+    effect    = "Allow"
+    actions   = ["ssm:GetParameter"]
+    resources = [local.queue_ids_parameter_arn]
+  }
 }
 # ---- resume
 data "aws_iam_policy_document" "investigation_resume" {
@@ -176,8 +200,9 @@ data "aws_iam_policy_document" "investigation_resume" {
     actions   = ["s3:GetObject", "s3:PutObject"]
     resources = [local.inv_s3.packets, local.inv_s3.traces, local.inv_s3.records]
   }
-  # The recheck asks Genesys Cloud whether the reviewer still holds the reviewer role, with module 12's service credential.
-  # Only this function reads it: the review API resolves each caller's own token and needs no credential of its own.
+  # The recheck asks Genesys Cloud whether the reviewer still holds the reviewer role, with module 12's service credential. The same
+  # credential closes the workitem of an unknown result once its review ends. Only advance, resume and expire read it (advance opens
+  # the workitem, expire closes it too): the review API resolves each caller's own token and needs no credential of its own.
   statement {
     sid       = "ReadTheGenesysServiceCredential"
     effect    = "Allow"
@@ -239,6 +264,24 @@ data "aws_iam_policy_document" "investigation_expire" {
     effect    = "Allow"
     actions   = concat(local.table_read, local.table_write)
     resources = [aws_dynamodb_table.investigation[0].arn]
+  }
+  # An unreviewed unknown result's workitem is closed with the same service credential.
+  statement {
+    sid       = "ReadTheGenesysServiceCredential"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [local.genesys_secret_arn]
+  }
+  statement {
+    sid       = "DecryptItThroughSecretsManager"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [local.governance_kms_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${local.region}.amazonaws.com"]
+    }
   }
 }
 # ---- review: the only function that records a decision

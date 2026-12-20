@@ -4,6 +4,8 @@
     resume         a person decided: apply it, recheck, and (if it holds) send the unchanged request to the specialist
     expire         the wait ran out: EXPIRED, which is not an answer
     release_wait   the review API calls this after it records a decision, to wake the paused execution
+An unknown result also gets a person: after `advance` creates its review, the workflow opens a Genesys Cloud workitem in the scenario's
+queue (escalation.py), and closes it when `resume` ends the review or `expire` does. Neither ever blocks the task.
 Payloads in and out are a task ID and a state name. Nothing the model or a person wrote ever passes through the execution history.
 """
 from __future__ import annotations
@@ -12,7 +14,7 @@ from datetime import datetime
 from typing import Any, Callable, Optional
 from careconnect_lib import logs
 from .engine import Engine
-from .pipeline import Pipeline
+from .pipeline import UNKNOWN, Pipeline
 from .reviews import ReviewStore, StaleReview
 from .store import TaskStore, epoch
 from .waits import WaitStore
@@ -25,15 +27,36 @@ def _task_id(event: Any) -> str:
     return task_id
 class Workflow:
     def __init__(self, *, pipeline: Pipeline, tasks: TaskStore, reviews: ReviewStore, waits: WaitStore, engine: Engine,
-                 send_success: SendSuccess, clock: Callable[[], datetime], wait_ttl_seconds: int):
+                 send_success: SendSuccess, clock: Callable[[], datetime], wait_ttl_seconds: int, escalation: Optional[Any] = None):
         self.pipeline, self.tasks, self.reviews, self.waits, self.engine = pipeline, tasks, reviews, waits, engine
         self.send_success, self.clock, self.wait_ttl = send_success, clock, int(wait_ttl_seconds)
+        self.escalation = escalation
+    def _unknown_review(self, task_id: str):
+        review = self.reviews.get(task_id)
+        return review if review is not None and review.candidate == UNKNOWN else None
+    def _open_workitem(self, task_id: str) -> None:
+        task, review = self.tasks.get(task_id), self._unknown_review(task_id)
+        if self.escalation is None or task is None or review is None or task.state != "REVIEW_PENDING" or review.status != "pending":
+            return
+        try:
+            self.escalation.open(task)
+        except Exception as exc:     # noqa: BLE001 - the review and the answer never wait on a workitem
+            logs.warning("escalation", outcome="failed", task_id=task_id, error_type=type(exc).__name__)
+    def _close_workitem(self, task_id: str, ended: tuple[str, ...]) -> None:
+        task = self.tasks.get(task_id)
+        if self.escalation is None or task is None or task.state in ended or self._unknown_review(task_id) is None:
+            return
+        try:
+            self.escalation.close(task_id)
+        except Exception as exc:     # noqa: BLE001
+            logs.warning("escalation_close", outcome="failed", task_id=task_id, error_type=type(exc).__name__)
     def _out(self, task_id: str) -> dict:
         task = self.tasks.get(task_id)
         return {"task_id": task_id, "state": task.state if task else "UNKNOWN"}
     def advance(self, event: Any) -> dict:
         task_id = _task_id(event)
         self.pipeline.advance(task_id)
+        self._open_workitem(task_id)
         return self._out(task_id)
     def register_wait(self, event: Any) -> None:
         task_id = _task_id(event)
@@ -60,6 +83,7 @@ class Workflow:
     def resume(self, event: Any) -> dict:
         task_id = _task_id(event)
         self.pipeline.resume(task_id)
+        self._close_workitem(task_id, ended=("REVIEW_PENDING",))      # a stale review that opened a new one keeps its workitem open
         return self._out(task_id)
     def expire(self, event: Any) -> dict:
         task_id = _task_id(event)
@@ -71,4 +95,6 @@ class Workflow:
                 self.reviews.invalidate(task_id, expected_version=review.version, reason_code="expired", now=self.clock())
             except StaleReview:
                 pass                                       # a decision landed at the same moment; the task is EXPIRED, so it won't be applied
+        if task is not None and task.state == "EXPIRED":
+            self._close_workitem(task_id, ended=())
         return self._out(task_id)

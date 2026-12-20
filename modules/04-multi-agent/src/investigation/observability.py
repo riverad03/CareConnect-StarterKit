@@ -7,7 +7,7 @@ a number. Exception messages are never logged (the logger writes the class name 
 from __future__ import annotations
 from careconnect_lib import logs
 SAFE_FIELDS = ("task_id", "state", "from_state", "criterion_id", "stop_reason", "verifier_status", "policy_version", "tool_name", "tokens", "action", "reviewer_id", "review_version",
-               "tool_calls", "model_turns", "seq", "packet_fixes")
+               "tool_calls", "model_turns", "seq", "packet_fixes", "model_retries", "repeats", "accepted_without_document_evidence", "workitem_id")
 logs.register_safe_fields(*SAFE_FIELDS)
 logs.set_context(module="04-multi-agent")
 def moved(from_state: str, task, reason_code: str) -> None:

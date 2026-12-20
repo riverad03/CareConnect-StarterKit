@@ -78,7 +78,8 @@ REQUIRED_PERMISSIONS = {
     "03": ["integrations:integration:add", "integrations:action:add", "agentic:virtualAgent:add",
            "agentic:virtualAgentVersion:add", "architect:flow:add", "architect:flow:publish",
            "conversation:participant:attributesedit", "analytics:conversationDetail:view"],
-    "04": ["integrations:integration:add", "integrations:action:add"],
+    "04": ["integrations:integration:add", "integrations:action:add", "workitems:workbin:add", "workitems:worktype:add",
+           "workitems:workitem:add"],
     "05": ["architect:flow:add", "architect:flow:publish", "processautomation:trigger:add",
            "integrations:integration:add", "integrations:action:add", "conversation:participant:attributesedit",
            "conversation:message:view", "routing:queue:add"],
@@ -456,6 +457,19 @@ def check_genesys(chosen: list[str], manifests: dict[str, dict], params: dict, e
     results = [Result("Genesys token", "pass", f"signed in with the client from {source}")]
     return results + check_features(genesys, needed_features) + check_roles(genesys, needed_permissions)
 # --------------------------------------------------------------------------- CLI
+def check_investigation(chosen: list[str], params: dict) -> list[Result]:
+    """Module 04's evidence investigation is on by default, and module 04's Terraform refuses it without a named reviewer.
+    Say so here, before any apply. Reads the parameters file only."""
+    if "04-multi-agent" not in chosen:
+        return []
+    investigation = params.get("investigation") or {}
+    if not investigation.get("enabled"):
+        return [Result("Evidence investigation", "pass", "off (investigation.enabled: false)")]
+    if not investigation.get("reviewer_user_id"):
+        return [Result("Evidence investigation", "fail", "on (the default), but investigation.reviewer_user_id is null, so module 04's "
+                       "apply would stop", "set investigation.reviewer_user_id to the Genesys Cloud user ID of a person who holds "
+                       "the pack's reviewer role, or set investigation.enabled: false")]
+    return [Result("Evidence investigation", "pass", "on, with a named reviewer")]
 def run(args, session=None, runner: Runner = _run, transport: Transport = _urllib,
         env: Optional[dict[str, str]] = None, node_finder: Optional[Callable[[], Optional[Path]]] = None,
         out: Callable[[str], None] = print, default_region: Callable[[], Optional[str]] = configured_region) -> int:
@@ -487,6 +501,7 @@ def run(args, session=None, runner: Runner = _run, transport: Transport = _urlli
     if session is None:
         import boto3
         session = boto3.session.Session(region_name=params["aws"]["region"])
+    results += check_investigation(chosen, params)
     results += check_tools(chosen, runner, node_finder)
     results += check_aws(session, params, env, default_region)
     results += check_bedrock(chosen, manifests, params, runner)

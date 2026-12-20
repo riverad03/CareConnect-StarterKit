@@ -33,7 +33,7 @@ Then run the driver command that `try.py` prints (also in the module README's "T
 uv run scripts/preflight.py --params params/<d>.yaml                   # before the first deploy
 ```
 
-Then follow [RUNBOOK.md](RUNBOOK.md) Sections 1 to 7 in order. Before each demo:
+Then follow [RUNBOOK.md](RUNBOOK.md) Sections 1 to 7 in order. Module 04's evidence investigation is on by default (`investigation.enabled: true`). Before the first apply, ask the user for the reviewer's Genesys Cloud user ID (`investigation.reviewer_user_id`), or whether to turn it off (`enabled: false`); preflight fails until one is set. See [RUNBOOK.md Section 5.3.1](RUNBOOK.md#531-the-evidence-investigation-on-by-default) and the `investigation` block in [params/README.md](params/README.md). It reads module 12's evidence guardrail, needs a named reviewer (`investigation.reviewer_user_id`) and uses synthetic documents only. Its smoke test is `scripts/release/e_investigation.py`; ask before running it, because it creates and decides test reviews. Before each demo:
 
 ```bash
 uv run scripts/preflight.py --params params/<d>.yaml --modules 12      # guardrail drift probe (ApplyGuardrail only)

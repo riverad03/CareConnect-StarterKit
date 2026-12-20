@@ -139,8 +139,13 @@ def commands(module: str, params_path: Path, params: dict) -> list[Step]:
     module_dir = MODULES_DIR / module
     steps = [Step(["uv", "run", "scripts/params.py", "to-tfvars", str(params_path), "--module", module])]
     number = module[:2]
+    # The evidence investigation is on by default (params/schema.json); with it on, module 04 also needs the investigator's
+    # package before apply and the pack's synthetic documents after it (RUNBOOK 5.3.1).
+    investigation = number == "04" and (params.get("investigation") or {}).get("enabled", True)
     if number == "04":
         steps.append(Step(["uv", "run", "--python", "3.12", "python", "src/build_agent.py"], cwd=module_dir))
+    if investigation:
+        steps.append(Step(["uv", "run", "--python", "3.12", "python", "src/build_agent.py", "--investigator"], cwd=module_dir))
     if number == "09":
         steps.append(Step(["npm", "ci"], cwd=module_dir / "web"))
         steps.append(Step(["npm", "run", "build"], cwd=module_dir / "web"))
@@ -154,6 +159,8 @@ def commands(module: str, params_path: Path, params: dict) -> list[Step]:
                           cwd=module_dir, env={"PYTHONPATH": "src:lib"}))
     if number == "08":
         steps.append(Step(["uv", "run", "scripts/load_ehr.py", str(params_path)]))
+    if investigation:
+        steps.append(Step(["uv", "run", "scripts/load_documents.py", str(params_path)]))
     return steps
 def driver_command(module: str, manifest: dict, params: dict) -> Optional[Step]:
     driver = (manifest.get("try") or {}).get("driver")

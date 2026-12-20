@@ -110,4 +110,4 @@ def test_the_response_type_declares_module_4s_version_2_fields():
     ava_tf = (MODULE / "infra" / "ava.tf").read_text(encoding="utf-8")
     line = next(l for l in ava_tf.splitlines() if "InvestigationCheckResult = {" in l)
     assert set(re.findall(r"(\w+) = \"", line.split("{", 1)[1])) == {
-        "version", "status", "determination", "reason_code", "message", "message_id", "task_id", "case_offer"}
+        "version", "status", "determination", "reason_code", "message", "message_id", "task_id", "case_offer", "needs_person"}

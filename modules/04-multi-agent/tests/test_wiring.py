@@ -148,3 +148,11 @@ def test_the_role_lookup_gets_the_service_credential_so_the_recheck_can_ask_gene
     from careconnect_lib.genesys import GenesysClient
     client = built.seen_lookup["client"]
     assert isinstance(client, GenesysClient) and client.secret_arn.endswith(":secret:genesys") and built.seen_lookup["region"] == "us-east-1"
+def test_the_escalation_reads_its_settings_from_the_environment(aws, monkeypatch):
+    for k, v in {"ESCALATION_QUEUE_KEY": "specialists", "ESCALATION_QUEUE_IDS_PARAMETER": "/careconnect/demo/01-front-door/queue_ids",
+                 "ESCALATION_WORKBIN_ID": "1b1b1b1b-0000-4000-8000-000000000001", "ESCALATION_WORKTYPE_ID": "2c2c2c2c-0000-4000-8000-000000000002"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(GovernedModel, "from_env", classmethod(lambda cls, **kw: None))
+    escalation = wiring.build().workflow.escalation
+    assert escalation.settings.queue_key == "specialists" and escalation.settings.usable
+    assert escalation.settings.queue_ids_parameter.endswith("/queue_ids") and escalation.genesys.secret_arn.endswith(":secret:genesys")

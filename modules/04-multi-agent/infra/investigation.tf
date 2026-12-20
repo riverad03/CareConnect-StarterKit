@@ -8,6 +8,7 @@
 #   investigation.tf            this file: the stores, the scenario config, the Lambda package, the five functions, the review API
 #   investigation_iam.tf        one least-privilege role per function, the investigator's role, the Step Functions role, the bridge's extra access
 #   investigation_workflow.tf   the Step Functions Standard state machine (advance, wait for a person, resume, expire)
+#   investigation_escalation.tf the workbin and worktype for the workitem an unknown result opens, and the settings the functions read
 #   investigation_runtime.tf    the investigator's own AgentCore Runtime
 #   investigation_ops.tf        alarms, and the optional AgentCore Gateway (MCP) target for live connectors (plan only)
 locals {
@@ -203,10 +204,10 @@ locals {
   # The E10 entry point is a sixth function, created only when the investigation AND ai.red_team_entry_points are on.
   red_team = local.inv && var.ai_red_team_entry_points
   inv_functions = merge({
-    advance = { handler = "workflow_handlers.advance_handler", timeout = 120, memory = 512, purpose = "run the automatic steps (investigate, validate, verify, open the review)" }
+    advance = { handler = "workflow_handlers.advance_handler", timeout = 120, memory = 512, purpose = "run the automatic steps (investigate, validate, verify, open the review, and the workitem for an unknown result)" }
     wait    = { handler = "workflow_handlers.register_wait_handler", timeout = 15, memory = 256, purpose = "keep the wait token while a person decides" }
     resume  = { handler = "workflow_handlers.resume_handler", timeout = 90, memory = 512, purpose = "apply a decision, recheck, send the unchanged request to the specialist" }
-    expire  = { handler = "workflow_handlers.expire_handler", timeout = 15, memory = 256, purpose = "end a review nobody answered in time" }
+    expire  = { handler = "workflow_handlers.expire_handler", timeout = 30, memory = 256, purpose = "end a review nobody answered in time (and close its workitem)" }
     review  = { handler = "review_handler.handler", timeout = 20, memory = 256, purpose = "the reviewer's API (Genesys Cloud access token, role and assignment checked on every call)" }
     }, local.red_team ? {
     redteam = { handler = "workflow_handlers.red_team_handler", timeout = 60, memory = 256, purpose = "E10 red-team entry point: hostile text where a document's text goes (test deployments only)" }
@@ -237,7 +238,7 @@ locals {
     GENESYS_SECRET_ARN                    = local.genesys_secret_arn
     AI_LABEL                              = local.ai_label
     BRIDGE_CONFIG                         = local.bridge_config
-  }) : {}
+  }, local.escalation_env) : {}
 }
 resource "aws_cloudwatch_log_group" "investigation" {
   #checkov:skip=CKV_AWS_338:Demo-only. Short retention keeps cost down; logs hold IDs, states and outcomes, never document or patient text.

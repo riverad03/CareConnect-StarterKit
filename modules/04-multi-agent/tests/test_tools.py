@@ -310,6 +310,22 @@ def test_a_malformed_packet_is_refused_with_field_paths_and_rules_but_no_values(
     assert "packet.support[0].interpretation: maxLength" in denied.value.detail and "packet.support[0].quote: additionalProperties" in denied.value.detail
     assert tools.trace[-1]["detail"] == denied.value.detail
     assert "Imaging" not in denied.value.detail and "xxx" not in denied.value.detail
+def test_a_too_long_gap_is_refused_with_the_schemas_limit_so_the_model_can_fix_it(tools):
+    from investigation.schemas import schema
+    limit = schema("evidence_packet")["properties"]["gaps"]["items"]["maxLength"]
+    packet = {"criterion_id": "fact_one", "assessment": "unknown", "support": [], "contradictions": [], "stop_reason": "no_results",
+              "gaps": ["y" * (limit + 1)]}
+    with pytest.raises(ToolDenied) as denied:
+        tools.execute("submit_evidence_packet", {"packet": packet})
+    assert denied.value.detail == f"packet.gaps[0]: maxLength {limit}"
+    assert "yyy" not in tools.trace[-1]["detail"]
+def test_a_rule_without_a_size_carries_no_number_and_an_unknown_path_resolves_to_none():
+    from investigation.tools import safe_detail
+    root = {"type": "object", "properties": {"packet": {"type": "object", "properties": {"gaps": {"items": {"maxLength": 9}}}}}}
+    assert safe_detail("packet.assessment: enum", root=root) == "packet.assessment: enum"
+    assert safe_detail("packet.nothing[0]: maxLength", root=root) == "packet.nothing[0]: maxLength"
+    assert safe_detail("packet.gaps[2]: maxLength", root=root) == "packet.gaps[2]: maxLength 9"
+    assert safe_detail("packet.gaps[2]: maxLength") == "packet.gaps[2]: maxLength"            # without the schema, as before
 def test_a_made_up_field_name_never_reaches_the_trace(tools):
     packet = {"criterion_id": "fact_one", "assessment": "unknown", "support": [], "contradictions": [], "gaps": ["g"], "stop_reason": "no_results",
               "Imaging confirms osteoarthritis of the right knee": 1}

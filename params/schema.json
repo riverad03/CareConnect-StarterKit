@@ -359,9 +359,9 @@
       "default": {},
       "properties": {
         "enabled": {
-          "description": "Admit new investigations. Off: module 04 behaves exactly as before.",
+          "description": "Admit new investigations (on by default). Off: module 04 behaves exactly as before.",
           "type": "boolean",
-          "default": false
+          "default": true
         },
         "admit_new_requests": {
           "description": "Accept new investigations while the feature is deployed. Set false to drain: the version 2 routes stop admitting, reviews already open can still be decided or expire, and nothing is decided on anyone's behalf. Use it before turning investigation.enabled off (module 04 README, Rollback).",
@@ -383,7 +383,7 @@
           "default": null
         },
         "live_connectors_enabled": {
-          "description": "Reach documents through an AgentCore Gateway (MCP) target instead of the built-in local tools. Not built yet: the plan is written and untested, so true is refused. Needs investigation.enabled.",
+          "description": "Reach documents through an AgentCore Gateway (MCP) target instead of the built-in local tools. Built and sandbox-tested; allowed when params/capabilities.yaml investigation.live_connectors_built is true. Needs investigation.enabled.",
           "type": "boolean",
           "default": false
         },
@@ -407,14 +407,14 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 20,
-              "default": 6
+              "default": 14
             },
             "model_turns": {
               "description": "Most model turns.",
               "type": "integer",
               "minimum": 1,
-              "maximum": 10,
-              "default": 4
+              "maximum": 16,
+              "default": 10
             },
             "seconds": {
               "description": "Most seconds of wall clock time.",
@@ -428,7 +428,7 @@
               "type": "integer",
               "minimum": 1000,
               "maximum": 200000,
-              "default": 20000
+              "default": 70000
             }
           }
         }

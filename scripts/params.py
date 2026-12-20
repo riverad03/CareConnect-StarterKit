@@ -189,11 +189,11 @@ def validate(params: Any, schema: dict | None = None, capabilities: dict | None 
             if investigation.get(name):
                 findings.append(f"investigation.{name}: needs investigation.enabled: true")
     if investigation.get("enabled") and not capabilities.get("investigation", {}).get("deploy_built"):
-        findings.append("investigation.enabled: the infrastructure for this feature is a plan only and hasn't been applied or tested "
-                        "(params/capabilities.yaml investigation.deploy_built). Leave it false")
+        findings.append("investigation.enabled: this version doesn't list the feature's infrastructure as built "
+                        "(params/capabilities.yaml investigation.deploy_built). Set it false")
     if investigation.get("live_connectors_enabled") and not capabilities.get("investigation", {}).get("live_connectors_built"):
-        findings.append("investigation.live_connectors_enabled: not built yet (the AgentCore Gateway target is a plan, "
-                        "untested). Use the built-in local tools: leave it false")
+        findings.append("investigation.live_connectors_enabled: this version doesn't list the AgentCore Gateway documents "
+                        "target as built (params/capabilities.yaml investigation.live_connectors_built). Use the built-in local tools: set it false")
     channel = resolved.get("channels", {}).get("reminder")
     reminders = resolved.get("reminders", {})
     if channel == "voice" and not reminders.get("caller_id_number"):

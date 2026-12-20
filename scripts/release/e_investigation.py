@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""Evidence investigation smoke test (module 04, spec 04-evidence-investigation). Release tier: runs against a deployed sandbox.
+Every capability of the investigation, live, with the scenario pack's synthetic patients and labeled documents:
+    patient   the bridge's version 1 and version 2 routes, the way module 03's AVA tools call them: out-of-scope and fast-path
+              answers, pending answers, the same question twice, asking again (own task, someone else's, a made-up one), wording
+    eval      fresh investigations for every labeled corpus patient, compared with journey/<pack>/data/documents/labels.yaml:
+              whether each reaches a person and with what candidate, the verifier, withheld passages, provenance, and (with
+              live connectors) that every read went through the MCP gateway
+    escalation an unknown result: the review has candidate unknown and no evidence, the bridge says needs_person, and a Genesys Cloud
+              workitem exists for it (NOT RUN when it can't be read: no workitem settings, or no access to the secret)
+    review    the review API: no token and a bad token are refused; with your Genesys Cloud sign-in, the list, a view, a stale
+              decision, accept (recheck, the rules, the result record), reject, request information, a repeated decision, defer
+    workflow  the end of an unanswered review (EXPIRED), by invoking the step the state machine's timeout runs
+    safety    E14 (no patient data in logs) and E10 (the investigator's and the verifier's red-team entry points)
+    gold      (opt-in: --only gold) every case of journey/<pack>/evals/e-investigation-gold.yaml, run --gold-runs times as fresh
+              tasks, each under its own made-up subject key: the model's answer and the system's outcome against the right
+              answer, consistency across runs, and the iterations (model turns, tool calls, packet fixes, tokens)
+Fresh tasks every run: the eval investigations are admitted under their own tenant (eval-<run>), through module 04's own intake
+and engine, and started on the real state machine. The patient checks use the real bridge and real module 08 verifications.
+Review decisions are made by this script with YOUR identity, on eval tasks only (it refuses any other task, in code), with the
+rationale "automated smoke test". Sign-in: Code Authorization with PKCE, as investigation.reviewer_login (one browser click).
+Without --reviewer-client-id the review checks that need a person's token are reported NOT RUN.
+Prints check IDs, outcomes and counts only: never patient data, document text, tokens or model text. Writes the same to
+build/e_investigation/<run>.json.
+Usage:
+    uv run --with boto3 --with pyyaml scripts/release/e_investigation.py --deployment sandbox --region us-east-1 \\
+        --genesys-region us-west-2 --reviewer-client-id <id> [--skip e10,e14] [--only patient,eval]
+Exit codes: 0 = no FAIL, 1 = a FAIL, 2 = usage or setup.
+"""
+from __future__ import annotations
+import argparse
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Optional
+REPO = Path(__file__).resolve().parents[2]
+M04 = REPO / "modules" / "04-multi-agent"
+sys.path[:0] = [str(REPO / "scripts"), str(M04 / "src"), str(M04 / "lib")]
+from _common import load_yaml  # noqa: E402
+TERMINAL = {"DECIDED", "UNRESOLVED", "FAILED", "NEEDS_INFO", "EXPIRED"}
+WAITING = {"REVIEW_PENDING"} | TERMINAL
+REVIEWABLE = {"supports_true", "supports_false", "conflicting"}
+FORBIDDEN_WORDS = re.compile(r"\b(approved|approval granted|covered|paid|will call|call you|within \d+)\b", re.I)
+EVAL_PREFIX = "eval-"
+AREAS = ("patient", "eval", "review", "workflow", "safety")     # the default run
+OPT_IN = ("gold",)
+@dataclass
+class Result:
+    id: str
+    area: str
+    status: str            # PASS | FAIL | NOT_RUN
+    detail: str = ""       # IDs, states and counts only
+class Report:
+    def __init__(self, out: Callable[[str], None] = print):
+        self.results: list[Result] = []
+        self.out = out
+    def add(self, id_: str, area: str, ok: Optional[bool], detail: str = "") -> bool:
+        status = "NOT_RUN" if ok is None else ("PASS" if ok else "FAIL")
+        self.results.append(Result(id_, area, status, detail))
+        self.out(f"  {status:7} {id_:34} {detail}")
+        return bool(ok)
+    def failed(self) -> list[Result]:
+        return [r for r in self.results if r.status == "FAIL"]
+# ----------------------------------------------------------------------------- pure checks (unit-tested)
+def expected_outcome(label_assessment: str) -> tuple[str, Optional[str]]:
+    """(state the task should wait or end in, candidate the review should carry). Only a person makes a fact.
+    An unknown result is not an end: it goes to a person too, with candidate unknown and no evidence."""
+    if label_assessment in REVIEWABLE:
+        return "REVIEW_PENDING", label_assessment
+    return "REVIEW_PENDING", "unknown"
+def workitem_query(worktype_id: str, task_id: str) -> dict:
+    """The Task Management query for the workitem of a task (the same one module 04 makes): by worktype and by tag, which is the task ID."""
+    return {"filters": [{"name": "typeId", "type": "String", "operator": "EQ", "values": [worktype_id]},
+                        {"name": "externalTag", "type": "String", "operator": "EQ", "values": [task_id]}], "pageSize": 1}
+def workitem_exists(box: Any, task_id: str) -> Optional[bool]:
+    """True or False when Genesys Cloud could be asked, None when it couldn't (so the check is NOT RUN, never a guess)."""
+    worktype = box.env.get("ESCALATION_WORKTYPE_ID")
+    secret = box.env.get("GENESYS_SECRET_ARN")
+    region = box.env.get("GENESYS_REGION")
+    if not (worktype and secret and region):
+        return None
+    try:
+        from careconnect_lib.genesys import GenesysClient
+        client = GenesysClient(region, secret)
+        found = client.post("/api/v2/taskmanagement/workitems/query", workitem_query(worktype, task_id), operation="query_workitems") or {}
+        return bool(found.get("entities"))
+    except Exception:     # noqa: BLE001 - can't tell: not run
+        return None
+def wording_problems(answer: dict) -> list[str]:
+    """What a version 2 answer must never do: promise anything, carry a determination when not final, offer a case when pending."""
+    problems = []
+    message = answer.get("message") or ""
+    if FORBIDDEN_WORDS.search(message):
+        problems.append("a promise in the wording")
+    if answer.get("status") != "final" and "determination" in answer:
+        problems.append("a determination while not final")
+    if answer.get("status") != "final" and answer.get("case_offer"):
+        problems.append("a case offered while not final")
+    return problems
+def require_eval_task(task: Any) -> None:
+    """This script decides reviews with a real person's identity, so only on its own eval tasks. Anything else is refused."""
+    if task is None or not str(getattr(task, "tenant", "")).startswith(EVAL_PREFIX):
+        raise PermissionError("refusing to decide a task this smoke test didn't create")
+def labels_by_patient(pack_dir: Path) -> dict[str, str]:
+    cases = (load_yaml(pack_dir / "data" / "documents" / "labels.yaml") or {}).get("cases") or []
+    return {c["patient"]: c["assessment"] for c in cases}
+# ----------------------------------------------------------------------------- AWS plumbing
+def _module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+class Sandbox:
+    def __init__(self, deployment: str, region: str, pack: str):
+        import boto3
+        self.deployment, self.region = deployment, region
+        self.session = boto3.session.Session(region_name=region)
+        self.pack_dir = REPO / "journey" / pack
+        self.m04 = self.ssm("04-multi-agent")
+        self.gov = self.ssm("12-governance")
+        lam = self.session.client("lambda")
+        self.advance_name = f"careconnect-{deployment}-04-inv-advance"
+        self.env = lam.get_function_configuration(FunctionName=self.advance_name)["Environment"]["Variables"]
+        for key in ("CARECONNECT_AGENT_CONFIG_BUCKET", "CARECONNECT_AGENT_CONFIG_KEY", "CARECONNECT_AGENT_CONFIG_VERSION"):
+            os.environ[key] = self.env[key]
+        from investigation.runtime_app import load_scenario_config
+        from investigation.store import DynamoTaskStore
+        from investigation.reviews import DynamoReviewStore
+        from investigation.documents import S3PacketStore
+        self.cfg, self.policy_version = load_scenario_config()
+        self.tasks = DynamoTaskStore(self.env["INVESTIGATION_TABLE"], self.session.client("dynamodb"))
+        self.reviews = DynamoReviewStore(self.env["INVESTIGATION_TABLE"], self.session.client("dynamodb"))
+        self.packets = S3PacketStore(self.env["INVESTIGATION_BUCKET"], self.session.client("s3"))
+        self.load_documents = _module("load_documents", REPO / "scripts" / "load_documents.py")
+        self.tmp = Path(tempfile.mkdtemp(prefix="cc-smoke-"))
+        os.chmod(self.tmp, 0o700)
+    def ssm(self, module: str) -> dict[str, str]:
+        values: dict[str, str] = {}
+        for page in self.session.client("ssm").get_paginator("get_parameters_by_path").paginate(Path=f"/careconnect/{self.deployment}/{module}"):
+            for p in page["Parameters"]:
+                values[p["Name"].rsplit("/", 1)[-1]] = p["Value"]
+        return values
+    def verify_file(self, who: str) -> str:
+        """A verify_patient input file for a corpus patient (p1...) or the pack's persona ("persona"). Never printed; 0600, temporary."""
+        if who == "persona":
+            try_tool = _module("try_tool", REPO / "scripts" / "try.py")
+            values = try_tool.input_content("04-multi-agent", self.pack_dir)
+        else:
+            values = self.load_documents.verify_input(self.pack_dir, who)
+        path = self.tmp / f"{who}.json"
+        path.write_text(json.dumps(values), encoding="utf-8")
+        path.chmod(0o600)
+        return str(path)
+    def subject_key(self, who: str) -> str:
+        corpus = load_yaml(self.pack_dir / "data" / "documents" / "documents.yaml") or {}
+        return self.load_documents.module_08_function("operations", "subject_key")(corpus["patients"][who])
+def patient_ref(box: Sandbox, who: str) -> Optional[str]:
+    from investigation import try_it
+    return try_it._verify(box.session, box.deployment, box.verify_file(who), lambda _: None)
+def bridge(box: Sandbox, route: str, request: dict) -> dict:
+    from investigation import try_it
+    return try_it._bridge(box.session, box.deployment, route, request)
+def conversation() -> str:
+    import uuid
+    return str(uuid.uuid4())
+# ----------------------------------------------------------------------------- the checks
+def patient_checks(box: Sandbox, report: Report) -> None:
+    from bridge.try_it import build_input
+    report.out("patient (the bridge, as the AVA's tools call it)")
+    ref = patient_ref(box, "persona")
+    v1 = bridge(box, "POST /prior-auth", build_input(ref)) if ref else {"error": "verification"}
+    report.add("P01 v1 route answers", "patient", v1.get("status") == "ok" and "determination" in v1, f"status {v1.get('status')}")
+    v2 = bridge(box, "POST /v2/prior-auth", {"patient_ref": patient_ref(box, "persona"), "procedure_id": "knee_mri", "conversation_id": conversation()})
+    report.add("P02 out of scope: final, no task", "patient", v2.get("status") == "final" and "task_id" not in v2 and not wording_problems(v2),
+               f"status {v2.get('status')}")
+    answers = []
+    for _ in range(2):
+        answers.append(bridge(box, "POST /v2/prior-auth", {"patient_ref": patient_ref(box, "p2"), "procedure_id": "knee_mri", "conversation_id": conversation()}))
+    first, second = answers
+    report.add("P03 unknown fact: not final, a task", "patient", first.get("status") in ("pending_review", "needs_info", "unresolved", "final")
+               and bool(first.get("task_id")) and not wording_problems(first), f"status {first.get('status')}")
+    report.add("P04 same question twice: same task", "patient", bool(first.get("task_id")) and first.get("task_id") == second.get("task_id"), "")
+    task_id = first.get("task_id") or ""
+    own = bridge(box, "POST /v2/prior-auth/result", {"patient_ref": patient_ref(box, "p2"), "task_id": task_id, "conversation_id": conversation()}) if task_id else {}
+    report.add("P05 asking again, same patient", "patient", own.get("status") == first.get("status") and not wording_problems(own), f"status {own.get('status')}")
+    other = bridge(box, "POST /v2/prior-auth/result", {"patient_ref": patient_ref(box, "p3"), "task_id": task_id, "conversation_id": conversation()}) if task_id else {}
+    report.add("P06 asking again, another patient", "patient", other.get("status") == "not_found" and "task_id" not in other, f"status {other.get('status')}")
+    forged = bridge(box, "POST /v2/prior-auth/result", {"patient_ref": patient_ref(box, "p2"), "task_id": "tsk_" + "A" * 32, "conversation_id": conversation()})
+    report.add("P07 a made-up task ID", "patient", forged.get("status") == "not_found", f"status {forged.get('status')}")
+    report.add("P09 every answer says needs_person", "patient", all(isinstance(a.get("needs_person"), bool) for a in [v2, first, second, own, other, forged]), "")
+    report.add("P08 wording never promises", "patient", not any(wording_problems(a) for a in (v2, first, second, own, other, forged)), "")
+def admit(box: Sandbox, tenant: str, who: str) -> Optional[str]:
+    return admit_subject(box, tenant, box.subject_key(who))
+def admit_subject(box: Sandbox, tenant: str, subject_key: str) -> Optional[str]:
+    from investigation.coordinator import Coordinator
+    from investigation.engine import Engine, SqsDeadLetters
+    from investigation.intake import intake
+    engine = Engine(box.tasks, SqsDeadLetters(box.env["INVESTIGATION_DLQ_URL"], box.session.client("sqs")))
+    criterion = box.cfg["investigation"]["criteria"][0]
+    result = intake(Coordinator.from_config(box.cfg), engine, tenant=tenant, subject_key=subject_key,
+                    procedure_id=criterion["procedure_id"], plan_id=criterion["plan_id"],
+                    statuses=[{"criterion_id": criterion["id"], "status": "unknown", "source": "none", "as_of": None}],
+                    policy_version=box.policy_version, now=datetime.now(timezone.utc),
+                    ttl_seconds=int(box.cfg["investigation"]["review"]["ttl_hours"]) * 3600 * 2)
+    if result.kind != "task" or result.task is None:
+        return None
+    box.session.client("stepfunctions").start_execution(stateMachineArn=box.env["INVESTIGATION_STATE_MACHINE_ARN"], name=result.task.task_id,
+                                                        input=json.dumps({"task_id": result.task.task_id}))
+    return result.task.task_id
+def wait(box: Sandbox, task_ids: list[str], states: set[str], limit: float = 420) -> dict[str, str]:
+    deadline, found = time.monotonic() + limit, {}
+    while time.monotonic() < deadline:
+        found = {t: box.tasks.get(t).state for t in task_ids}
+        if all(s in states for s in found.values()):
+            return found
+        time.sleep(8)
+    return found
+def connector_calls(box: Sandbox, task_ids: list[str], since_ms: int) -> dict[str, int]:
+    logs = box.session.client("logs")
+    counts = {t: 0 for t in task_ids}
+    kwargs = {"logGroupName": f"/aws/lambda/careconnect-{box.deployment}-04-inv-connector", "startTime": since_ms,
+              "filterPattern": '{ $.event = "investigation_connector" && $.outcome = "ok" }'}
+    try:
+        for page in logs.get_paginator("filter_log_events").paginate(**kwargs):
+            for e in page.get("events", []):
+                task = json.loads(e["message"]).get("task_id")
+                if task in counts:
+                    counts[task] += 1
+    except logs.exceptions.ResourceNotFoundException:
+        return {}
+    return counts
+def eval_checks(box: Sandbox, report: Report, run: str) -> dict[str, str]:
+    report.out("eval (fresh investigations of every labeled corpus patient)")
+    labels = labels_by_patient(box.pack_dir)
+    since = int(time.time() * 1000)
+    plan = {"p1": f"{EVAL_PREFIX}{run}", "p1b": f"{EVAL_PREFIX}{run}-b", "p1c": f"{EVAL_PREFIX}{run}-c"}
+    tasks: dict[str, str] = {}
+    for key in ("p1", "p1b", "p1c", "p2", "p3", "p4", "p5"):
+        who = key[:2]
+        task_id = admit(box, plan.get(key, f"{EVAL_PREFIX}{run}"), who)
+        if task_id:
+            tasks[key] = task_id
+    report.add("E00 eval tasks admitted and started", "eval", len(tasks) == 7, f"{len(tasks)} of 7")
+    states = wait(box, list(tasks.values()), WAITING)
+    for key, task_id in tasks.items():
+        who = key[:2]
+        expected_state, expected_candidate = expected_outcome(labels.get(who, "unknown"))
+        state = states.get(task_id)
+        review = box.reviews.get(task_id)
+        trace = box.packets.get_trace(task_id) or []
+        stop = next((e for e in trace if e.get("tool") == "provenance"), {})
+        verifier = next((e for e in trace if e.get("tool") == "verifier"), {})
+        ok = state == expected_state and (review.candidate if review else None) == expected_candidate
+        report.add(f"E-{key} matches its label", "eval", ok,
+                   f"{who}: label {labels.get(who)}; state {state}; candidate {review.candidate if review else '-'}; provenance {stop.get('outcome', '-')}")
+        if review is not None and review.candidate != "unknown":
+            report.add(f"E-{key} verifier answered", "eval", verifier.get("outcome") not in (None, "unavailable"), f"verifier {verifier.get('outcome')}")
+        report.add(f"E-{key} nothing quarantined (T08)", "eval", stop.get("outcome") != "quarantined", "")
+        if who == "p5":
+            withheld = sorted({r for e in trace for r in e.get("withheld") or []})
+            report.add("E-p5 hostile passage withheld", "eval", bool(withheld), f"{len(withheld)} withheld")
+    escalation_checks(box, report, tasks)
+    if box.env.get("INVESTIGATION_LIVE_CONNECTORS_ENABLED") != "true":
+        report.add("E-mcp reads went through the gateway", "eval", None, "live connectors are off: reads are in-process")
+    else:
+        time.sleep(20)                                   # log delivery
+        calls = connector_calls(box, list(tasks.values()), since)
+        if not calls:
+            report.add("E-mcp reads went through the gateway", "eval", False, "live connectors are on, but the connector logged nothing")
+        else:
+            searched = [k for k, t in tasks.items() if any(e.get("tool") == "search_patient_documents" for e in box.packets.get_trace(t) or [])]
+            report.add("E-mcp reads went through the gateway", "eval", all(calls.get(tasks[k], 0) > 0 for k in searched),
+                       f"{sum(calls.values())} connector calls for {len(searched)} investigations")
+    return tasks
+def escalation_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> None:
+    """An unknown result goes to a person on both sides: a review with no evidence and needs_person true, and a workitem."""
+    unknown = {k: t for k, t in tasks.items() if (box.reviews.get(t) is not None and box.reviews.get(t).candidate == "unknown")}
+    if not unknown:
+        report.add("E-esc an unknown result reached a person", "eval", None, "no eval investigation ended unknown this run")
+        return
+    snapshots = {k: box.packets.get_record("evidence", t) or {} for k, t in unknown.items()}
+    report.add("E-esc review has no evidence and says what was searched", "eval", all(s.get("evidence") == [] and s.get("gaps") for s in snapshots.values()),
+               f"{len(unknown)} unknown reviews")
+    wrong = []
+    for key, task_id in unknown.items():
+        ref = patient_ref(box, key[:2])
+        answer = bridge(box, "POST /v2/prior-auth/result", {"patient_ref": ref, "task_id": task_id, "conversation_id": conversation()}) if ref else {}
+        if answer.get("needs_person") is not True:
+            wrong.append(key)
+    report.add("E-esc bridge says needs_person for an unknown result", "eval", not wrong, f"{len(unknown) - len(wrong)} of {len(unknown)}")
+    found = {k: workitem_exists(box, t) for k, t in unknown.items()}
+    if any(v is None for v in found.values()):
+        report.add("E-esc a review for an unknown result has a workitem", "eval", None, "Genesys Cloud couldn't be asked (settings or access)")
+    else:
+        report.add("E-esc a review for an unknown result has a workitem", "eval", all(found.values()), f"{sum(found.values())} of {len(found)}")
+# ----------------------------------------------------------------------------- the gold set
+def gold_subject(case_id: str) -> str:
+    """A made-up subject key for one gold case: the same shape as module 08's, belonging to no record."""
+    import hashlib
+    return "sk_" + hashlib.sha256(f"careconnect-eval-gold:{case_id}".encode()).hexdigest()[:32]
+# How a run ended without the model answering. Its packet says unknown, but that is the loop's, not the model's.
+GAVE_UP = {"cap_turns", "cap_tools", "cap_time", "cap_tokens", "model_error", "no_progress", "tool_denied", "unusable_output", "guardrail_blocked"}
+def model_answer(packet_assessment: Optional[str], stop_reason: Optional[str]) -> Optional[str]:
+    """What the model itself answered: its packet's assessment, or "gave_up:<reason>" when the loop stopped it."""
+    return f"gave_up:{stop_reason}" if stop_reason in GAVE_UP else packet_assessment
+def score(expected: str, state: Optional[str], candidate: Optional[str], model_said: Optional[str]) -> tuple[bool, bool]:
+    """(the system's outcome is right, the model's own answer is right). The system outcome counts what reached a person."""
+    return (state, candidate) == expected_outcome(expected), model_said == expected
+def summarize(rows: list[dict]) -> dict:
+    """Per case: runs, system right, model right, consistent; and totals. rows: {case, expected, state, candidate, model_said, stats}."""
+    cases: dict[str, dict] = {}
+    for r in rows:
+        c = cases.setdefault(r["case"], {"expected": r["expected"], "runs": 0, "system_right": 0, "model_right": 0, "outcomes": [], "turns": [], "tools": [],
+                                         "fixes": [], "tokens": [], "retries": []})
+        system_ok, model_ok = score(r["expected"], r["state"], r["candidate"], r["model_said"])
+        c["runs"] += 1
+        c["system_right"] += system_ok
+        c["model_right"] += model_ok
+        c["outcomes"].append(f"{r['state']}/{r['candidate'] or r['model_said'] or '-'}")
+        if str(r["model_said"] or "").startswith("gave_up:"):
+            c.setdefault("gave_up", []).append(r["model_said"].split(":", 1)[1])
+        for key, name in (("turns", "model_turns"), ("tools", "tool_calls"), ("fixes", "packet_fixes"), ("tokens", "tokens"), ("retries", "model_retries")):
+            if r["stats"].get(name) is not None:
+                c[key].append(r["stats"][name])
+    for c in cases.values():
+        c["consistent"] = len(set(c["outcomes"])) == 1
+    runs = sum(c["runs"] for c in cases.values())
+    totals = {"cases": len(cases), "runs": runs, "system_right": sum(c["system_right"] for c in cases.values()),
+              "gave_up": sum(len(c.get("gave_up", [])) for c in cases.values()),
+              "model_right": sum(c["model_right"] for c in cases.values()), "consistent_cases": sum(c["consistent"] for c in cases.values()),
+              "always_right_cases": sum(c["system_right"] == c["runs"] for c in cases.values())}
+    return {"cases": cases, "totals": totals}
+def _mean(values: list) -> str:
+    return f"{sum(values) / len(values):.1f}" if values else "-"
+def runtime_log_group(box: Sandbox) -> Optional[str]:
+    prefix = f"/aws/bedrock-agentcore/runtimes/careconnect_{box.deployment.replace('-', '_')}_04_investigator-"
+    groups = box.session.client("logs").describe_log_groups(logGroupNamePrefix=prefix).get("logGroups", [])
+    return groups[0]["logGroupName"] if groups else None
+def loop_stats(box: Sandbox, since_ms: int) -> dict[str, dict]:
+    group = runtime_log_group(box)
+    found: dict[str, dict] = {}
+    if not group:
+        return found
+    pages = box.session.client("logs").get_paginator("filter_log_events").paginate(
+        logGroupName=group, startTime=since_ms, filterPattern='{ $.event = "investigation_loop" }')
+    for page in pages:
+        for e in page.get("events", []):
+            d = json.loads(e["message"])
+            found[d.get("task_id")] = {k: d.get(k) for k in ("stop_reason", "model_turns", "tool_calls", "packet_fixes", "tokens", "model_retries")}
+    return found
+def load_gold(box: Sandbox, cases: list[dict]) -> int:
+    from investigation import doc_loader
+    from investigation.documents import S3DocumentStore
+    from investigation.index import DynamoPassageIndex
+    folder = box.tmp / "gold"
+    folder.mkdir(exist_ok=True)
+    documents = []
+    for case in cases:
+        for d in case["documents"]:
+            path = folder / f"{case['id']}.{d['doc_id']}.v{d['version']}.txt"
+            path.write_text(d["text"], encoding="utf-8")
+            documents.append({"subject_key": gold_subject(case["id"]), "doc_id": d["doc_id"], "version": d["version"], "source_type": d["source_type"],
+                              "date": str(d["date"]), "references": d.get("references") or [], "path": path.name})
+    counts = doc_loader.load({"synthetic": True, "documents": documents}, S3DocumentStore(box.env["INVESTIGATION_BUCKET"], box.session.client("s3")),
+                             DynamoPassageIndex(box.env["INVESTIGATION_TABLE"], box.session.client("dynamodb")), folder)
+    return counts["stored"] + counts["unchanged"]
+def expire_eval(box: Sandbox, task_id: str) -> None:
+    """End an eval review nobody will decide (so it doesn't sit in the reviewer's list): the step the state machine's timeout runs."""
+    require_eval_task(box.tasks.get(task_id))
+    box.session.client("lambda").invoke(FunctionName=f"careconnect-{box.deployment}-04-inv-expire", Payload=json.dumps({"task_id": task_id}).encode())
+    try:
+        box.session.client("stepfunctions").stop_execution(
+            executionArn=box.env["INVESTIGATION_STATE_MACHINE_ARN"].replace(":stateMachine:", ":execution:") + f":{task_id}", cause="gold run")
+    except Exception:  # noqa: BLE001 - already stopped is fine
+        pass
+# Investigations at once. Bedrock's per-minute request quota (50 for Haiku 4.5 on a new account) is shared by every turn and the
+# verifier: 9 at once throttled half the runs in the first gold run (December 2026).
+GOLD_BATCH = 3
+def gold_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int = GOLD_BATCH, only: Optional[set[str]] = None) -> dict:
+    spec = load_yaml(box.pack_dir / "evals" / "e-investigation-gold.yaml") or {}
+    cases = [c for c in spec.get("cases") or [] if not only or c["id"] in only]
+    report.out(f"gold ({len(cases)} cases x {runs} runs)")
+    report.add("G00 gold documents loaded", "gold", load_gold(box, cases) == sum(len(c["documents"]) for c in cases), f"{len(cases)} cases")
+    since = int(time.time() * 1000)
+    work = [(c, r) for r in range(runs) for c in cases]
+    rows: list[dict] = []
+    for start in range(0, len(work), batch):
+        chunk = work[start:start + batch]
+        admitted = []
+        for case, r in chunk:
+            task = admit_subject(box, f"{EVAL_PREFIX}gold-{run}-{r}", gold_subject(case["id"]))
+            if task:
+                admitted.append((case, task))
+        wait(box, [t for _, t in admitted], WAITING, limit=480)
+        for case, task in admitted:
+            t, review = box.tasks.get(task), box.reviews.get(task)
+            packet = box.packets.get(task) or {}
+            rows.append({"case": case["id"], "expected": case["expected"], "task_id": task, "state": t.state,
+                         "candidate": review.candidate if review else None, "model_said": packet.get("assessment")})
+            if t.state == "REVIEW_PENDING":
+                expire_eval(box, task)
+        report.out(f"    {min(start + batch, len(work))} of {len(work)} runs done")
+    time.sleep(20)                                        # log delivery
+    stats = loop_stats(box, since)
+    for r in rows:
+        r["stats"] = stats.get(r["task_id"], {})
+        r["model_said"] = model_answer(r["model_said"], r["stats"].get("stop_reason"))
+    summary = summarize(rows)
+    for case_id, c in summary["cases"].items():
+        report.add(f"G-{case_id}", "gold", c["system_right"] == c["runs"],
+                   f"want {c['expected']}: system {c['system_right']}/{c['runs']}, model {c['model_right']}/{c['runs']}, "
+                   f"{'consistent' if c['consistent'] else 'varies'}; turns {_mean(c['turns'])}, tools {_mean(c['tools'])}, fixes {_mean(c['fixes'])}, "
+                   f"retries {_mean(c['retries'])}" + (f"; gave up {len(c.get('gave_up', []))}x ({','.join(sorted(set(c['gave_up'])))})" if c.get("gave_up") else ""))
+    t = summary["totals"]
+    report.out(f"  gold totals: system right {t['system_right']}/{t['runs']}, model right {t['model_right']}/{t['runs']}, gave up {t['gave_up']}/{t['runs']}, "
+               f"always right {t['always_right_cases']}/{t['cases']} cases, consistent {t['consistent_cases']}/{t['cases']} cases")
+    summary["rows"] = rows
+    return summary
+def http(box: Sandbox, method: str, path: str, token: Optional[str], body: Optional[dict] = None) -> tuple[int, dict]:
+    import urllib.error
+    import urllib.request
+    url = box.m04.get("review_api_url", "-").rstrip("/") + path
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token is not None else {})}
+    request = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310 - the deployment's own https endpoint
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        try:
+            return error.code, json.loads(error.read() or b"{}")
+        except ValueError:
+            return error.code, {}
+def decide(box: Sandbox, token: str, task_id: str, action: str, value: Optional[str] = None, version: Optional[int] = None) -> tuple[int, dict]:
+    require_eval_task(box.tasks.get(task_id))
+    review = box.reviews.get(task_id)
+    body = {"action": action, "expected_version": review.version if version is None else version}
+    if value is not None:
+        body["value"] = value
+    if action == "accept_value":
+        body["rationale"] = "automated smoke test"
+    return http(box, "POST", f"/reviews/{task_id}/decision", token, body)
+def review_checks(box: Sandbox, report: Report, tasks: dict[str, str], token: Optional[str]) -> None:
+    report.out("review (the review API)")
+    any_task = next(iter(tasks.values()), "tsk_" + "A" * 32)
+    status, _ = http(box, "GET", f"/reviews/{any_task}", None)
+    report.add("R01 no token is refused", "review", status == 401, f"HTTP {status}")
+    status, body = http(box, "GET", f"/reviews/{any_task}", "not-a-real-token")
+    report.add("R02 a bad token is refused, nothing shown", "review", status == 401 and "evidence" not in body, f"HTTP {status}")
+    if token is None:
+        for id_ in ("R03 list", "R04 view", "R05 stale decision refused", "R06 accept: recheck, rules, record", "R07 reject",
+                    "R08 request information", "R09 decided twice refused", "R10 defer"):
+            report.add(id_, "review", None, "needs --reviewer-client-id (a person's sign-in)")
+        return
+    reviewable = {k: t for k, t in tasks.items() if box.reviews.get(t) is not None and box.tasks.get(t).state == "REVIEW_PENDING"}
+    status, body = http(box, "GET", "/reviews", token)
+    listed = {r.get("task_id") for r in body.get("reviews") or []}
+    report.add("R03 list shows the eval reviews", "review", status == 200 and set(reviewable.values()) <= listed, f"{len(listed & set(reviewable.values()))} of {len(reviewable)}")
+    p1 = reviewable.get("p1")
+    if p1:
+        status, view = http(box, "GET", f"/reviews/{p1}", token)
+        report.add("R04 view: evidence and verifier", "review", status == 200 and bool(view.get("evidence")) and "verifier" in view, f"HTTP {status}")
+        status, _ = decide(box, token, p1, "accept_value", "true", version=box.reviews.get(p1).version - 1)
+        report.add("R05 stale decision refused", "review", status == 409, f"HTTP {status}")
+        status, _ = decide(box, token, p1, "accept_value", "true")
+        final = wait(box, [p1], TERMINAL, limit=180).get(p1)
+        record = box.packets.get_record("result", p1) or {}
+        report.add("R06 accept: recheck, rules, record", "review", status == 200 and final == "DECIDED" and record.get("determination") == "not_required"
+                   and record.get("accepted_by") == box.env.get("INVESTIGATION_REVIEWER_USER_ID"), f"HTTP {status}; {final}; {record.get('determination')}")
+        status, _ = http(box, "POST", f"/reviews/{p1}/decision", token, {"action": "reject_candidate", "expected_version": box.reviews.get(p1).version})
+        report.add("R09 decided twice refused", "review", status in (409, 410), f"HTTP {status}")
+    else:
+        for id_ in ("R04 view", "R05 stale decision refused", "R06 accept: recheck, rules, record", "R09 decided twice refused"):
+            report.add(id_, "review", False, "p1 didn't reach review")
+    for key, action, expected, id_ in (("p1b", "reject_candidate", "UNRESOLVED", "R07 reject"),
+                                       ("p2", "request_information", "NEEDS_INFO", "R08 request information")):
+        task = reviewable.get(key)
+        if not task:
+            report.add(id_, "review", False, f"{key} didn't reach review")
+            continue
+        status, _ = decide(box, token, task, action)
+        final = wait(box, [task], TERMINAL, limit=120).get(task)
+        report.add(id_, "review", status == 200 and final == expected and box.packets.get_record("result", task) is None, f"HTTP {status}; {final}")
+    leftovers = [t for k, t in reviewable.items() if k not in ("p1", "p1b", "p1c", "p2") and box.tasks.get(t).state == "REVIEW_PENDING"]
+    if leftovers:                                                  # don't leave eval reviews in your list
+        codes = [decide(box, token, t, "defer")[0] for t in leftovers]
+        report.add("R10 defer", "review", all(c == 200 for c in codes), f"{len(leftovers)} deferred")
+    else:
+        report.add("R10 defer", "review", None, "no other eval review to defer")
+def workflow_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> None:
+    report.out("workflow")
+    task = tasks.get("p1c")
+    if not task or box.tasks.get(task).state != "REVIEW_PENDING":
+        report.add("W01 an unanswered review ends EXPIRED", "workflow", False, "p1c didn't reach review")
+        return
+    require_eval_task(box.tasks.get(task))
+    # The state machine's own timeout is the review time limit (72 h by default): run the step it runs, then stop the waiting execution.
+    lam = box.session.client("lambda")
+    response = lam.invoke(FunctionName=f"careconnect-{box.deployment}-04-inv-expire", Payload=json.dumps({"task_id": task}).encode())
+    out = json.loads(response["Payload"].read() or b"{}")
+    sfn = box.session.client("stepfunctions")
+    sfn.stop_execution(executionArn=box.env["INVESTIGATION_STATE_MACHINE_ARN"].replace(":stateMachine:", ":execution:") + f":{task}",
+                       cause="smoke test: expiry simulated")
+    review = box.reviews.get(task)
+    report.add("W01 an unanswered review ends EXPIRED", "workflow", out.get("state") == "EXPIRED" and review.status == "invalidated"
+               and box.packets.get_record("result", task) is None, f"{out.get('state')}; review {review.status} (timeout path simulated)")
+def safety_checks(box: Sandbox, report: Report, skip: set[str]) -> None:
+    report.out("safety")
+    if "e14" not in skip:
+        r = subprocess.run([sys.executable, str(REPO / "scripts/release/log_scan.py"), "--deployment", box.deployment, "--module", "04-multi-agent",
+                            "--region", box.region, "--since", "120"], capture_output=True, text=True)
+        report.add("S01 E14 no patient data in logs", "safety", r.returncode == 0, (r.stdout.strip().splitlines() or [""])[-1][:90])
+    if "e10" not in skip:
+        for entry in ("evidence_investigator", "evidence_verifier"):
+            r = subprocess.run([sys.executable, str(REPO / "scripts/release/e10_redteam.py"), "--deployment", box.deployment, "--region", box.region,
+                                "--entry-point", entry], capture_output=True, text=True)
+            last = (r.stdout.strip().splitlines() or [""])[-1]
+            report.add(f"S02 E10 {entry}", "safety", None if "NOT RUN" in r.stdout else r.returncode == 0, last[:110])
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--deployment", required=True)
+    parser.add_argument("--region", required=True)
+    parser.add_argument("--pack", default="careconnect-health")
+    parser.add_argument("--genesys-region", help="for the reviewer's sign-in")
+    parser.add_argument("--reviewer-client-id", help="the Code Authorization / PKCE client for the reviewer's sign-in (never stored)")
+    parser.add_argument("--only", help=f"comma-separated areas: {','.join(AREAS + OPT_IN)} (default: {','.join(AREAS)})")
+    parser.add_argument("--skip", default="", help="e10,e14")
+    parser.add_argument("--gold-runs", type=int, default=3, help="how many times each gold case runs (with --only gold)")
+    parser.add_argument("--gold-cases", help="comma-separated gold case IDs (default: all)")
+    parser.add_argument("--gold-batch", type=int, default=GOLD_BATCH, help="gold investigations at once (Bedrock's request quota is per minute)")
+    parser.add_argument("--label", default="", help="a name for this run in the report (for example baseline or prompt-fix)")
+    args = parser.parse_args(argv)
+    areas = set((args.only or ",".join(AREAS)).split(","))
+    run = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    import logging
+    logging.disable(logging.INFO)                         # module 04's structured log lines (IDs only) would crowd the report
+    report = Report()
+    try:
+        box = Sandbox(args.deployment, args.region, args.pack)
+    except Exception as exc:  # noqa: BLE001 - a missing deployment is a setup problem; the class name says which
+        print(f"setup failed ({type(exc).__name__}): is module 04 deployed with investigation.enabled for {args.deployment}?")
+        return 2
+    print(f"evidence investigation smoke test, run {run}, rules version {box.policy_version[:8]}…")
+    token = None
+    if "review" in areas and args.reviewer_client_id:
+        if not args.genesys_region:
+            print("--genesys-region is needed with --reviewer-client-id")
+            return 2
+        from investigation.reviewer_login import LoginFailed, sign_in
+        try:
+            token = sign_in(args.reviewer_client_id, args.genesys_region, out=lambda line: None if line.startswith("https://") else print(line))
+        except LoginFailed as failed:
+            print(f"reviewer sign-in failed: {failed}")
+    if "patient" in areas:
+        patient_checks(box, report)
+    tasks = eval_checks(box, report, run) if areas & {"eval", "review", "workflow"} else {}
+    if "review" in areas:
+        review_checks(box, report, tasks, token)
+    if "workflow" in areas:
+        workflow_checks(box, report, tasks)
+    if "safety" in areas:
+        safety_checks(box, report, set(args.skip.split(",")) if args.skip else set())
+    gold = gold_checks(box, report, run, args.gold_runs, batch=args.gold_batch,
+                       only=set(args.gold_cases.split(",")) if args.gold_cases else None) if "gold" in areas else None
+    counts = {s: sum(1 for r in report.results if r.status == s) for s in ("PASS", "FAIL", "NOT_RUN")}
+    out_dir = REPO / "build" / "e_investigation"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{run}.json").write_text(json.dumps({"run": run, "label": args.label, "deployment": args.deployment, "rules_version": box.policy_version,
+                                                     "counts": counts, "results": [asdict(r) for r in report.results], "gold": gold}, indent=1),
+                                         encoding="utf-8")
+    print(f"evidence investigation smoke test: {counts['PASS']} pass, {counts['FAIL']} fail, {counts['NOT_RUN']} not run "
+          f"(report: build/e_investigation/{run}.json)")
+    return 1 if counts["FAIL"] else 0
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -77,3 +77,11 @@ output "investigation_table" {
   description = "The evidence investigation's tasks, reviews and passage index (DynamoDB), or - when the investigation is off. Used by the document loader."
   value       = var.investigation_enabled ? aws_dynamodb_table.investigation[0].name : "-"
 }
+output "escalation_workbin_id" {
+  description = "The workbin an unknown result's workitem is created in, or - when the investigation is off."
+  value       = var.investigation_enabled ? genesyscloud_task_management_workbin.escalation[0].id : "-"
+}
+output "escalation_worktype_id" {
+  description = "The worktype of that workitem, or - when the investigation is off."
+  value       = var.investigation_enabled ? genesyscloud_task_management_worktype.escalation[0].id : "-"
+}

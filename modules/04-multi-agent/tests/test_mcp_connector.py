@@ -71,7 +71,9 @@ def test_a_model_that_cites_another_patients_document_is_still_stopped_over_mcp(
     s = Stack()
     over_mcp(s)
     task = s.ask(script_wrong_subject).task
-    assert s.task(task.task_id).state != "REVIEW_PENDING" and s.counters["specialist_calls"] == 0
+    # Nothing it cited is kept: the stopped search is an unknown result, so a person is asked, with no evidence.
+    assert s.reviews.get(task.task_id).candidate == "unknown" and s.packets.get_record("evidence", task.task_id)["evidence"] == []
+    assert s.counters["specialist_calls"] == 0
 @pytest.mark.parametrize("encoding,wrap", [("string", "text"), ("nested", "structured")])
 def test_both_header_encodings_and_both_reply_shapes_work(encoding, wrap):
     s = Stack()

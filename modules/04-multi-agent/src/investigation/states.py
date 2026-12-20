@@ -1,6 +1,7 @@
 """The task states and the moves between them (design section 4).
     RECEIVED -> CHECKED -> DECIDED                       the facts were enough
     CHECKED -> QUEUED -> INVESTIGATING -> VALIDATING -> VERIFYING -> REVIEW_PENDING -> RECHECKING -> DECIDED
+    VALIDATING -> REVIEW_PENDING                         an unknown result (nothing found) goes to a person, with no evidence
     plus NEEDS_INFO, UNRESOLVED, FAILED, EXPIRED         ends that are not an answer
 Only DECIDED is a final answer. Every other end leaves the patient's question open.
 """
@@ -16,7 +17,7 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     "CHECKED": frozenset({"DECIDED", "QUEUED", "REVIEW_PENDING", "FAILED"}),   # REVIEW_PENDING: conflicting facts
     "QUEUED": frozenset({"INVESTIGATING", "FAILED", "EXPIRED"}),
     "INVESTIGATING": frozenset({"VALIDATING", "UNRESOLVED", "FAILED"}),
-    "VALIDATING": frozenset({"VERIFYING", "UNRESOLVED", "FAILED"}),
+    "VALIDATING": frozenset({"VERIFYING", "REVIEW_PENDING", "UNRESOLVED", "FAILED"}),   # REVIEW_PENDING: an unknown result goes to a person
     "VERIFYING": frozenset({"REVIEW_PENDING", "FAILED"}),
     "REVIEW_PENDING": frozenset({"RECHECKING", "NEEDS_INFO", "UNRESOLVED", "EXPIRED", "FAILED"}),
     "RECHECKING": frozenset({"DECIDED", "REVIEW_PENDING", "UNRESOLVED", "FAILED"}),   # REVIEW_PENDING: stale review invalidated

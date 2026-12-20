@@ -30,7 +30,7 @@ variable "ai_red_team_entry_points" {
 variable "investigation_enabled" {
   description = "Admit new evidence investigations (parameter investigation.enabled). Off: module 04 behaves exactly as before."
   type        = bool
-  default     = false
+  default     = true
 }
 variable "investigation_admit_new_requests" {
   description = "Accept new investigations while the feature is deployed. false drains: the version 2 routes stop admitting (they answer 404), open reviews can still be decided or expire. Used before turning investigation_enabled off."
@@ -43,7 +43,7 @@ variable "investigation_verifier_enabled" {
   default     = false
 }
 variable "investigation_live_connectors_enabled" {
-  description = "Reach documents through an AgentCore Gateway (MCP) target (investigation.live_connectors_enabled). Not built yet; scripts/params.py refuses true."
+  description = "Reach documents through an AgentCore Gateway (MCP) target (investigation.live_connectors_enabled). Allowed when params/capabilities.yaml investigation.live_connectors_built is true."
   type        = bool
   default     = false
 }
@@ -82,7 +82,7 @@ variable "investigation_model_id" {
 variable "investigation_caps_tool_calls" {
   description = "Most tool executions in one investigation (investigation.caps.tool_calls)."
   type        = number
-  default     = 6
+  default     = 14
   validation {
     condition     = var.investigation_caps_tool_calls == floor(var.investigation_caps_tool_calls) && var.investigation_caps_tool_calls >= 1 && var.investigation_caps_tool_calls <= 20
     error_message = "investigation_caps_tool_calls must be a whole number from 1 to 20."
@@ -91,10 +91,10 @@ variable "investigation_caps_tool_calls" {
 variable "investigation_caps_model_turns" {
   description = "Most model turns in one investigation (investigation.caps.model_turns)."
   type        = number
-  default     = 4
+  default     = 10
   validation {
-    condition     = var.investigation_caps_model_turns == floor(var.investigation_caps_model_turns) && var.investigation_caps_model_turns >= 1 && var.investigation_caps_model_turns <= 10
-    error_message = "investigation_caps_model_turns must be a whole number from 1 to 10."
+    condition     = var.investigation_caps_model_turns == floor(var.investigation_caps_model_turns) && var.investigation_caps_model_turns >= 1 && var.investigation_caps_model_turns <= 16
+    error_message = "investigation_caps_model_turns must be a whole number from 1 to 16."
   }
 }
 variable "investigation_caps_seconds" {
@@ -109,7 +109,7 @@ variable "investigation_caps_seconds" {
 variable "investigation_caps_tokens" {
   description = "Most input plus output tokens in one investigation, a cost ceiling (investigation.caps.tokens)."
   type        = number
-  default     = 20000
+  default     = 70000
   validation {
     condition     = var.investigation_caps_tokens == floor(var.investigation_caps_tokens) && var.investigation_caps_tokens >= 1000 && var.investigation_caps_tokens <= 200000
     error_message = "investigation_caps_tokens must be a whole number from 1000 to 200000."
@@ -200,6 +200,10 @@ variable "investigation_scenario" {
       needs_info     = string
       unresolved     = string
     })
+    # Where an unknown result goes (module 01's queue key, from the pack). Optional: without it the workitem waits in the workbin.
+    escalation = optional(object({
+      queue = string
+    }))
     # What module 03's AVA says once it switches to the version 2 tools. Read by module 03 later, not by this module.
     ava = optional(object({
       instructions = list(string)
@@ -235,6 +239,11 @@ variable "investigation_scenario" {
   }
 }
 # ----------------------------------------------------------------- other modules' outputs (overrides for a copied module)
+variable "escalation_queue_ids_parameter" {
+  description = "The SSM parameter holding module 01's queue IDs (a JSON map of queue key to queue ID), read at run time to route an unknown result's workitem. Default: module 01's published queue_ids. Without module 01 the workitem has no queue and waits in the workbin."
+  type        = string
+  default     = null
+}
 
 variable "ehr_read_function_name" {
   description = "Module 08's read function. Default: module 08's published read_function_name."

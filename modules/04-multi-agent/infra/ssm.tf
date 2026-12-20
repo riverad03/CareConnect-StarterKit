@@ -18,6 +18,9 @@ locals {
     review_api_url                  = var.investigation_enabled ? aws_apigatewayv2_api.reviews[0].api_endpoint : "-"
     investigation_state_machine_arn = var.investigation_enabled ? aws_sfn_state_machine.investigation[0].arn : "-"
     investigator_runtime_arn        = var.investigation_enabled ? aws_bedrockagentcore_agent_runtime.investigator[0].agent_runtime_arn : "-"
+    # Where an unknown result's workitem is created (investigation_escalation.tf).
+    escalation_workbin_id  = var.investigation_enabled ? genesyscloud_task_management_workbin.escalation[0].id : "-"
+    escalation_worktype_id = var.investigation_enabled ? genesyscloud_task_management_worktype.escalation[0].id : "-"
     # The E10 entry point; "-" unless the investigation and ai.red_team_entry_points are both on. scripts/release/e10_redteam.py reports "-" as not run.
     investigation_red_team_function_name = local.red_team ? aws_lambda_function.investigation["redteam"].function_name : "-"
   }

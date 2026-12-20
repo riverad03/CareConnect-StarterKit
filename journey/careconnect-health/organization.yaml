@@ -38,3 +38,6 @@ queues:
   - id: nurse_line
     name: CareConnect Nurse Line
     purpose: Clinical questions and triage escalations
+  - id: prior_auth_specialist
+    name: CareConnect Prior Authorization Specialist
+    purpose: Prior authorization checks the records couldn't answer (module 04's evidence investigation)

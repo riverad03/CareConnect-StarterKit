@@ -31,10 +31,12 @@ insights_sources:
   # org's Lakehouse product (not in the sandbox org yet); details jobs is the path until then.
   built: [details_jobs]
 investigation:
-  # Module 04 evidence investigation. The built-in local tools are built and tested. The
-  # AgentCore Gateway (MCP) documents target is written as a plan and untested, so
-  # scripts/params.py refuses investigation.live_connectors_enabled until it is built.
-  live_connectors_built: true     # the AgentCore Gateway (MCP) documents target; turned on for the sandbox run, December 2026
-  # The infrastructure for this feature (the state machine, tables, the investigator runtime, the review API). Turned on for the
-  # first sandbox apply (December 2026), approved by the maintainer. Being sandbox-tested; not production ready.
+  # Module 04 evidence investigation. Both paths are built and sandbox-tested with synthetic data (December 2026):
+  # the module's unit tests, the release smoke test (scripts/release/e_investigation.py) and the 17-case gold set
+  # (journey/careconnect-health/evals/e-investigation-gold.yaml). Demo only, not production ready.
+  # A flag here only allows a parameters file to turn the feature on; params/example.yaml keeps
+  # investigation.enabled and investigation.live_connectors_enabled false, so nothing deploys by default.
+  # The infrastructure: the state machine, tables, the investigator runtime and the review API.
   deploy_built: true
+  # Documents read through the AgentCore Gateway (MCP) documents target instead of the built-in local tools.
+  live_connectors_built: true

@@ -76,9 +76,10 @@ confirmation:
 self_service:
   intents: [lab_results, appointment_booking]
   # Why the AVA hands off. red_flag is required: it always goes to a person at once.
-  handoff_categories: [results_help, booking_help, out_of_scope, patient_asked, red_flag]
+  handoff_categories: [results_help, booking_help, out_of_scope, patient_asked, red_flag, prior_auth_review]
   handoff_routes:
     red_flag: nurse_line
+    prior_auth_review: prior_auth_specialist
     default: patient_services
 
 ava:

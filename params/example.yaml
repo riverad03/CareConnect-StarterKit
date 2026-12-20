@@ -104,20 +104,20 @@ ai:
   red_team_entry_points: false
 
 investigation:
-  # Module 04 evidence investigation (all off by default; synthetic data only). When a fact
+  # Module 04 evidence investigation (on by default; synthetic data only; demo only). When a fact
   # the record can't answer decides a check, a bounded search of synthetic documents looks
   # for evidence and a nurse decides. Needs a scenario pack with an investigation block.
-  enabled: false
+  enabled: true
   admit_new_requests: true         # false = drain: stop admitting, let open reviews finish or expire (module 04 README, Rollback)
   verifier_enabled: false          # separate model check of the evidence; off = shown as unavailable
   model_id: null                   # investigator and verifier only; null = ai.model_id (patient-facing calls never change)
-  live_connectors_enabled: false   # AgentCore Gateway (MCP) documents; not built yet, true is refused
+  live_connectors_enabled: false   # AgentCore Gateway (MCP) documents instead of the built-in local tools
   reviewer_user_id: null           # Genesys Cloud user ID (staff, not a patient) who reviews evidence; null = nobody can decide
   caps:                            # limits per investigation, excluding the human review
-    tool_calls: 6
-    model_turns: 4
+    tool_calls: 14
+    model_turns: 10                # the gold set needed up to 9 (Haiku 4.5, December 2026)
     seconds: 45
-    tokens: 20000
+    tokens: 70000
 governance:
   # Module 12 options, all opt-in.
   # Email for a monthly cost alert on project=careconnect (null = no budget).

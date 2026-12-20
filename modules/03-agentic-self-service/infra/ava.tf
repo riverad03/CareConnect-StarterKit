@@ -177,7 +177,7 @@ locals {
   }]...)
   # Mirrors module 04's investigation_response contract (schemas/investigation_response.schema.json).
   investigation_object_types = merge({}, [for _ in local.investigation_on : {
-    InvestigationCheckResult = { version = "integer", status = "string", determination = "string", reason_code = "string", message = "string", message_id = "string", task_id = "string", case_offer = "boolean" }
+    InvestigationCheckResult = { version = "integer", status = "string", determination = "string", reason_code = "string", message = "string", message_id = "string", task_id = "string", case_offer = "boolean", needs_person = "boolean" }
   }]...)
 
   # Every input type a known tool can use. Only the types the AVA's tools use are

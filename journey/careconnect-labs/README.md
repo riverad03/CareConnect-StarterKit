@@ -16,7 +16,7 @@ The second scenario pack. It tells the same CareConnect Health story as [`careco
 | `demo-script.md` | Step 2 is rewritten; the other steps are the same |
 | `organization.yaml` | Only the persona's story text |
 
-Everything else is a copy of careconnect-health: steps 3, 4, 5, 7 and 8, rules, prompts and the knowledge base.
+Everything else is a copy of careconnect-health: steps 3, 4, 5, 7 and 8, rules, prompts and the knowledge base. That includes the optional `investigation` block in `steps/3-multi-agent.yaml` and `evidence_excluded_topics` in `steps/6-governed-ai.yaml`, so module 04's evidence investigation can be switched on with this pack. The pack ships no synthetic documents and no investigation gold set (`data/documents/` and `evals/e-investigation-gold.yaml` exist only in `careconnect-health`), so `scripts/load_documents.py` and `scripts/release/e_investigation.py` need the health pack's documents or ones you add.
 
 ## Capability status
 

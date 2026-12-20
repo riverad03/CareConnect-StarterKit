@@ -112,12 +112,23 @@ def test_a_cap_after_evidence_was_found_still_keeps_nothing():
     result, _, _, _ = run([tool_reply(search()), tool_reply(read()), tool_reply(search("more"))], caps=Caps(model_turns=3, tool_calls=3))
     stopped(result, "cap_turns")                                               # it had read the evidence: still no partial result
 # ------------------------------------------------------------------ no progress, denial (T09, T11)
-def test_the_same_call_twice_is_no_progress():
-    result, fake, _, _ = run([tool_reply(search()), tool_reply(search())])
+def test_the_same_call_a_third_time_is_no_progress():
+    result, fake, _, _ = run([tool_reply(search()), tool_reply(search()), tool_reply(search())])
     stopped(result, "no_progress")
-    assert result.tool_calls == 1 and len(fake.requests) == 2
-def test_reading_only_what_was_already_read_is_no_progress():
-    result, _, _, _ = run([tool_reply(search()), tool_reply(read(("p2",))), tool_reply(read(("p2", "p2")))])
+    assert result.tool_calls == 1 and len(fake.requests) == 3
+def test_the_first_repeat_is_handed_back_with_a_fixed_note_and_the_run_can_still_submit(capsys):
+    from investigation.loop import REPEAT_NOTE
+    result, fake, _, _ = run([tool_reply(search()), tool_reply(read()), tool_reply(search()), tool_reply(submit())])
+    assert result.stop_reason == "packet_submitted" and result.packet["assessment"] == "supports_true"
+    sent = json.dumps(fake.requests[3]["messages"][-1])
+    assert REPEAT_NOTE in sent and SENTENCE not in sent
+    line = [json.loads(l) for l in capsys.readouterr().out.splitlines() if '"investigation_loop"' in l][-1]
+    assert line["repeats"] == 1
+def test_reading_only_what_was_already_read_twice_is_no_progress():
+    result, _, _, _ = run([tool_reply(search()), tool_reply(read(("p2",))), tool_reply(read(("p2", "p2"))), tool_reply(read(("p2", "p2", "p2")))])
+    stopped(result, "no_progress")
+def test_a_repeat_and_a_read_of_nothing_new_share_one_allowance():
+    result, _, _, _ = run([tool_reply(search()), tool_reply(read(("p2",))), tool_reply(search()), tool_reply(read(("p2", "p2")))])
     stopped(result, "no_progress")
 @pytest.mark.parametrize("call", [
     ("read_document_passages", {"document_alias": "doc_0000000000", "version": 1, "passage_ids": ["p1"]}),      # a forged alias
@@ -243,24 +254,111 @@ def test_the_fix_count_is_logged(capsys):
     assert lines[-1]["packet_fixes"] == 1 and lines[-1]["stop_reason"] == "packet_submitted"
 
 # ------------------------------------------------------------------ a packet that breaks a packet rule gets the same three fixes
-def test_a_conflicting_packet_with_the_wrong_stop_reason_is_handed_back_and_the_fix_is_kept():
+def test_an_answered_packet_with_the_wrong_stop_reason_is_set_right_by_the_loop_without_using_a_fix():
     wrong = submit(assessment="supports_true", stop_reason="no_results")
-    result, fake, tools, _ = run([tool_reply(search()), tool_reply(read()), tool_reply(wrong), tool_reply(submit())])
-    assert result.stop_reason == "packet_submitted" and result.packet["assessment"] == "supports_true"
-    sent = json.dumps(fake.requests[3]["messages"][-1])
-    assert "stop_reason must be" in sent and SENTENCE not in sent
-    assert {"tool": "packet_check", "outcome": "rejected", "code": "stop_reason_doesnt_fit"} in tools.trace
+    result, fake, tools, _ = run([tool_reply(search()), tool_reply(read()), tool_reply(wrong)])
+    assert result.stop_reason == "packet_submitted" and result.packet["stop_reason"] == "packet_submitted"
+    assert not [e for e in tools.trace if e["tool"] == "packet_check"] and len(fake.requests) == 3
+def test_the_loop_sets_conflict_for_a_conflicting_packet_and_leaves_an_unknown_packets_reason_alone():
+    from investigation.loop import ANSWER_STOP_REASONS
+    assert ANSWER_STOP_REASONS == {"supports_true": "packet_submitted", "supports_false": "packet_submitted", "conflicting": "conflict"}
+    assert "unknown" not in ANSWER_STOP_REASONS                     # the model's own reason (no_results, packet_submitted) stays
 def test_rule_and_schema_refusals_share_one_budget_of_three():
+    def unread(end):
+        return submit(support=[{"doc": SPEC, "version": 2, "passage": "p2", "start": 0, "end": end, "interpretation": "x"}])
     replies = [tool_reply(search()), tool_reply(read()),
                tool_reply(bad_submit()),                                                   # schema: 1
-               tool_reply(submit(stop_reason="no_results")),                               # rule: 2
-               tool_reply(submit(stop_reason="conflict")),                                 # rule: 3
-               tool_reply(submit(stop_reason="cap_tools"))]                                # rule: the fourth stops it
+               tool_reply(unread(10)),                                                     # rule: 2
+               tool_reply(unread(11)),                                                     # rule: 3
+               tool_reply(unread(12))]                                                     # rule: the fourth stops it
     result, _, tools, _ = run(replies, caps=Caps(tool_calls=20, model_turns=10, tokens=200000))
     stopped(result, "unusable_output")
-    assert [e["code"] for e in tools.trace if e["tool"] == "packet_check"] == ["stop_reason_doesnt_fit"] * 3
+    assert [e["code"] for e in tools.trace if e["tool"] == "packet_check"] == ["cites_a_passage_that_was_not_read"] * 3
 def test_citing_an_unread_passage_can_be_fixed_by_reading_it_first():
     cite_unread = submit(support=[{"doc": SPEC, "version": 2, "passage": "p2", "start": 0, "end": 10, "interpretation": "x"}])
     result, _, tools, _ = run([tool_reply(search()), tool_reply(read()), tool_reply(cite_unread), tool_reply(submit())])
     assert result.stop_reason == "packet_submitted"
     assert {"tool": "packet_check", "outcome": "rejected", "code": "cites_a_passage_that_was_not_read"} in tools.trace
+
+# ------------------------------------------------------------------ a throttled model is retried, briefly; nothing else is
+class ThrottlingException(Exception):
+    """The name boto3 gives Bedrock's throttling error."""
+def test_retries_wait_longer_each_time_and_then_give_up():
+    slept, calls = [], {"n": 0}
+    class Model:
+        def converse_turn(self, **kw):
+            calls["n"] += 1
+            raise ThrottlingException("Too many requests")
+    result = Investigator(Model(), Caps(seconds=120), Clock(), sleep=slept.append, jitter=lambda: 0.0).run(make_tools(), DEFINITION)
+    stopped(result, "model_error")
+    assert slept == [1.0, 2.0, 4.0] and calls["n"] == 4                     # three retries, then it stops
+def test_a_retry_never_runs_past_the_time_cap():
+    slept, clock = [], Clock()
+    def sleep(seconds):                                   # a real wait moves the clock
+        slept.append(seconds)
+        clock.now += seconds
+    class Model:
+        def converse_turn(self, **kw):
+            raise ThrottlingException("Too many requests")
+    result = Investigator(Model(), Caps(seconds=5), clock, sleep=sleep, jitter=lambda: 0.0).run(make_tools(), DEFINITION)
+    stopped(result, "model_error")
+    assert slept == [1.0, 2.0] and clock.now < 5                              # a third wait (4 s) would pass the 5 s cap
+def test_any_other_model_error_stops_at_once():
+    slept, calls = [], {"n": 0}
+    class Model:
+        def converse_turn(self, **kw):
+            calls["n"] += 1
+            raise ValueError("ValidationException")
+    result = Investigator(Model(), Caps(), Clock(), sleep=slept.append).run(make_tools(), DEFINITION)
+    stopped(result, "model_error")
+    assert slept == [] and calls["n"] == 1
+def test_a_retried_turn_then_succeeds_and_the_retry_count_is_logged(capsys):
+    calls = {"n": 0}
+    inner = governed(FakeBedrock([tool_reply(search()), tool_reply(read()), tool_reply(submit())]), FakeAuditLog())
+    class Flaky:
+        def converse_turn(self, **kw):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise ThrottlingException("Too many requests")
+            return inner.converse_turn(**kw)
+    result = Investigator(Flaky(), Caps(), Clock(), sleep=lambda s: None, jitter=lambda: 0.0).run(make_tools(), DEFINITION)
+    assert result.stop_reason == "packet_submitted"
+    line = [json.loads(l) for l in capsys.readouterr().out.splitlines() if '"investigation_loop"' in l][-1]
+    assert line["model_retries"] == 1
+
+# ------------------------------------------------------------------ the prompt says every answer counts, and how old is too old
+def test_the_instructions_say_a_no_and_a_disagreement_are_answers_and_when_to_stop():
+    from investigation.loop import SYSTEM
+    for phrase in ("submit straight away, whatever the answer is", "A no and a disagreement are answers too",
+                   "Don't search again for something you have already found", "cite that statement in support"):
+        assert phrase in SYSTEM, phrase
+def test_the_instructions_say_a_mention_is_unknown_with_nothing_cited_and_a_disagreement_is_conflicting():
+    from investigation.loop import RULE_HINTS, SYSTEM
+    for phrase in ("only a mention", "the answer is unknown: submit it straight away with support and contradictions empty",
+                   "the answer is conflicting, even if one note is newer or from a specialist",
+                   "put the yes in support and the no in contradictions", "Don't choose between them"):
+        assert phrase in SYSTEM, phrase
+    assert "support and contradictions empty" in RULE_HINTS["unknown_cites_nothing_and_names_a_gap"]
+    assert "Each gap is one short sentence of at most 200 characters" in SYSTEM
+    for phrase in ("read every document your searches returned", "never in contradictions",
+                   "the correction holds: submit supports_false, cite the correction in support", "in a different document"):
+        assert phrase in SYSTEM, phrase
+    assert "don't cite the withdrawn entry at all" in SYSTEM
+    assert "a negated" not in SYSTEM                     # an explicit no is an answer (supports_false), not a mention
+def test_the_gap_length_in_the_instructions_matches_the_schema():
+    from investigation.loop import SYSTEM
+    from investigation.schemas import schema
+    assert f"at most {schema('evidence_packet')['properties']['gaps']['items']['maxLength']} characters" in SYSTEM
+def test_the_freshness_window_is_in_the_trusted_opening_when_the_criterion_has_one():
+    from investigation.loop import opening_message
+    with_window = opening_message("fact_one", DEFINITION, 365)
+    assert "Only documents up to 365 days old count" in with_window["parts"][0]["trusted"]
+    assert "days old" not in with_window["parts"][1]["guard"]                       # pack configuration, not the guarded part
+    assert "days old" not in opening_message("fact_one", DEFINITION)["parts"][0]["trusted"]
+
+def test_the_hint_for_a_cited_correction_keeps_the_assessment_instead_of_pushing_conflicting():
+    from investigation.loop import RULE_HINTS
+    hint = RULE_HINTS["supports_needs_support_and_no_contradiction"]
+    assert "keep your assessment, cite only the correction in support" in hint
+    assert "Use conflicting only when different documents disagree" in hint
+    assert "with both, use conflicting" not in hint

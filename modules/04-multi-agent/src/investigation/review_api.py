@@ -13,6 +13,9 @@ A handle (a task ID) alone gets nothing: it never replaces steps 1 to 3. A model
 Document text appears in a response only after steps 1 to 3 passed on that same call.
 Everything is recorded by ID: who, which task, what, and the outcome. The reviewer's rationale and the evidence text
 stay in protected storage and never in a log or an audit entry. A decision stores a fact value only for accept_value.
+A review for an unknown result (nothing found) has no evidence: the view says so ("no document evidence found") and lists what was
+searched by tool name and count. A person may still accept a value; the decision, its audit entry and the stored result then carry
+`accepted_without_document_evidence`, so no one can mistake it for a finding that rests on a document.
 Nothing here decides anything itself: it records a person's decision, and `after_decision` hands the task on to the
 recheck.
 """
@@ -25,6 +28,9 @@ from careconnect_lib.contracts import InvalidInput, validate
 from . import observability  # noqa: F401  (registers the investigation log fields)
 from .documents import PacketStore
 from .reviews import ReviewStore, StaleReview, check_decision
+UNKNOWN = "unknown"                                    # the candidate of a review that has no evidence (pipeline.UNKNOWN)
+NO_DOCUMENT_EVIDENCE = "accepted_without_document_evidence"
+NO_EVIDENCE_NOTICE = "no document evidence found"
 from .roles import AuthError, RoleLookup
 from .schemas import schema
 from .store import TaskStore, epoch
@@ -45,7 +51,8 @@ class LogAudit:
     """Audit entries as log lines: IDs and outcomes only (the logger drops anything else)."""
     def record(self, entry: dict) -> None:
         logs.info("review_access", task_id=entry.get("task_id"), action=entry["action"], reviewer_id=entry.get("reviewer_id"),
-                  outcome=entry["outcome"], reason_code=entry.get("code"), review_version=entry.get("review_version"))
+                  outcome=entry["outcome"], reason_code=entry.get("code"), review_version=entry.get("review_version"),
+                  accepted_without_document_evidence=entry.get(NO_DOCUMENT_EVIDENCE))
 def task_ref(task_id: str) -> str:
     """A masked reference for display: enough to tell tasks apart, not enough to use as a handle."""
     return task_id[:8] + "…" + task_id[-4:]
@@ -98,6 +105,9 @@ class ReviewApi:
         response = {"task_ref": task_ref(task_id), "criterion_id": review.criterion_id, "policy_version": review.policy_version,
                     "candidate": review.candidate, "review_version": review.version, "evidence": snapshot["evidence"], "gaps": snapshot["gaps"],
                     "verifier": snapshot["verifier"], "ai_label": self.ai_label}
+        if review.candidate == UNKNOWN:
+            response["notice"] = NO_EVIDENCE_NOTICE
+            response["searched"] = snapshot.get("searched") or []
         withheld = sorted({ref for e in (self.packets.get_trace(task_id) or []) for ref in e.get("withheld") or []})
         if withheld:
             response["withheld"] = withheld       # passage references only: the investigator never saw them, a person may want to
@@ -125,12 +135,14 @@ class ReviewApi:
                                           value=decision.get("value"), reviewer_id=identity.user_id, now=now)
         except StaleReview:
             raise self._deny("stale_review", "decide", task_id, identity.user_id) from None
+        marked = decision["action"] == "accept_value" and review.candidate == UNKNOWN       # a value accepted with no document behind it
         record = self.packets.get_record("review", task_id) or {"decisions": []}
         record["decisions"].append({"review_version": decision["expected_version"], "reviewer_id": identity.user_id,
                                     "at": decided.decided_at, "action": decision["action"], "value": decision.get("value"),
-                                    "rationale": decision.get("rationale")})
+                                    "rationale": decision.get("rationale"),
+                                    **({NO_DOCUMENT_EVIDENCE: True} if marked else {})})
         self.packets.put_record("review", task_id, record)                 # protected: the rationale never goes to a log or an audit entry
         self.audit.record({"action": decision["action"], "outcome": "ok", "task_id": task_id, "reviewer_id": identity.user_id,
-                           "review_version": decided.version})
+                           "review_version": decided.version, **({NO_DOCUMENT_EVIDENCE: True} if marked else {})})
         self.after_decision(task_id)
         return {"status": "recorded", "review_version": decided.version}

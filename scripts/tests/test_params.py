@@ -274,10 +274,10 @@ def test_scenario_inputs_need_existing_pack(tmp_path, make_module):
     with pytest.raises(KeyError, match="not found under journey"):
         params.to_tfvars(minimal(), module_dir, journey_dir=tmp_path / "journey")
 # --------------------------------------------------------------------------- evidence investigation (module 04)
-def test_investigation_is_off_by_default():
+def test_investigation_is_on_by_default():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
-    assert resolved["investigation"] == {"enabled": False, "admit_new_requests": True, "verifier_enabled": False, "live_connectors_enabled": False,
-                                         "reviewer_user_id": None, "model_id": None, "caps": {"tool_calls": 6, "model_turns": 4, "seconds": 45, "tokens": 20000}}
+    assert resolved["investigation"] == {"enabled": True, "admit_new_requests": True, "verifier_enabled": False, "live_connectors_enabled": False,
+                                         "reviewer_user_id": None, "model_id": None, "caps": {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}}
 def test_investigation_example_section_matches_the_defaults():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
     assert EXAMPLE["investigation"] == resolved["investigation"]
@@ -300,7 +300,7 @@ def test_investigation_cannot_be_turned_on_until_its_infrastructure_is_built(sec
     capabilities = params.load_yaml(params.CAPABILITIES_PATH)
     capabilities["investigation"]["deploy_built"] = False           # the gate itself, whatever capabilities.yaml says today
     findings = params.validate(data, capabilities=capabilities)
-    assert any("investigation.enabled: the infrastructure for this feature is a plan only" in f for f in findings)
+    assert any("investigation.enabled: this version doesn't list the feature's infrastructure as built" in f for f in findings)
 def test_investigation_off_is_always_valid():
     data = minimal()
     data["investigation"] = {"enabled": False, "caps": {"tool_calls": 3}}
@@ -308,7 +308,7 @@ def test_investigation_off_is_always_valid():
 @pytest.mark.parametrize("section,path", [
     ({"caps": {"tool_calls": 0}}, "investigation.caps.tool_calls"),
     ({"caps": {"tool_calls": 21}}, "investigation.caps.tool_calls"),
-    ({"caps": {"model_turns": 11}}, "investigation.caps.model_turns"),
+    ({"caps": {"model_turns": 17}}, "investigation.caps.model_turns"),
     ({"caps": {"seconds": 4}}, "investigation.caps.seconds"),
     ({"caps": {"seconds": 121}}, "investigation.caps.seconds"),
     ({"caps": {"tokens": 999}}, "investigation.caps.tokens"),
@@ -324,7 +324,7 @@ def test_investigation_bad_settings_name_the_field(section, path):
 @pytest.mark.parametrize("name", ["verifier_enabled", "live_connectors_enabled"])
 def test_investigation_options_need_investigation_enabled(name):
     data = minimal()
-    data["investigation"] = {name: True}
+    data["investigation"] = {"enabled": False, name: True}          # on by default, so turn it off to test the rule
     assert any(f"investigation.{name}: needs investigation.enabled" in f for f in params.validate(data))
 def test_investigation_live_connectors_are_refused_until_built():
     data = minimal()
@@ -332,7 +332,7 @@ def test_investigation_live_connectors_are_refused_until_built():
     capabilities = params.load_yaml(params.CAPABILITIES_PATH)
     capabilities["investigation"]["live_connectors_built"] = False   # the gate itself, whatever capabilities.yaml says today
     findings = params.validate(data, capabilities=capabilities)
-    assert any("live_connectors_enabled: not built yet" in f for f in findings)
+    assert any("live_connectors_enabled: this version doesn't list the AgentCore Gateway documents target as built" in f for f in findings)
 def test_investigation_live_connectors_allowed_once_built():
     data = minimal()
     data["investigation"] = {"enabled": True, "live_connectors_enabled": True}
@@ -343,9 +343,9 @@ def test_investigation_live_connectors_allowed_once_built():
 def test_investigation_reaches_module_04_as_terraform_variables():
     tfvars = params.to_tfvars(copy.deepcopy(EXAMPLE), REPO_ROOT / "modules" / "04-multi-agent")
     assert {k: v for k, v in tfvars.items() if k.startswith("investigation_") and k != "investigation_scenario"} == {
-        "investigation_enabled": False, "investigation_admit_new_requests": True, "investigation_verifier_enabled": False,
-        "investigation_live_connectors_enabled": False, "investigation_caps_tool_calls": 6,
-        "investigation_caps_model_turns": 4, "investigation_caps_seconds": 45, "investigation_caps_tokens": 20000}
+        "investigation_enabled": True, "investigation_admit_new_requests": True, "investigation_verifier_enabled": False,
+        "investigation_live_connectors_enabled": False, "investigation_caps_tool_calls": 14,
+        "investigation_caps_model_turns": 10, "investigation_caps_seconds": 45, "investigation_caps_tokens": 70000}
     # The pack's story values travel under a different name, so they can't collide with the flags.
     assert "criteria" in tfvars["investigation_scenario"]
 
@@ -378,3 +378,17 @@ def test_investigation_model_defaults_to_ai_model_and_takes_a_model_id():
     data = minimal()
     data["investigation"] = {"model_id": "Not A Model!"}
     assert any("investigation.model_id" in f for f in params.validate(data))
+def test_module_04_gets_the_packs_escalation_queue_through_its_investigation_scenario_input():
+    """The queue key travels with the other pack values: module.yaml's scenario input, then params.py's to-tfvars. No story word in the module."""
+    module_dir = REPO_ROOT / "modules" / "04-multi-agent"
+    tfvars = params.to_tfvars(copy.deepcopy(EXAMPLE), module_dir)
+    queue = tfvars["investigation_scenario"]["escalation"]["queue"]
+    pack = REPO_ROOT / "journey" / EXAMPLE.get("scenario", {}).get("pack", "careconnect-health")
+    assert queue in {q["id"] for q in load_yaml(pack / "organization.yaml")["queues"]}      # a queue module 01 creates from the same pack
+    assert queue == load_yaml(pack / "steps" / "3-multi-agent.yaml")["investigation"]["escalation"]["queue"]
+def test_the_labs_pack_names_a_queue_module_01_creates_and_routes_the_handoff_to_it():
+    pack = REPO_ROOT / "journey" / "careconnect-labs"
+    queue = load_yaml(pack / "steps" / "3-multi-agent.yaml")["investigation"]["escalation"]["queue"]
+    assert queue in {q["id"] for q in load_yaml(pack / "organization.yaml")["queues"]}
+    routes = load_yaml(pack / "steps" / "2-self-service.yaml")["self_service"]["handoff_routes"]
+    assert routes["prior_auth_review"] == queue

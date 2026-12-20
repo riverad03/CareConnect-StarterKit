@@ -63,23 +63,74 @@ def test_T06_both_passages_are_visible_and_it_stays_pending_until_a_person_resol
     assert "Which note is current?" in view["gaps"]
     assert s.task(task.task_id).state == "REVIEW_PENDING" and final(s, task.task_id) is None and s.counters["specialist_calls"] == 0
 # ------------------------------------------------------------------ T07-style: nothing found
-def test_nothing_found_is_unresolved_and_never_a_negative():
+def test_nothing_found_goes_to_a_person_with_no_evidence_and_is_never_a_negative():
     s = Stack()
     task = s.ask(script_nothing).task
-    assert s.task(task.task_id).state == "UNRESOLVED" and states(s, task.task_id)[-1] == "UNRESOLVED"
-    assert s.tasks.events(task.task_id)[-1]["reason_code"] == "no_evidence"
-    assert s.reviews.get(task.task_id) is None and final(s, task.task_id) is None and s.counters["specialist_calls"] == 0
+    assert s.task(task.task_id).state == "REVIEW_PENDING" and s.tasks.events(task.task_id)[-1]["reason_code"] == "unknown_result"
+    review = s.reviews.get(task.task_id)
+    assert (review.candidate, review.assigned_to, review.status, review.verifier_status) == ("unknown", NURSE, "pending", "unavailable")
+    assert final(s, task.task_id) is None and s.counters["specialist_calls"] == 0 and len(s.verifier_fake.requests) == 0
+    view = s.api.view(NURSE_TOKEN, task.task_id)
+    assert view["candidate"] == "unknown" and view["evidence"] == [] and view["notice"] == "no document evidence found"
+    assert view["gaps"] == ["No document mentions the criterion."]
+    assert view["searched"] == [{"tool": "search_patient_documents", "calls": 1}]       # names and counts, never the query
+    assert "shoulder" not in json.dumps(view)
+@pytest.mark.parametrize("reason", ["cap_tools", "cap_turns", "cap_time", "cap_tokens", "no_progress", "tool_denied", "unusable_output", "model_error"])
+def test_a_stopped_search_gives_a_review_whose_gaps_are_the_fixed_words(reason):
+    from investigation.packet import STOP_GAPS, stop_packet
+    s = Stack()
+    task = s.ask(script=None, advance=False).task
+    s.engine.run_step(task.task_id, "pipeline", s.pipeline.start, s.now)
+    s.packets.put(task.task_id, stop_packet("fact_one", reason))
+    s.packets.put_trace(task.task_id, [{"tool": "search_patient_documents", "outcome": "ok", "results": 3}, {"tool": "search_patient_documents", "outcome": "ok", "results": 0},
+                                       {"tool": "read_document_passages", "outcome": "ok"}, {"tool": "packet_check", "outcome": "rejected", "code": "x"}])
+    current = s.tasks.get(task.task_id)
+    s.tasks.update(task.task_id, expected_version=current.version, expected_state="INVESTIGATING", to_state="VALIDATING", reason_code="packet_stored", now=s.now)
+    s.engine.run_step(task.task_id, "pipeline", s.pipeline.validate, s.now)
+    assert s.task(task.task_id).state == "REVIEW_PENDING" and s.reviews.get(task.task_id).candidate == "unknown"
+    view = s.api.view(NURSE_TOKEN, task.task_id)
+    assert view["gaps"] == [STOP_GAPS[reason]] and view["evidence"] == []
+    assert view["searched"] == [{"tool": "search_patient_documents", "calls": 2}, {"tool": "read_document_passages", "calls": 1}]
+def test_an_unknown_review_expires_like_any_other():
+    s = Stack()
+    task = s.ask(script_nothing).task
+    s.engine.expire_review(task.task_id, s.now)
+    assert s.task(task.task_id).state == "EXPIRED" and final(s, task.task_id) is None
+@pytest.mark.parametrize("action,end,reason", [("reject_candidate", "UNRESOLVED", "candidate_rejected"), ("defer", "UNRESOLVED", "deferred"),
+                                               ("request_information", "NEEDS_INFO", "information_requested")])
+def test_an_unknown_review_decided_without_a_value_ends_without_an_answer(action, end, reason):
+    s = Stack()
+    task = s.ask(script_nothing).task
+    s.api.decide(NURSE_TOKEN, task.task_id, {"action": action, "expected_version": 1})
+    assert (s.task(task.task_id).state, s.tasks.events(task.task_id)[-1]["reason_code"]) == (end, reason)
+    assert final(s, task.task_id) is None and s.counters["specialist_calls"] == 0
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_a_person_may_accept_a_value_for_an_unknown_result_and_it_is_marked_everywhere(value):
+    s = Stack()
+    task = s.ask(script_nothing).task
+    s.accept(task.task_id, value=value, rationale="I confirmed it by phone with the clinic.")
+    result = final(s, task.task_id)
+    assert s.task(task.task_id).state == "DECIDED" and result["accepted_value"] == value and result["evidence"] == []
+    assert result["accepted_without_document_evidence"] is True and result["accepted_by"] == NURSE
+    assert s.specialist_requests[0]["facts"] == [{"id": "fact_one", "present": value == "true"}]
+    accepted = [e for e in s.audit.entries if e["action"] == "accept_value" and e["outcome"] == "ok"]
+    assert accepted and accepted[0]["accepted_without_document_evidence"] is True
+    assert s.packets.get_record("review", task.task_id)["decisions"][-1]["accepted_without_document_evidence"] is True
+def test_an_accepted_value_with_document_evidence_is_not_marked():
+    s = Stack()
+    task = s.ask(script_confirmed).task
+    s.accept(task.task_id)
+    assert "accepted_without_document_evidence" not in final(s, task.task_id)
+    assert all("accepted_without_document_evidence" not in e for e in s.audit.entries)
 # ------------------------------------------------------------------ T08: invalid citations, wrong subject, unauthorized reviewer
 def test_T08_a_model_that_cites_another_patients_document_is_stopped_before_anything_is_reviewed():
     """It can't read that document, so the rule 'cite only what you read' stops the packet. Nothing reaches a reviewer."""
     s = Stack()
     task = s.ask(script_wrong_subject).task
-    assert s.task(task.task_id).state == "UNRESOLVED" and s.tasks.events(task.task_id)[-1]["reason_code"] == "no_evidence"
-    # The packet is handed back (cite only what you read) until the model stops; it never becomes a review.
+    # The packet is handed back (cite only what you read) until the model stops. What it cited is dropped: the result is unknown.
     assert s.packets.get(task.task_id)["assessment"] == "unknown" and s.packets.get(task.task_id)["support"] == []
-    assert s.reviews.get(task.task_id) is None
-    with pytest.raises(ReviewDenied):
-        s.api.view(NURSE_TOKEN, task.task_id)
+    assert s.task(task.task_id).state == "REVIEW_PENDING" and s.reviews.get(task.task_id).candidate == "unknown"
+    assert s.api.view(NURSE_TOKEN, task.task_id)["evidence"] == []
     assert s.counters["specialist_calls"] == 0
 def test_T08_a_forged_packet_citing_another_patients_document_is_quarantined_by_provenance():
     """Defense in depth: even if a packet were written straight into storage, provenance catches the scope failure and seals it."""
@@ -98,10 +149,10 @@ def test_T08_a_forged_packet_citing_another_patients_document_is_quarantined_by_
     with pytest.raises(ReviewDenied):
         s.api.view(NURSE_TOKEN, task.task_id)
     assert s.counters["specialist_calls"] == 0
-def test_T08_a_citation_to_a_passage_it_never_read_does_not_become_a_review():
+def test_T08_a_citation_to_a_passage_it_never_read_does_not_become_evidence():
     s = Stack()
     task = s.ask(script_unread).task
-    assert s.task(task.task_id).state == "UNRESOLVED" and s.reviews.get(task.task_id) is None
+    assert s.reviews.get(task.task_id).candidate == "unknown" and s.packets.get_record("evidence", task.task_id)["evidence"] == []
 def test_T08_an_unauthorized_or_unassigned_reviewer_gets_nothing_and_changes_nothing():
     s = Stack()
     task = s.ask(script_confirmed).task
@@ -180,9 +231,9 @@ def test_T10_changed_rules_while_waiting_invalidate_the_review_and_nothing_is_de
     assert s.task(task.task_id).state == "UNRESOLVED" and s.tasks.events(task.task_id)[-1]["reason_code"] == "policy_changed"
     assert s.reviews.get(task.task_id).status == "invalidated" and final(s, task.task_id) is None and s.counters["specialist_calls"] == 0
 # ------------------------------------------------------------------ the recheck: each thing that can change while a review waits
-def accept_then_change(change):
+def accept_then_change(change, script=script_confirmed):
     s = Stack()
-    task = s.ask(script_confirmed).task
+    task = s.ask(script).task
     s.api.after_decision = lambda task_id: None                              # record the decision, but hold off the recheck
     s.accept(task.task_id)
     change(s, task)
@@ -316,3 +367,23 @@ def test_a_blocked_passage_is_withheld_the_investigation_goes_on_and_the_reviewe
     assert withheld and all(r.endswith(":p2") for r in withheld)
     view = s.api.view(NURSE_TOKEN, task.task_id)
     assert view["withheld"] == withheld and "does not show" not in json.dumps(view)
+
+# ------------------------------------------------------------------ the recheck of an unknown result (no evidence)
+def test_the_recheck_of_an_unknown_acceptance_passes_on_the_empty_evidence_set():
+    s, task = accept_then_change(lambda s, t: None, script_nothing)
+    assert s.task(task.task_id).state == "DECIDED" and final(s, task.task_id)["accepted_without_document_evidence"] is True
+def test_the_recheck_of_an_unknown_acceptance_still_checks_the_reviewer_role():
+    s, task = accept_then_change(lambda s, t: s.roles.current.__setitem__(NURSE, frozenset()), script_nothing)
+    assert s.task(task.task_id).state == "REVIEW_PENDING" and reasons(s, task)[-1] == "review_invalidated"
+    assert s.reviews.get(task.task_id).candidate == "unknown" and s.counters["specialist_calls"] == 0
+def test_the_recheck_of_an_unknown_acceptance_still_checks_the_plan_and_the_record():
+    s, task = accept_then_change(lambda s, t: setattr(s.facts, "value", CurrentFacts(A, "plan_a", [ehr_fact("unknown")])), script_nothing)
+    assert s.task(task.task_id).state == "UNRESOLVED" and reasons(s, task)[-1] == "plan_changed"
+    s, task = accept_then_change(lambda s, t: setattr(s.facts, "value", CurrentFacts(A, "plan_b", [ehr_fact("true")])), script_nothing)
+    assert s.task(task.task_id).state == "UNRESOLVED" and reasons(s, task)[-1] == "facts_changed"
+def test_the_recheck_of_an_unknown_acceptance_fails_if_the_packet_now_cites_evidence():
+    def swap(s, t):
+        s.packets.put(t.task_id, {"criterion_id": "fact_one", "assessment": "supports_true", "contradictions": [], "gaps": [], "stop_reason": "packet_submitted",
+                                  "support": [{"doc": alias_for(t.task_id, "spec_note"), "version": 1, "passage": "p2", "start": 0, "end": 5, "interpretation": "x"}]})
+    s, task = accept_then_change(swap, script_nothing)
+    assert s.task(task.task_id).state == "UNRESOLVED" and reasons(s, task)[-1] == "evidence_changed"

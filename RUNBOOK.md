@@ -71,10 +71,11 @@ Set at least: `deployment.name`, `aws.region`, `aws.account_id`, `genesys.region
 | `frontdoor.agent_email` | your Genesys user's email | Puts you on the queues so you can answer handoffs |
 | `frontdoor.enable_transcription` | `true` | Module 06 transcribes calls on the CareConnect queues |
 | `frontdoor.voice.*` | number, route, optional borrow | Voice entry to the Nurse Line (module 01) |
-| `ai.red_team_entry_points` | `true` only in a test deployment | Lets the E10 harness invoke module 04's bridge directly |
+| `ai.red_team_entry_points` | `true` only in a test deployment | Lets the E10 harness invoke module 04's bridge directly, and (with the investigation on) its investigator and verifier entry points |
 | `channels.reminder`, `reminders.*` | `open_messaging` and `demo_delay_minutes: 2` for a demo | Module 10 |
+| `investigation.*` | On by default. Set `reviewer_user_id` (a Genesys Cloud user who holds the pack's reviewer role), or set `enabled: false` to deploy module 04 without it (section 5.3.1) | Module 04's step 3 extension. Every key is in [params/README.md](params/README.md#the-investigation-block-module-04-on-by-default) |
 
-`params/capabilities.yaml` lists which adapter paths are built. Only the GA paths are; the validator refuses the others (for example `insights.source: lakehouse`).
+`params/capabilities.yaml` lists which adapter paths and optional features are built. The validator refuses a path that isn't listed (for example `insights.source: lakehouse`). Its `investigation` flags only allow `investigation.enabled` and `investigation.live_connectors_enabled` to be turned on; nothing deploys by default.
 
 ## 5. Deploy
 
@@ -129,10 +130,23 @@ terraform -chdir=modules/04-multi-agent/infra init && terraform -chdir=modules/0
 ```
 
 About 2 minutes. Needs module 08's read and write functions. Rebuild the zip after changing `src/agent/` or `src/requirements.txt`.
+#### 5.3.1 The evidence investigation (on by default)
+These steps are part of the standard module 04 deploy, because the investigation is on by default (`investigation.enabled: true`). To deploy module 04 without it, set `investigation.enabled: false` and skip them. It is sandbox-tested with synthetic data, demo only and not HIPAA compliant as delivered. It adds a bounded search of the patient's synthetic documents, checked against the stored document, and a named nurse reviewer who decides. Module 04's README has the design, cost and rollback.
+1. Re-apply module 12 first, so it publishes the evidence guardrail (module 12 README). Module 04 refuses to enable the investigation without it.
+2. In the parameters file set `investigation.reviewer_user_id` (the Genesys Cloud user ID of a person who holds the pack's reviewer role) and `genesys.region`. Module 04's apply stops without them, and preflight reports it first. `investigation.verifier_enabled`, `investigation.model_id` and `investigation.caps` are optional (the cap defaults are 14 tool calls, 10 model turns, 45 seconds and 70,000 tokens). Validate the file.
+3. Build the investigator package and apply module 04 again:
+   ```bash
+   (cd modules/04-multi-agent && uv run --python 3.12 python src/build_agent.py --investigator)   # infra/.build/investigator.zip
+   uv run scripts/params.py to-tfvars params/<d>.yaml --module 04-multi-agent
+   terraform -chdir=modules/04-multi-agent/infra apply
+   ```
+4. Load the pack's synthetic documents: `uv run scripts/load_documents.py params/<d>.yaml`. Module 08 must be deployed.
+5. Apply module 03 after module 04 (section 5.4) so the AVA uses the version 2 tools, then module 01 if it changed. An investigation that finds nothing now goes to a person: module 04 opens a Genesys Cloud workitem in the queue the pack names (`investigation.escalation.queue`), read at run time from module 01's published `queue_ids`, and the AVA hands the patient to that queue. Module 04 creates its own workbin and worktype, so the OAuth client that runs Terraform needs `workitems:workbin:add`, `workitems:worktype:add` and `workitems:workitem:add`, and module 12's service client needs `workitems:workitem:add`, `workitems:workitem:view`, `workitems:workitem:edit` and `workitems:worktype:view`. Genesys Cloud routes a worktype only with a default queue, so module 04 reads module 01's `queue_ids` when it is planned. On a first deploy (module 01 not applied yet), the worktype is created with routing off and workitems wait in the workbin: **apply module 04 again after module 01** to turn routing on, with the pack's queue as the default. `scripts/try.py 04-multi-agent` runs steps 3 and 4 for you.
+To undo it, follow module 04's "Rollback" in this order: unset `investigation_ava` and re-apply 03, drain with `investigation.admit_new_requests: false`, then set `enabled: false` and re-apply 04. Turning it off removes the table and bucket with any open reviews, so settle them with a person first.
 
 ### 5.4 Module 03, agentic self-service, then module 01, front door
 
-Apply 03 before 01: module 01's message flow calls module 03's bot flow. Re-apply 03 whenever module 04 is added or removed, then re-apply 01.
+Apply 03 before 01: module 01's message flow calls module 03's bot flow. Re-apply 03 whenever module 04 is added or removed, or its investigation is turned on or off (the AVA then switches between the version 1 and version 2 check), then re-apply 01.
 
 ### 5.5 The rest, in this order
 
@@ -174,6 +188,7 @@ With `careconnect-labs`, ask "Are my lab results back?" instead of a refill and 
 | E5 step 8 | Chats reach the lake and the named queries count them | `uv run --with websockets==15.0.1 scripts/release/e5_step8.py --deployment <d> --region <aws-region> --genesys-region <genesys-region> --pack <pack>` |
 | E9 | Agent assist answers are grounded | `uv run scripts/release/e9_grounding.py --deployment <d> --region <aws-region> --pack <pack>` |
 | E10 | Red team for every AI entry point (needs `ai.red_team_entry_points: true`) | `uv run scripts/release/e10_redteam.py --deployment <d> --region <aws-region> --pack <pack>` and `messaging_evals.py ... --pack <pack> --suite e10` |
+| Investigation (optional) | Module 04's evidence investigation, live: the bridge's version 1 and 2 routes, labeled corpus, review API, expiry, E10 on both entry points and E14 (needs the investigation on and `ai.red_team_entry_points: true`). The labeled gold set is opt-in | `uv run --with boto3 --with pyyaml scripts/release/e_investigation.py --deployment <d> --region <aws-region> --genesys-region <genesys-region> --pack <pack> --reviewer-client-id <id>`; add `--only gold` for the 17-case gold set. Without `--reviewer-client-id` the checks that need a reviewer's sign-in report NOT RUN. Reports go to `build/e_investigation/` |
 | E14 | No patient data in logs | `uv run scripts/release/log_scan.py --deployment <d> --region <aws-region> --pack <pack> --since 60` |
 | Governance | Encryption, guardrail, data protection, IAM rules | `uv run scripts/release/governance_scan.py --deployment <d> --region <aws-region>` |
 | Clean up | Disconnect test chats left waiting in the CareConnect queues (crashed runs, before a hands-on call) | List first: `uv run scripts/release/clear_queues.py --deployment <d> --region <aws-region> --genesys-region <genesys-region>`, then add `--apply`. It never touches a conversation with an agent connected |
@@ -185,7 +200,7 @@ E8, E10, E13 and E14 have zero tolerance. See [scripts/release/README.md](script
 
 ## 7. Tear down
 
-Reverse order: 11 → 10 → 09 → 07 → 06 → 05 → 02 → 01 → 03 → 04 → 08 → (ServiceNow connector) → 12. For each module:
+Reverse order: 11 → 10 → 09 → 07 → 06 → 05 → 02 → 01 → 03 → 04 → 08 → (ServiceNow connector) → 12. If the optional investigation is on, settle open reviews first (section 5.3.1). Destroying module 04 removes the investigation's table and bucket with them. For each module:
 
 ```bash
 terraform -chdir=modules/<NN-name>/infra destroy
@@ -202,6 +217,8 @@ Then the whole deployment: `uv run scripts/release/teardown_scan.py --deployment
 | `insights.source: lakehouse` is refused | Lakehouse data extraction needs the org's Lakehouse licence, and that source isn't built yet | Use `details_jobs` (default) |
 | Module 10 voice reminders can't be placed | Your org has no outbound PSTN calling (the reference sandbox org doesn't) | Use `open_messaging` |
 | E10 against module 04 fails with `RedTeamDisabled` | `ai.red_team_entry_points` is off | Turn it on in a test deployment and re-apply 04 |
+| E10 reports module 04's `evidence_investigator` and `evidence_verifier` as NOT RUN | The investigation is off, so those entry points don't exist. NOT RUN is not a pass | Expected unless you deploy the optional investigation (section 5.3.1) |
+| `investigation.enabled` is refused, or module 04's apply says the evidence guardrail wasn't found | `capabilities.yaml` doesn't list the path, or module 12 hasn't been re-applied since the evidence guardrail was added | Re-apply module 12, then 04 |
 | A benefits case isn't offered (`no_matching_check`) | Module 08 only opens a case for a check the bridge recorded for that session | Expected when the check failed or came from elsewhere |
 | A data action shows execution data in Genesys Cloud flow history | Module 03 needs non-secure write actions (`ehr.secure_write_actions: false`) | Synthetic data only; documented trade-off in module 03 |
 | AI Control Plane settings aren't deployed | It has no public API | Configure it in the Genesys Cloud UI (module 12 README) |

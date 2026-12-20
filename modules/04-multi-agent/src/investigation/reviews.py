@@ -29,7 +29,7 @@ class Review:
     assigned_to: Optional[str]        # a Genesys Cloud user ID (a staff ID, not a patient's)
     criterion_id: str
     policy_version: str
-    candidate: str                    # supports_true | supports_false | conflicting | facts_conflict
+    candidate: str                    # supports_true | supports_false | conflicting | facts_conflict | unknown (nothing found: no evidence)
     evidence_hash: str                # a hash over the evidence references and source hashes: what the reviewer was shown
     verifier_status: str              # supported | contradicted | insufficient | uncertain | unavailable
     created_at: str

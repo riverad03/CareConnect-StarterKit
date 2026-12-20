@@ -97,7 +97,7 @@ def test_every_function_has_its_own_role_and_log_group():
     assert set(re.findall(r'^\s+(advance|wait|resume|expire|review)\s+=\s+\{ handler', infra, re.M)) == {"advance", "wait", "resume", "expire", "review"}
 # ------------------------------------------------------------------ everything is behind the flag
 def test_every_new_resource_is_off_unless_the_investigation_is_on():
-    for name in ("investigation.tf", "investigation_iam.tf", "investigation_workflow.tf", "investigation_runtime.tf", "investigation_ops.tf"):
+    for name in ("investigation.tf", "investigation_iam.tf", "investigation_workflow.tf", "investigation_runtime.tf", "investigation_ops.tf", "investigation_escalation.tf"):
         source = text(name)
         for m in re.finditer(r'^(resource|data) "([a-z0-9_]+)" "([a-z0-9_]+)" \{\n(.*?)\n\}\n', source, re.M | re.S):
             kind, rtype, rname, body = m.groups()
@@ -203,10 +203,43 @@ def test_the_investigation_has_its_own_model_setting_and_the_specialist_keeps_ai
     assert "resources = local.model_arns" in agent and "investigation_model" not in agent
     assert "merge(local.governed_env, {" in agent or "local.governed_env" in agent            # the specialist's environment is unchanged
 
-def test_only_resume_reads_the_genesys_service_credential():
-    """The recheck (resume) asks Genesys Cloud for the reviewer's roles; nothing else needs the credential."""
+def test_only_advance_resume_and_expire_read_the_genesys_service_credential():
+    """The recheck (resume) asks Genesys Cloud for the reviewer's roles; the same credential opens (advance) and closes (resume, expire) the
+    workitem of an unknown result. Nothing else needs it, and the review API resolves each caller's own token."""
     holders = [n for n in re.findall(r'data "aws_iam_policy_document" "([a-z_]+)"', IAM) if "local.genesys_secret_arn" in policy(n)]
-    assert holders == ["investigation_resume"]
-    body = policy("investigation_resume")
-    assert "secretsmanager:GetSecretValue" in body and "local.governance_kms_key_arn" in body and '"secretsmanager.${local.region}.amazonaws.com"' in body
+    assert holders == ["investigation_advance", "investigation_resume", "investigation_expire"]
+    for name in holders:
+        body = policy(name)
+        assert "secretsmanager:GetSecretValue" in body and "local.governance_kms_key_arn" in body and '"secretsmanager.${local.region}.amazonaws.com"' in body
     assert "GENESYS_SECRET_ARN" in text("investigation.tf") and "= local.genesys_secret_arn" in text("investigation.tf")
+def test_only_advance_reads_module_01s_queue_ids_and_only_that_one_parameter():
+    holders = [n for n in re.findall(r'data "aws_iam_policy_document" "([a-z_]+)"', IAM) if "ssm:" in policy(n)]
+    assert holders == ["investigation_advance"]
+    assert re.findall(r'"(ssm:[A-Za-z*]+)"', policy("investigation_advance")) == ["ssm:GetParameter"]
+    assert "resources = [local.queue_ids_parameter_arn]" in policy("investigation_advance")
+    escalation = text("investigation_escalation.tf")
+    assert "/01-front-door/queue_ids" in escalation and "parameter${local.queue_ids_parameter_name}" in escalation
+def test_the_workbin_and_worktype_exist_only_with_the_investigation():
+    escalation = text("investigation_escalation.tf")
+    for kind in ("genesyscloud_task_management_workbin", "genesyscloud_task_management_worktype", "genesyscloud_auth_division_home"):
+        assert re.search(rf'(resource|data) "{kind}" "[a-z]+" {{\n  count\s+= local.inv \? 1 : 0', escalation), kind
+    worktype = block(escalation, 'resource "genesyscloud_task_management_worktype" "escalation"')
+    assert "assignment_enabled = local.escalation_queue_id != null" in worktype and "default_queue_id   = local.escalation_queue_id" in worktype
+    assert "ESCALATION_QUEUE_KEY" in escalation and "var.investigation_scenario.escalation.queue" in escalation
+    for name in ("ESCALATION_WORKBIN_ID", "ESCALATION_WORKTYPE_ID", "ESCALATION_QUEUE_IDS_PARAMETER"):
+        assert name in escalation
+    assert "local.escalation_env" in text("investigation.tf")
+def test_the_queue_id_is_never_a_terraform_variable():
+    assert "queue_id" not in text("variables.tf").replace("queue_ids", "")
+def test_the_worktype_routes_only_when_module_01_published_the_packs_queue():
+    # Genesys Cloud refuses assignment without a default queue (sandbox, December 2026): both follow the published queue.
+    tf = text("investigation_escalation.tf")
+    assert 'data "aws_ssm_parameters_by_path" "front_door"' in tf
+    assert "assignment_enabled = local.escalation_queue_id != null" in tf
+    assert "default_queue_id   = local.escalation_queue_id" in tf
+    assert "lookup(local.escalation_queue_ids, try(var.investigation_scenario.escalation.queue" in tf
+def test_the_response_contract_for_both_data_actions_includes_needs_person():
+    assert "investigation_response.schema.json" in text("genesys.tf")
+    import json
+    contract = json.loads((INFRA.parent / "schemas" / "investigation_response.schema.json").read_text(encoding="utf-8"))
+    assert "needs_person" in contract["properties"] and "needs_person" in contract["required"]

@@ -66,7 +66,7 @@ Demo only, synthetic data, not HIPAA compliant. Using real PHI needs BAAs with A
 |---|---|---|
 | 1 | Front door: says what they need, proves who they are | 01, 08 |
 | 2 | Self-service: an AI assistant (AVA) renews a prescription or books an appointment. In the `careconnect-labs` pack it says whether lab results are ready, requests a clinician callback and books an appointment | 03, 08 |
-| 3 | Multi-agent: the AVA asks a prior authorization agent (A2A) and can open a benefits case | 04, 03, 08 (ServiceNow optional) |
+| 3 | Multi-agent: the AVA asks a prior authorization agent (A2A) and can open a benefits case. Optionally, when the record can't answer a fact, a bounded evidence investigation and a nurse reviewer decide it (on by default; needs a named reviewer) | 04, 03, 08, 12 (ServiceNow optional) |
 | 4 | Orchestration: symptoms are triaged and the conversation is prioritized for a nurse | 05 |
 | 5 | Agent experience: live transcript, sentiment, suggestions and a summary for the nurse | 06, 07, 09 |
 | 6 | Governance across every step | 12 |
@@ -78,17 +78,19 @@ Demo only, synthetic data, not HIPAA compliant. Using real PHI needs BAAs with A
 | 01 | [Front door](modules/01-front-door/) | Digital bot flow with NLU, verification through data actions, context as participant data; minimal voice entry | Built (Slice 1, voice Slice 4) |
 | 02 | [Event streaming](modules/02-event-streaming/) | Genesys Cloud events in EventBridge, processed once into workitems | Built (Slice 1) |
 | 03 | [Agentic self-service](modules/03-agentic-self-service/) | Genesys Cloud AVA as code, using module 08's tools; the EHR enforces confirmation | Built (Slice 4; tools chosen by the scenario pack, Slice 6) |
-| 04 | [Multi-agent](modules/04-multi-agent/) | AVA → data action → bridge (A2A client) → A2A agent on AgentCore Runtime; rules decide, a governed model phrases | Built (Slice 5); native AVA A2A not shipped, bridge is the GA path |
+| 04 | [Multi-agent](modules/04-multi-agent/) | AVA → data action → bridge (A2A client) → A2A agent on AgentCore Runtime; rules decide, a governed model phrases | Built (Slice 5); native AVA A2A not shipped, bridge is the GA path. The evidence investigation (investigator on its own AgentCore Runtime, Step Functions, human review) is on by default and sandbox-tested with synthetic data |
 | 05 | [Orchestration](modules/05-orchestration/) | Trigger and Architect workflow → Step Functions triage → participant data and priority | Built (Slice 4); Orchestrator not GA, workflow is the GA path |
 | 06 | [Transcription and sentiment](modules/06-transcription-sentiment/) | Voice transcription events in AWS, with Comprehend and Comprehend Medical | Built (Slice 3) |
 | 07 | [Agent assist](modules/07-agent-assist/) | Grounded suggestions (Bedrock knowledge base on S3 Vectors) and a draft summary | Built (Slice 3) |
-| 08 | [EHR data](modules/08-ehr-data/) | FHIR-shaped EHR in AWS behind Web Services data actions with JSON Schema contracts | Built (Slice 1, step 3 additions Slice 5, report status and contact requests Slice 6) |
+| 08 | [EHR data](modules/08-ehr-data/) | FHIR-shaped EHR in AWS behind Web Services data actions with JSON Schema contracts | Built (Slice 1, step 3 additions Slice 5, report status and contact requests Slice 6; true, false, unknown and conflicting coverage facts for module 04's investigation) |
 | 09 | [Embedded agent app](modules/09-agent-app/) | React app in the Genesys Cloud workspace, fed over an API Gateway WebSocket | Built (Slice 3) |
 | 10 | [Proactive engagement](modules/10-proactive-engagement/) | Reminders scheduled with EventBridge Scheduler, sent by agentless messaging or voice | Built (Slice 3); voice needs outbound PSTN calling, not tested in the reference sandbox org |
 | 11 | [Lakehouse analytics](modules/11-lakehouse-analytics/) | Conversation facts land hourly in S3 (minimum fields), Athena queries, reviewed tuning checklist | Built (Slice 5) with the analytics details API; the Lakehouse source waits on the org's licence |
-| 12 | [Governance](modules/12-governance/) | KMS, Secrets Manager, log data protection, PHI guardrail, AI audit, CloudTrail and budget opt-ins | Built (Slices 1 and 2; AI entry points from Slice 3) |
+| 12 | [Governance](modules/12-governance/) | KMS, Secrets Manager, log data protection, PHI guardrail, an evidence guardrail for document-reading calls, AI audit, CloudTrail and budget opt-ins | Built (Slices 1 and 2; AI entry points from Slice 3) |
 | — | [ServiceNow connector](connectors/servicenow/) | Benefits cases from step 3 open as ServiceNow records | Built (Slice 5), off by default |
 | — | [External FHIR connector](connectors/external-fhir/) | Module 08 on a FHIR R4 server, such as a public test server (synthetic data only). Documentation only: the code is in module 08 | Built (Slice 2), off by default |
+
+**Evidence investigation (module 04, on by default).** When a prior authorization check turns on a fact the structured record can't answer, module 04 can search the patient's synthetic documents, check each citation against the stored document, and hand the evidence to a named nurse reviewer in Genesys Cloud, who accepts, rejects, asks for more information or defers. Only then do the unchanged rules decide. It is on by default (`investigation.enabled: true` in `params/example.yaml`) and sandbox-tested with synthetic data. It needs a named reviewer (`investigation.reviewer_user_id`); preflight fails until you set one or set `investigation.enabled: false`. It is demo only, not production ready and not HIPAA compliant as delivered. It needs the `investigation` block of [`params/README.md`](params/README.md#the-investigation-block-module-04-on-by-default), module 12's evidence guardrail and module 04's [README](modules/04-multi-agent/README.md). The AVA uses it once module 03 is applied after module 04, as in the standard deploy order.
 
 The module contract (layout, manifest, naming, tests, security rules) is in [modules/README.md](modules/README.md).
 
@@ -144,7 +146,7 @@ flowchart BT
 
 **Teardown order:** the reverse. 11 → 10 → 09 → 07 → 06 → 05 → 02 → 01 → 03 → 04 → 08 → (ServiceNow connector) → 12. Run `scripts/release/teardown_scan.py` after each module (eval E15).
 
-To try one module, deploy only its try set: the foundation, the module, and any solid-arrow dependency (`scripts/try.py` works it out). Every module also deploys alone from a copy of its folder. Its README's Deploy section lists the override variables that replace other modules' outputs, its "Try it on its own" section gives the try set, and `infra/terraform.tfvars.example` shows the variables. Module 12's guardrail, model and AI audit log have no such variable, so modules 04, 05 and 07, which make governed model calls, always need module 12 deployed first. Modules 08 and 12 need no other module. Modules pass context along a conversation as `careconnect.*` participant data ([modules/README.md Section 13](modules/README.md#13-participant-data)).
+To try one module, deploy only its try set: the foundation, the module, and any solid-arrow dependency (`scripts/try.py` works it out). Every module also deploys alone from a copy of its folder. Its README's Deploy section lists the override variables that replace other modules' outputs, its "Try it on its own" section gives the try set, and `infra/terraform.tfvars.example` shows the variables. Module 12's guardrail, model and AI audit log have no such variable, so modules 04, 05 and 07, which make governed model calls, always need module 12 deployed first. Module 04's optional evidence investigation also reads module 12's evidence guardrail from SSM. Modules 08 and 12 need no other module. Modules pass context along a conversation as `careconnect.*` participant data ([modules/README.md Section 13](modules/README.md#13-participant-data)).
 
 ## Getting started
 
@@ -211,7 +213,7 @@ The parameters file says where to deploy and how (`params/schema.json` documents
 | `journey/dry-runs/` | Self-guided usability dry runs anyone can do: timed deploy (E1), adapting a module (E17), delivering the demo (E18) |
 | `connectors/` | Optional third-party connectors, off by default |
 | `params/` | Parameters schema, capability flags (`capabilities.yaml`) and the example file |
-| `scripts/` | Repo checks, parameters, helper sync, data loading, `try.py`, `preflight.py` and `demo_mode.py`; `scripts/release/` holds the sandbox evals and scans |
+| `scripts/` | Repo checks, parameters, helper sync, data loading (`load_ehr.py`, and `load_documents.py` for module 04's optional investigation), `try.py`, `preflight.py` and `demo_mode.py`; `scripts/release/` holds the sandbox evals and scans, including `e_investigation.py` for the investigation |
 | `.kiro/specs/` | One spec (requirements, design, tasks) per module |
 | `.github/workflows/` | CI |
 

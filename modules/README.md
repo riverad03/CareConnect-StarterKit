@@ -9,15 +9,15 @@ This page is the **module contract**: the rules every module follows. It was wri
 | [01-front-door](01-front-door/) | Digital bot flow with NLU, verification through data actions, context as participant data (`journey_step` 2 when it hands a verified patient to the AVA); minimal voice entry | 1 |
 | [02-event-streaming](02-event-streaming/) | Genesys Cloud events in EventBridge, filtered and trimmed, processed exactly once into workitems | 7 |
 | [03-agentic-self-service](03-agentic-self-service/) | A Genesys Cloud AVA (as code) renews and books through module 08's tools; the EHR enforces confirmation; handoffs carry a route and a note | 2, 3 |
-| [04-multi-agent](04-multi-agent/) | The AVA delegates a check to an A2A agent on AgentCore Runtime through a data action and a bridge (the A2A client), sending only the minimum fields; rules decide, a governed model phrases | 3 |
+| [04-multi-agent](04-multi-agent/) | The AVA delegates a check to an A2A agent on AgentCore Runtime through a data action and a bridge (the A2A client), sending only the minimum fields; rules decide, a governed model phrases. On by default (needs a named reviewer): an evidence investigation that searches synthetic documents and hands the evidence to a named reviewer | 3 |
 | [05-orchestration](05-orchestration/) | A trigger and Architect workflow hand a queued conversation to Step Functions; rules set the triage level, a governed model writes the note, the result comes back as participant data and priority | 4 |
 | [06-transcription-sentiment](06-transcription-sentiment/) | Genesys voice transcription events in AWS, enriched with Comprehend sentiment and Comprehend Medical entities | 5 |
 | [07-agent-assist](07-agent-assist/) | Grounded next-step suggestions (Bedrock knowledge base on S3 Vectors) and a draft call summary, every model call governed | 5 |
-| [08-ehr-data](08-ehr-data/) | EHR in AWS behind Web Services (or Lambda) data actions with JSON Schema contracts; for step 3, a coverage summary and recorded checks (direct invocation only) and benefits cases | 1, 2, 3 |
+| [08-ehr-data](08-ehr-data/) | EHR in AWS behind Web Services (or Lambda) data actions with JSON Schema contracts; for step 3, a coverage summary, true/false/unknown/conflicting coverage facts and recorded checks (direct invocation only) and benefits cases | 1, 2, 3 |
 | [09-agent-app](09-agent-app/) | React app in the Genesys Cloud workspace (Interaction Widget, PKCE sign-in), fed live over an API Gateway WebSocket | 5 |
 | [10-proactive-engagement](10-proactive-engagement/) | Reminders scheduled with EventBridge Scheduler, delivered by Genesys Cloud agentless messaging or voice | 7 |
 | [11-lakehouse-analytics](11-lakehouse-analytics/) | Genesys Cloud conversation facts land hourly in an S3 data lake (minimum fields; details jobs for older data, the details query for recent data), queried with Athena; a reviewed checklist turns findings into AVA changes | 8 |
-| [12-governance](12-governance/) | Encryption, secrets, data protection on logs, PHI guardrail, AI audit, audit baseline | 6 |
+| [12-governance](12-governance/) | Encryption, secrets, data protection on logs, PHI guardrail (and an evidence guardrail for document-reading calls), AI audit, audit baseline | 6 |
 
 Optional connectors live in [`connectors/`](../connectors/README.md): ServiceNow (benefits cases) and external FHIR (module 08 on a FHIR R4 server). The dependency map and the deploy and teardown order for the whole journey are in the [root README](../README.md#how-the-modules-depend-on-each-other); the step-by-step procedure is in [RUNBOOK.md](../RUNBOOK.md).
 
@@ -231,6 +231,7 @@ statement {
 }
 ```
 
+- Patient-facing calls always use the PHI guardrail. A call that reads clinical documents and writes nothing a patient sees may use module 12's evidence guardrail instead (`evidence_guardrail_arn`, `evidence_guardrail_version`), in the same statements with that guardrail's ARN. Today only module 04's optional evidence investigation does. Every other call keeps the PHI guardrail, and the evidence guardrail only leaves out the topics the scenario names in `governed_ai.evidence_excluded_topics` [review, E10].
 - One exception: a Bedrock knowledge base service role may invoke an embedding model without the guardrail condition, in a statement with Sid `KnowledgeBaseEmbeddings` that grants only `bedrock:InvokeModel` on embedding foundation models. Embedding models return vectors, not text, and guardrails don't apply to them. Index only non-patient content (for example procedure documents) [`governance_scan`].
 - Retrieval (`bedrock:Retrieve`) embeds the query and returns stored passages without generating text, so it doesn't go through the guardrail. Generation from the retrieved passages always does [review].
 - Set the helper's settings as environment variables: `CARECONNECT_AI_MODEL_ID`, `CARECONNECT_GUARDRAIL_ID`, `CARECONNECT_GUARDRAIL_VERSION`, `CARECONNECT_AI_AUDIT_LOG_GROUP`, `CARECONNECT_MODULE`, `CARECONNECT_DEPLOYMENT` [review].

@@ -60,7 +60,8 @@ def _show(answer: dict, out: Callable[[str], None]) -> int:
         out(f"bridge: {answer['error']}")
         return 1
     out(f"bridge: version {answer.get('version')}; status {answer.get('status')}; message {answer.get('message_id', '-')}; "
-        f"determination {answer.get('determination', '-')}; case offered: {'yes' if answer.get('case_offer') else 'no'}")
+        f"determination {answer.get('determination', '-')}; case offered: {'yes' if answer.get('case_offer') else 'no'}; "
+        f"needs a person: {'yes' if answer.get('needs_person') else 'no'}")
     if answer.get("task_id"):
         out(f"task: {answer['task_id']}")
     return 0
@@ -121,6 +122,10 @@ def run(args: argparse.Namespace, session: Any = None, out: Callable[[str], None
             out(f"    quote (from the stored document): {e.get('quote')}")
             if e.get("interpretation"):
                 out(f"    model's reading (AI-generated): {e.get('interpretation')}")
+        if body.get("notice"):
+            out(f"*** {body['notice']} ***  (nothing in the documents supports any answer; accepting a value is your own reading)")
+        for t in body.get("searched") or []:
+            out(f"- searched: {t.get('tool')} x{t.get('calls')}")
         for g in body.get("gaps") or []:
             out(f"- gap: {g}")
         if body.get("withheld"):

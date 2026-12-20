@@ -6,6 +6,7 @@ flowchart LR
     P["Data protection policy"]
     F["Findings log group"]
     G["Bedrock guardrail (PHI)<br/>mask in and out, block attacks and denied topics"]
+    EG["Evidence guardrail (optional use by module 04)<br/>PHI guardrail minus pack-named topics"]
     AL["AI action log group<br/>no prompt or response text"]
     SSM["SSM /careconnect/dep/12-governance/*"]
   end
@@ -16,6 +17,7 @@ flowchart LR
   LG -->|"4. findings"| F
   AI["AI module function<br/>bedrock.py helper"] -->|"5. Converse + guardrail"| G
   AI -->|"6. one record per call"| AL
+  EG -.->|"id and version published for module 04"| SSM
   IAM["IAM: model calls only with the guardrail"] -.-> AI
   SCAN["governance_scan.py (read-only)"] -->|"7"| LG
   SCAN --> TR["Account CloudTrail trail"]

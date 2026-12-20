@@ -41,20 +41,20 @@ def test_every_valid_response_example_also_passes_the_status_rules():
 def test_an_open_response_has_no_decision_and_offers_no_case(status):
     response = responses.open_response(status, TASK, MESSAGES)
     assert response == {"version": 2, "status": status, "message_id": status, "message": MESSAGES[status],
-                        "task_id": TASK, "case_offer": False}
+                        "task_id": TASK, "case_offer": False, "needs_person": status == "unresolved"}
     assert not {"determination", "reason_code", "explanation"} & set(response)
 def test_the_pending_wording_is_the_briefs_sentence():
     assert responses.open_response("pending_review", TASK, MESSAGES)["message"] == (
         "We need to review additional documentation before we can confirm whether prior authorization is required.")
 @pytest.mark.parametrize("status", responses.OPEN_STATUSES + responses.ERROR_STATUSES)
 def test_a_non_final_response_can_not_carry_a_determination(status):
-    base = {"version": 2, "status": status, "case_offer": False, "task_id": TASK, "message": "Fixed text.", "message_id": "x"}
+    base = {"version": 2, "status": status, "case_offer": False, "needs_person": status == "unresolved", "task_id": TASK, "message": "Fixed text.", "message_id": "x"}
     for determination in ("not_required", "required", "more_information_needed"):
         with pytest.raises(InvalidInput, match="can't carry a determination"):
             responses.validate_response({**base, "determination": determination})
 @pytest.mark.parametrize("status", responses.OPEN_STATUSES + responses.ERROR_STATUSES)
 def test_a_non_final_response_can_not_offer_a_case(status):
-    response = {"version": 2, "status": status, "case_offer": True, "task_id": TASK, "message": "Fixed text.", "message_id": "x"}
+    response = {"version": 2, "status": status, "case_offer": True, "needs_person": status == "unresolved", "task_id": TASK, "message": "Fixed text.", "message_id": "x"}
     with pytest.raises(InvalidInput, match="can't offer a case"):
         responses.validate_response(response)
 @pytest.mark.parametrize("missing", ["task_id", "message", "message_id"])
@@ -72,13 +72,13 @@ def test_pending_is_not_a_version_1_status_or_determination():
 def test_a_final_response_comes_from_the_decision_with_fixed_text(reason, determination):
     response = responses.final_response(Decision(determination, reason), REASONS, case_offer=False)
     assert response == {"version": 2, "status": "final", "determination": determination, "reason_code": reason,
-                        "message": REASONS[reason], "case_offer": False}
+                        "message": REASONS[reason], "case_offer": False, "needs_person": False}
 def test_a_final_response_can_carry_the_task_and_a_case_offer():
     response = responses.final_response(Decision("required", "review"), REASONS, case_offer=True, task_id=TASK)
     assert response["task_id"] == TASK and response["case_offer"] is True
 def test_a_final_response_without_a_determination_is_refused():
     with pytest.raises(InvalidInput, match="determination"):
-        responses.validate_response({"version": 2, "status": "final", "reason_code": "review", "message": "Text.", "case_offer": False})
+        responses.validate_response({"version": 2, "status": "final", "reason_code": "review", "message": "Text.", "case_offer": False, "needs_person": False})
 def test_a_reason_with_no_fixed_wording_is_refused():
     with pytest.raises(ValueError, match="no fixed wording"):
         responses.final_response(Decision("required", "no_such_reason"), REASONS, case_offer=False)
@@ -86,7 +86,7 @@ def test_a_reason_with_no_fixed_wording_is_refused():
 @pytest.mark.parametrize("status", responses.ERROR_STATUSES)
 def test_error_responses_match_version_1_behavior(status):
     assert responses.error_response(status, "agent_unavailable") == {
-        "version": 2, "status": status, "reason_code": "agent_unavailable", "case_offer": False}
+        "version": 2, "status": status, "reason_code": "agent_unavailable", "case_offer": False, "needs_person": False}
 def test_the_builders_refuse_the_wrong_kind_of_status():
     with pytest.raises(ValueError):
         responses.open_response("final", TASK, MESSAGES)
@@ -121,11 +121,34 @@ def test_a_promising_message_never_becomes_a_response():
 def test_a_version_1_answer_is_wrapped_without_changing_its_words():
     legacy = {"status": "ok", "determination": "required", "explanation": "AI-generated: This one is approved already.", "case_offer": True}
     assert responses.legacy_response(legacy) == {"version": 2, "status": "final", "determination": "required", "reason_code": "legacy_check",
-                                                 "message": "AI-generated: This one is approved already.", "case_offer": True}   # unchanged, even a word the new wording rule forbids
+                                                 "message": "AI-generated: This one is approved already.", "case_offer": True, "needs_person": False}   # unchanged, even a word the new wording rule forbids
 @pytest.mark.parametrize("status", ["not_found", "unavailable"])
 def test_a_version_1_failure_keeps_its_status_and_reason(status):
     assert responses.legacy_response({"status": status, "reason_code": "agent_unavailable"}) == {
-        "version": 2, "status": status, "reason_code": "agent_unavailable", "case_offer": False}
+        "version": 2, "status": status, "reason_code": "agent_unavailable", "case_offer": False, "needs_person": False}
 def test_a_wrapped_answer_still_follows_the_response_rules():
     with pytest.raises(InvalidInput):
         responses.legacy_response({"status": "ok", "determination": "not_required", "explanation": "x" * 601, "case_offer": False})
+
+# ------------------------------------------------------------------ needs_person
+def test_a_pending_review_can_ask_for_a_person_and_says_nothing_else_different():
+    plain, asked = responses.open_response("pending_review", TASK, MESSAGES), responses.open_response("pending_review", TASK, MESSAGES, needs_person=True)
+    assert plain["needs_person"] is False and asked["needs_person"] is True
+    assert {k: v for k, v in asked.items() if k != "needs_person"} == {k: v for k, v in plain.items() if k != "needs_person"}
+def test_unresolved_always_needs_a_person_and_needs_info_never_does():
+    assert responses.open_response("unresolved", TASK, MESSAGES)["needs_person"] is True
+    assert responses.open_response("needs_info", TASK, MESSAGES)["needs_person"] is False
+    with pytest.raises(InvalidInput, match="can't ask for a person"):
+        responses.open_response("needs_info", TASK, MESSAGES, needs_person=True)
+@pytest.mark.parametrize("status", ["final", "not_found", "unavailable"])
+def test_no_other_status_can_ask_for_a_person(status):
+    body = {"version": 2, "status": status, "case_offer": False, "needs_person": True, "determination": "required", "reason_code": "review", "message": "Text."}
+    if status != "final":
+        body.pop("determination")
+    with pytest.raises(InvalidInput):
+        responses.validate_response(body)
+def test_the_field_is_required_by_the_contract():
+    body = responses.open_response("pending_review", TASK, MESSAGES)
+    del body["needs_person"]
+    with pytest.raises(InvalidInput):
+        validate(schema("investigation_response"), body)

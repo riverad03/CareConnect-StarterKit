@@ -176,7 +176,7 @@ class Bridge:
         self.ctx = Context(tenant="demo", procedure_ids=["scan", "therapy"], case_offer_for=["required", "more_information_needed"],
                            coordinator=stack.coordinator, engine=stack.engine, store=stack.tasks, packets=stack.packets, reasons=CONFIG["reasons"],
                            messages=PENDING_WORDS, policy_version="v1.abc", ttl_seconds=7 * 86400, coverage=coverage, legacy=legacy_check,
-                           specialist=stack.specialist, record=record, on_admitted=on_admitted, clock=lambda: stack.now)
+                           specialist=stack.specialist, record=record, on_admitted=on_admitted, clock=lambda: stack.now, reviews=stack.reviews)
     def check(self, procedure="scan", patient_ref=PATIENT_REF):
         from investigation.bridge_v2 import check_v2
         return check_v2({"patient_ref": patient_ref, "procedure_id": procedure, "conversation_id": CONVERSATION}, self.ctx)

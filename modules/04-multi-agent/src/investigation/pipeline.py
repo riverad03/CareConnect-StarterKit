@@ -2,6 +2,7 @@
     start          QUEUED         -> INVESTIGATING
     investigate    INVESTIGATING  -> VALIDATING            the runtime stored a packet
     validate       VALIDATING     -> VERIFYING             provenance (provenance.py); nothing else passes
+                   VALIDATING     -> REVIEW_PENDING        an unknown result (nothing found, or a stopped search): a person is asked, with no evidence
     verify         VERIFYING      -> REVIEW_PENDING        a second model reads the passages; a review is created
     apply_decision REVIEW_PENDING -> RECHECKING / NEEDS_INFO / UNRESOLVED     what the reviewer decided
     recheck        RECHECKING     -> DECIDED / REVIEW_PENDING / UNRESOLVED
@@ -29,9 +30,15 @@ from .provenance import Evidence, validate_packet
 from .reviews import ReviewStore, StaleReview
 from .roles import RoleLookup
 from .schemas import schema
+from .packet import STOP_GAPS
 from .store import Task, TaskStore, epoch, iso
 from .tools import ScopeContext
 OWNER = "pipeline"
+# The candidate of a review for an unknown result, and the marker on whatever a person accepts without a document behind it.
+UNKNOWN = "unknown"
+NO_DOCUMENT_EVIDENCE = "accepted_without_document_evidence"
+# The tools that read documents. Their names and call counts are what a reviewer is told was searched (never a query or a result).
+SEARCH_TOOLS = ("search_patient_documents", "read_document_passages", "get_document_metadata", "get_related_documents")
 class SpecialistUnavailable(Exception):
     """The A2A call to the specialist failed in a way worth retrying (timeout, throttling)."""
 class RuntimeRejected(RuntimeError):
@@ -43,6 +50,10 @@ class CurrentFacts:
     facts: list                       # module 08's get_coverage_facts_v2 facts: {id, status, source, as_of}
 class FactsSource(Protocol):
     def current(self, subject_key: str) -> Optional[CurrentFacts]: ...
+def searched_summary(trace: Sequence[dict]) -> list[dict]:
+    """What the investigator did, by tool name and number of calls, from the trace. Never a query, a document or a result."""
+    counts = {name: sum(1 for e in trace if e.get("tool") == name) for name in SEARCH_TOOLS}
+    return [{"tool": name, "calls": n} for name, n in counts.items() if n]
 def evidence_hash(evidence: Sequence[Evidence]) -> str:
     """A hash of what a reviewer was shown: which passages, where, and the hash of each source. If any of it changes it differs."""
     material = sorted([e.side, e.doc_id, e.version, e.passage, e.start, e.end, e.sha256] for e in evidence)
@@ -101,13 +112,23 @@ class Pipeline:
         if validation.kind == "invalid":
             return StepResult("UNRESOLVED", "invalid_evidence")
         if validation.kind == "no_evidence":
-            return StepResult("UNRESOLVED", "no_evidence")
+            return self._unknown_result(task, packet)
         self.packets.put_record("evidence", task.task_id, {
             "evidence": [{"id": f"e{i}", "side": e.side, "document": e.doc_id, "version": e.version, "passage": e.passage, "start": e.start,
                           "end": e.end, "source_type": e.source_type, "date": e.date, "passage_text": e.passage_text, "quote": e.quote,
                           "interpretation": e.interpretation} for i, e in enumerate(validation.evidence, start=1)],
             "gaps": packet["gaps"], "verifier": {"status": "unavailable", "reason": "not_run", "findings": []}})
         return StepResult("VERIFYING", "citations_valid")
+    def _unknown_result(self, task: Task, packet: dict) -> StepResult:
+        """Nothing was found (the model said so, or the search stopped at a limit). That is not an answer and not a "no": ask a person.
+        The review has no evidence. It carries the gaps (a stopped search's gaps are fixed words) and what was searched, by name and count."""
+        reason = packet.get("stop_reason")
+        gaps = [STOP_GAPS[reason]] if reason in STOP_GAPS and reason != "no_results" else list(packet["gaps"])
+        self.packets.put_record("evidence", task.task_id, {
+            "evidence": [], "gaps": gaps, "searched": searched_summary(self.packets.get_trace(task.task_id) or []),
+            "verifier": {"status": "unavailable", "reason": "nothing_to_verify", "findings": []}})
+        self._new_review(task, UNKNOWN, evidence_hash(()), "unavailable")
+        return StepResult("REVIEW_PENDING", "unknown_result")
     def verify(self, task: Task) -> Optional[StepResult]:
         if task.state != "VERIFYING":
             return None
@@ -175,7 +196,11 @@ class Pipeline:
             if packet is None:
                 return ("unresolved", "evidence_changed")
             validation = self._validate(task, packet)
-            if not validation.usable or evidence_hash(validation.evidence) != review.evidence_hash:
+            # An unknown result has no evidence: the check passes on the empty set (and fails if the packet somehow cites something now).
+            if review.candidate == UNKNOWN:
+                if validation.kind != "no_evidence" or evidence_hash(validation.evidence) != review.evidence_hash:
+                    return ("unresolved", "evidence_changed")
+            elif not validation.usable or evidence_hash(validation.evidence) != review.evidence_hash:
                 return ("unresolved", "evidence_changed")
         roles = self.roles.roles_of(review.decided_by)
         if roles is None or self.reviewer_role not in roles:
@@ -226,7 +251,8 @@ class Pipeline:
         self.packets.put_record("result", task.task_id, {
             "determination": reply["determination"], "reason_code": reply["reason_code"], "accepted_value": review.decision_value,
             "accepted_by": review.decided_by, "review_version": review.version, "policy_version": task.policy_version, "decided_at": iso(self.clock()),
-            "evidence": [f"{e['document']}:{e['version']}:{e['passage']}" for e in evidence]})
+            "evidence": [f"{e['document']}:{e['version']}:{e['passage']}" for e in evidence],
+            **({NO_DOCUMENT_EVIDENCE: True} if review.candidate == UNKNOWN else {})})
         return StepResult("DECIDED", "recheck_passed")
     # ------------------------------------------------------------------ drivers (in AWS, the state machine does this)
     def advance(self, task_id: str) -> Task:

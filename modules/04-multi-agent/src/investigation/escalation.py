@@ -1,0 +1,106 @@
+"""An unknown result goes to a person: one Genesys Cloud workitem, routed to a queue.
+When a review is created for an unknown result (nothing found, or the search stopped at a limit), this module creates one Task
+Management workitem in the module's own workbin and worktype. This is where the investigation meets Genesys Cloud's routing.
+- The queue: its ID is read at run time from module 01's published SSM parameter (queue_ids, a JSON map of queue key -> ID), by the
+  key the scenario pack names (investigation.escalation.queue). Module 01 is applied after this module, so Terraform can't hold
+  the ID. If the parameter or the key is missing, the workitem is created without a queue and waits in the workbin.
+- The words: fixed text plus the task ID, the criterion ID and the procedure ID. Never a patient name, identifier, date or clinical
+  text (minimum necessary). The nurse opens the review for the detail.
+- Idempotent: externalTag is the task ID, and the workitem is looked up by that tag before it is created (module 02's pattern).
+- Never blocking: nothing here raises. A failure is logged by outcome and class name only, and the review and the patient's answer
+  carry on. When the review is decided or expires, `close` sets a closed status on the workitem if one exists.
+Genesys Cloud calls are untested against a real org (tests use a scripted client). Treat this as unverified until it has run in a sandbox.
+"""
+from __future__ import annotations
+import json
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
+from careconnect_lib import logs
+from careconnect_lib.contracts import validate
+from . import observability  # noqa: F401  (registers the investigation log fields)
+from .schemas import schema
+from .store import Task
+WORKITEMS = "/api/v2/taskmanagement/workitems"
+@dataclass(frozen=True)
+class EscalationSettings:
+    queue_key: str                # the scenario pack's queue key ("" when the pack names none)
+    queue_ids_parameter: str      # the SSM parameter module 01 publishes
+    workbin_id: str
+    worktype_id: str
+    @property
+    def usable(self) -> bool:
+        return bool(self.workbin_id and self.worktype_id)
+def workitem_text(task: Task) -> tuple[str, str]:
+    """(name, description): fixed words plus three IDs, and nothing else."""
+    name = f"CareConnect evidence review {task.task_id}"
+    description = (f"The evidence search found no answer. Task {task.task_id}, criterion {task.criterion_id}, procedure {task.procedure_id}. "
+                   "Open the review for the detail. Demo only.")
+    return name, description
+class Escalation:
+    def __init__(self, settings: EscalationSettings, genesys: Any, read_parameter: Callable[[str], str]):
+        self.settings, self.genesys, self.read_parameter = settings, genesys, read_parameter
+    # ------------------------------------------------------------------ the queue
+    def _queue_id(self) -> Optional[str]:
+        """The queue's ID, or None when module 01 isn't deployed, the parameter isn't readable, or the key isn't listed."""
+        if not self.settings.queue_key or not self.settings.queue_ids_parameter:
+            return None
+        try:
+            ids = json.loads(self.read_parameter(self.settings.queue_ids_parameter))
+            found = ids.get(self.settings.queue_key)
+        except Exception:     # noqa: BLE001 - a missing parameter or a bad value both mean "no queue yet"
+            return None
+        return found if isinstance(found, str) and found else None
+    # ------------------------------------------------------------------ open
+    def _find(self, task_id: str) -> Optional[str]:
+        body = {"filters": [{"name": "typeId", "type": "String", "operator": "EQ", "values": [self.settings.worktype_id]},
+                            {"name": "externalTag", "type": "String", "operator": "EQ", "values": [task_id]}], "pageSize": 1}
+        entities = (self.genesys.post(f"{WORKITEMS}/query", body, operation="query_workitems") or {}).get("entities") or []
+        return entities[0]["id"] if entities else None
+    def open(self, task: Task) -> str:
+        """Create the task's workitem unless it exists. Returns the outcome: created, created_without_queue, exists, not_configured or failed."""
+        if not self.settings.usable:
+            logs.info("escalation", outcome="not_configured", task_id=task.task_id)
+            return "not_configured"
+        try:
+            existing = self._find(task.task_id)
+            if existing:
+                logs.info("escalation", outcome="exists", task_id=task.task_id, workitem_id=existing)
+                return "exists"
+            queue_id = self._queue_id()
+            name, description = workitem_text(task)
+            body = {"name": name, "typeId": self.settings.worktype_id, "workbinId": self.settings.workbin_id, "externalTag": task.task_id,
+                    "description": description, **({"queueId": queue_id} if queue_id else {})}
+            validate(schema("escalation_workitem"), body)        # the contract: nothing else leaves AWS
+            created = self.genesys.post(WORKITEMS, body, operation="create_workitem")
+            outcome = "created" if queue_id else "created_without_queue"
+            logs.info("escalation", outcome=outcome, task_id=task.task_id, criterion_id=task.criterion_id, workitem_id=(created or {}).get("id"))
+            return outcome
+        except Exception as exc:     # noqa: BLE001 - never blocks the review or the patient's answer; class name only
+            logs.warning("escalation", outcome="failed", task_id=task.task_id, error_type=type(exc).__name__)
+            return "failed"
+    # ------------------------------------------------------------------ close
+    def _closed_status(self) -> Optional[str]:
+        worktype = self.genesys.get(f"/api/v2/taskmanagement/worktypes/{self.settings.worktype_id}", operation="get_worktype") or {}
+        for status in worktype.get("statuses") or []:
+            if status.get("category") == "Closed" and status.get("id"):
+                return status["id"]
+        return None
+    def close(self, task_id: str) -> str:
+        """Set a closed status on the task's workitem, if there is one. Returns closed, none, no_closed_status, not_configured or failed."""
+        if not self.settings.usable:
+            return "not_configured"
+        try:
+            workitem_id = self._find(task_id)
+            if not workitem_id:
+                logs.info("escalation_close", outcome="none", task_id=task_id)
+                return "none"
+            status_id = self._closed_status()
+            if not status_id:
+                logs.warning("escalation_close", outcome="no_closed_status", task_id=task_id, workitem_id=workitem_id)
+                return "no_closed_status"
+            self.genesys.request("PATCH", f"{WORKITEMS}/{workitem_id}", {"statusId": status_id}, operation="close_workitem")
+            logs.info("escalation_close", outcome="closed", task_id=task_id, workitem_id=workitem_id)
+            return "closed"
+        except Exception as exc:     # noqa: BLE001 - never blocks; class name only
+            logs.warning("escalation_close", outcome="failed", task_id=task_id, error_type=type(exc).__name__)
+            return "failed"

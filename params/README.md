@@ -3,3 +3,50 @@
 One parameters file per deployment retargets CareConnect to a Genesys org and AWS account without source edits. The schema and `example.yaml` are committed; your own parameters files are git-ignored.
 
 Secrets never go in a parameters file. Store them in AWS Secrets Manager and reference them by name.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `schema.json` | The JSON Schema for a parameters file. `uv run scripts/params.py validate params/<d>.yaml` checks a file against it and against `capabilities.yaml`. |
+| `example.yaml` | A complete file with the defaults. Copy it to `params/<d>.yaml` (git-ignored). |
+
+| `capabilities.yaml` | Which optional paths this version of CareConnect has built. `validate` refuses a parameters file that picks a path not listed as built. Edit it only when a path is built and tested. |
+
+## The `investigation` block (module 04, on by default)
+
+The evidence investigation is part of module 04 and is on by default. When a fact the patient's structured record can't answer decides a prior authorization check, a bounded search of synthetic documents proposes evidence and a named reviewer decides. It is sandbox-tested with synthetic data. It is demo only, not production ready and not HIPAA compliant as delivered. It deploys when `investigation.enabled` is true (the default) and the scenario pack has an `investigation` block (`steps/3-multi-agent.yaml#investigation`). It needs a named reviewer: preflight fails, and module 04's apply stops, while `reviewer_user_id` is null. Set it, or set `enabled: false`. Module 04's README has the design, cost and rollback.
+
+| Key | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Turns the feature on. Off: module 04 behaves as before and module 03 keeps the version 1 check. Needs `capabilities.yaml` `investigation.deploy_built: true`. |
+| `admit_new_requests` | `true` | Whether new investigations are accepted. Set `false` to drain before turning `enabled` off: the version 2 routes stop admitting, open reviews can still be decided or expire, and nothing is decided on anyone's behalf. |
+| `verifier_enabled` | `false` | Adds a separate model check of each piece of evidence. Off: each review shows "verifier: unavailable", which never counts as a pass. Needs `enabled`. |
+| `model_id` | `null` | The Bedrock model or inference profile for the investigator and the verifier only (pattern `^[a-z0-9.:-]+$`). `null` uses `ai.model_id`. Patient-facing calls always use `ai.model_id`. A larger model costs more per investigation. |
+| `live_connectors_enabled` | `false` | Reads documents through an AgentCore Gateway (MCP) target instead of the built-in local tools. Needs `enabled` and `capabilities.yaml` `investigation.live_connectors_built: true`. |
+| `reviewer_user_id` | `null` | The Genesys Cloud user ID (a lowercase UUID) of the staff member who reviews evidence. Never a patient's identifier. Reviews are assigned to this person, and only an assigned person who holds the pack's reviewer role can decide. With `null`, reviews stay unassigned and nobody can decide them. Module 04 needs it when the investigation is on. |
+| `caps.tool_calls` | `14` | Most tool executions in one investigation (1 to 20). |
+| `caps.model_turns` | `10` | Most model turns (1 to 16). |
+| `caps.seconds` | `45` | Most seconds of wall-clock time (5 to 120). |
+| `caps.tokens` | `70000` | Most input plus output tokens, a cost ceiling (1000 to 200000). |
+
+The caps exclude the human review. The loop stops at the first cap it reaches (module 04's README, "Caps", says what happens then). The defaults are what the gold set needed in the sandbox: a Haiku 4.5 model needed up to 9 model turns, so the defaults are 14 tool calls, 10 model turns, 45 seconds and 70,000 tokens. A typical investigation uses 4 to 5 turns and 15,000 to 17,000 tokens; the caps are a ceiling, not the usual cost. Check the cost before you raise them.
+
+`validate` refuses `verifier_enabled` or `live_connectors_enabled` without `enabled`, and `enabled` or `live_connectors_enabled` when `capabilities.yaml` doesn't list the path as built.
+
+### The `investigation` flags in `capabilities.yaml`
+
+A flag says only that a path is built and tested, so a parameters file may turn it on. It never turns anything on by itself. `example.yaml` turns `enabled` on (the default) and keeps `live_connectors_enabled` false.
+
+| Flag | Meaning |
+|---|---|
+| `investigation.deploy_built` | The infrastructure (the state machine, the task and review tables, the document bucket, the investigator runtime and the review API) is built and sandbox-tested. Allows `investigation.enabled: true`. |
+| `investigation.live_connectors_built` | The AgentCore Gateway documents target (module 04's `connector` function) is built and sandbox-tested. Allows `investigation.live_connectors_enabled: true`. |
+
+### What else the investigation needs
+
+- Module 12 deployed with its evidence guardrail (module 12's README). The pack's `governed_ai.evidence_excluded_topics` lists the denied topics that guardrail leaves out.
+- Module 08 deployed with the step 3 inputs, and the pack's synthetic documents loaded with `uv run scripts/load_documents.py params/<d>.yaml`.
+- Module 03 re-applied after module 04, with the pack wording `investigation.ava`, so the AVA uses the version 2 tools.
+- The pack's `investigation.escalation.queue` (a queue key from `organization.yaml`, created by module 01) for where an unknown result's workitem goes. It isn't a parameter: it comes from the scenario pack. Module 04 reads module 01's queue ID at run time, so it needs no value from you. Without it the workitem waits in module 04's workbin.
+- `ai.red_team_entry_points: true` in a test deployment, so the E10 harness can reach the investigator and the verifier.

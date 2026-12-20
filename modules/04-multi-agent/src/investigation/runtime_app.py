@@ -77,7 +77,7 @@ def investigate(payload: Any, deps: Deps) -> dict:
         tools = RemoteToolSet(scope, deps.remote_transport, deps.documents, deps.index)
     else:
         tools = LocalToolSet(scope, deps.documents, deps.index, screen=getattr(deps.model, "screen", None))
-    result = Investigator(deps.model, deps.caps, deps.clock).run(tools, criterion["definition"])
+    result = Investigator(deps.model, deps.caps, deps.clock).run(tools, criterion["definition"], criterion.get("freshness_days"))
     deps.packets.put(task_id, result.packet)
     deps.packets.put_trace(task_id, tools.trace)
     return _response(status="ok", task_id=task_id, stop_reason=result.stop_reason, tool_calls=result.tool_calls,

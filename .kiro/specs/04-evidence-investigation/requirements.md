@@ -1,6 +1,6 @@
 # Requirements: 04-evidence-investigation (extension of module 04)
 
-> Status: **draft for review**. Source: `brief.md` in this folder (the CareConnect M04 Kiro brief, "Evidence investigation for prior authorization"). Nothing in this spec is deployed, published or provisioned. Synthetic data only. Neither this design nor the scenario is validated for clinical use. CareConnect is not HIPAA compliant as delivered.
+> Status: **draft for review**. Source: `brief.md` in this folder (the CareConnect M04 Kiro brief, "Evidence investigation for prior authorization"). Status update (December 2026): the feature is built and has been deployed and tested in one sandbox (an AWS account and a Genesys Cloud org) with synthetic data only. It is on by default (maintainer decision, December 2026), demo only, not production ready. Synthetic data only. Neither this design nor the scenario is validated for clinical use. CareConnect is not HIPAA compliant as delivered.
 
 ## Introduction
 
@@ -8,7 +8,7 @@ A verified patient asks whether a knee MRI needs prior authorization. Today modu
 
 The pattern it teaches: *"Let an AWS agent look for evidence, but let only a person turn that evidence into a fact."*
 
-The feature is off by default. All other plans and procedures keep today's behavior.
+The feature is on by default (maintainer decision, December 2026; it was off by default until then). It needs a named reviewer, and `investigation.enabled: false` turns it off. All other plans and procedures keep today's behavior.
 
 Out of scope for this spec: scanned PDF/OCR, external FHIR or payer integration, automatic submission, a general clinical assistant, any model decision authority, live Genesys flow publishing, and any deploy or provisioning.
 
@@ -90,6 +90,12 @@ IDs match the brief. "Flag off" means `investigation.enabled` is false.
 - THE INVESTIGATOR SHALL receive only the unresolved criterion, task instructions and the scoped tools.
 - THE INVESTIGATOR MAY search, read passages, follow authorized references, look for contradictory evidence and submit a packet.
 - THE INVESTIGATOR SHALL NOT diagnose, issue a determination, write patient records, call policy evaluation or choose scope.
+- THE LOOP, NOT THE MODEL, SHALL decide when to stop, and SHALL set `stop_reason` for an answered packet.
+- IF a packet is malformed, THEN THE LOOP SHALL hand it back up to 3 times in total, naming only the field path, the rule and the schema's own limit, never a value. Any other refused call SHALL end the investigation.
+- IF a call repeats or a read returns nothing new, THEN THE LOOP SHALL hand it back once with a fixed note and end the investigation (`no_progress`) on the second repeat.
+- IF the model call fails with throttling, service-unavailable or model-not-ready, THEN THE LOOP SHALL retry up to 3 times with backoff, only within the time cap.
+- IF the guardrail blocks a passage, THEN THE SYSTEM SHALL withhold that passage, count it, show it to the reviewer and continue; it SHALL NOT fail the whole investigation.
+- THE TOOLS SHALL return a document's age in days, not its calendar date.
 
 ### R06 Evidence packet
 - THE SYSTEM SHALL require each packet to hold criterion ID, supporting and conflicting references, exact locators, interpretations, gaps and a stop reason.
@@ -136,9 +142,14 @@ IDs match the brief. "Flag off" means `investigation.enabled` is false.
 - WHEN a state transition occurs, THE SYSTEM SHALL emit redacted correlation metadata (IDs, states, reason codes, versions).
 - THE SYSTEM SHALL provide a synthetic end-to-end replay showing sources accessed, checks, reviewer outcome and policy version, without document text in logs, traces, dead-letter queues or execution history.
 
+### R15 Escalation of unknown results
+- WHEN an investigation ends with an `unknown` packet (the model submitted it, or a cap, a stop reason or an error stopped the search) and provenance has nothing to check, THE SYSTEM SHALL move the task to `REVIEW_PENDING` with a review for the named reviewer, candidate `unknown`, no evidence entries, the packet's gaps (fixed words for a stopped search) and what was searched (tool names and counts only). A quarantined packet or one with invalid evidence SHALL still end `UNRESOLVED` and SHALL NOT be reviewed.
+- THE REVIEW VIEW SHALL say "no document evidence found" for such a review. IF a reviewer accepts a value for it, THEN THE SYSTEM SHALL run the recheck with the evidence checks passing on the empty set and every other check unchanged, and SHALL mark the result record, the decision record and the audit log line `accepted_without_document_evidence`.
+- WHEN such a review is created, THE SYSTEM SHALL create one Genesys Cloud Task Management workitem in this module's workbin and worktype, routed to the queue the scenario pack names (`investigation.escalation.queue`), resolved at run time from module 01's published `queue_ids`. IF the parameter or the key is missing, THEN THE SYSTEM SHALL create the workitem without a queue and log the outcome. The workitem SHALL hold fixed words, the task ID, the criterion ID and the procedure ID only, SHALL be idempotent by tag (the task ID) and SHALL be closed when the review is decided or expires. A workitem failure SHALL NOT block the review or the patient's answer.
+- THE VERSION 2 RESPONSE SHALL carry a boolean `needs_person`: true for a review created for an unknown result and for an unresolved, failed or expired task; false otherwise. THE AVA's instructions (from the pack) decide what to do with it.
 ### Cross-cutting
 - **State machine.** `RECEIVED → CHECKED → DECIDED`, or `CHECKED → QUEUED → INVESTIGATING → VALIDATING → VERIFYING → REVIEW_PENDING → RECHECKING → DECIDED`. Extra states: `NEEDS_INFO`, `UNRESOLVED`, `FAILED`, `EXPIRED`. Design defines guards, retry limits, dead-letter handling, lease recovery and safe replay.
-- **Caps (configurable, demo defaults).** 6 tool executions, 4 model turns, 45 s per investigation excluding review, 1 verifier call, a token/cost ceiling. Stop on any cap, repeated non-progress, tool denial or unusable output. Never auto-accept partial results.
+- **Caps (configurable).** Schema defaults: 14 tool executions, 10 model turns, 45 s per investigation excluding review, 70,000 tokens, and 1 verifier call, because the gold set needed up to 9 model turns on Haiku 4.5 (they were 6, 4, 45 s and 20,000 until December 2026). Schema maximums: 20, 16, 120 s, 200,000. Stop on any cap, repeated non-progress, tool denial or unusable output. Never auto-accept partial results.
 - **Untrusted text.** Document text is data. Allowlisted read tools only. No arbitrary code, outbound URLs or model-selected scope.
 - **Rollout.** Disabled verifier cannot count as a pass. Rollback disables new admissions and reconciles pending tasks without auto-deciding.
 - **Repo rules.** Pinned dependencies, least-privilege IAM, customer-managed KMS, tags `project=careconnect` and `careconnect:module=04-multi-agent`, structured JSON logs with IDs only, no hardcoded values, secrets in Secrets Manager.
@@ -176,3 +187,7 @@ Tests T01–T14 are copied from the brief into `tasks.md`, each with a fixture a
 2. **Infrastructure:** extends `modules/04-multi-agent/infra/`. No new module folder.
 3. **Reviewer identity:** Genesys Cloud role, checked server-side on every review read and write.
 4. **Criterion scope:** `knee_osteoarthritis` on Silver knee MRI is the only criterion in v1.
+5. **Evidence guardrail (December 2026):** the investigator, verifier, red-team entry point and connector use module 12's evidence guardrail: the PHI guardrail minus the topics in `governed_ai.evidence_excluded_topics` (the health pack sets `[Diagnosis]`). Patient-facing calls keep the PHI guardrail.
+6. **Investigation model (December 2026):** `investigation.model_id` sets the model for the investigator and the verifier only. `null` uses `ai.model_id`. Haiku 4.5 is the deployed default.
+8. **Unknown goes to a person (December 2026):** an unknown result no longer ends quietly as `UNRESOLVED`. It becomes a review with no evidence, a workitem in the pack's queue, and `needs_person` for the AVA (R15). Module 01's queue ID is read at run time because module 01 is applied after module 04.
+7. **A later correction (December 2026):** a later version of the same note that withdraws an entry is a correction, so the assessment is `supports_false`. The corpus label `t06_later_correction_withdraws_the_entry` and gold case `g10` agree. Two current clinicians in different documents who disagree stay `conflicting`.

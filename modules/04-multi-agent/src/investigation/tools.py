@@ -37,7 +37,9 @@ DESCRIPTIONS = {
     "read_document_passages": "Read up to three named passages of one document, with a little text before and after.",
     "get_document_metadata": "Say what kind of document this is, its date, and whether a later version exists.",
     "get_related_documents": "List the documents this one points to, such as a referral naming a specialist's note.",
-    "submit_evidence_packet": "Hand back what you found, with exact locators, then stop. A person will check it. Use assessment unknown if nothing supports an answer.",
+    "submit_evidence_packet": "Hand back what you found, with exact locators, then stop. A person will check it. Use assessment unknown if nothing supports an answer. "
+                              "For supports_false, the statement that the patient does not have it goes in support. "
+                              "Set stop_reason to packet_submitted, or no_results when no search matched; the system makes it fit the assessment.",
 }
 class ToolDenied(Exception):
     """A call was refused. `code` is a short fixed word, safe to log; the message never repeats the call.
@@ -48,9 +50,23 @@ class ToolDenied(Exception):
         self.code, self.detail = code, detail
 _PATH = re.compile(r"^[A-Za-z0-9_.\[\]()]{1,80}$")
 _RULES = {"type", "enum", "minLength", "maxLength", "pattern", "required", "additionalProperties", "minItems", "maxItems"}
-def safe_detail(message: str, limit: int = 5) -> str:
+_SIZE_RULES = {"minLength", "maxLength", "minItems", "maxItems"}
+def _schema_limit(root: Optional[dict], path: str, rule: str) -> Optional[int]:
+    """The schema's own number for a size rule at a field path such as 'packet.gaps[0]', or None. The number comes from our
+    schema, never from the packet, so it is safe to log and to hand back."""
+    node = root
+    for part in path.split("."):
+        name, _, rest = part.partition("[")
+        node = (node or {}).get("properties", {}).get(name) if name else node
+        for _ in range(rest.count("]")):
+            node = (node or {}).get("items")
+    value = (node or {}).get(rule)
+    return value if isinstance(value, int) else None
+def safe_detail(message: str, limit: int = 5, root: Optional[dict] = None) -> str:
     """'<path>: <rule>' problems from the contracts helper, kept only if the path is a plain field path and the rule a known one.
-    A field name the model made up could hold any text, so an odd one becomes "(an undeclared field)" before it is logged."""
+    A field name the model made up could hold any text, so an odd one becomes "(an undeclared field)" before it is logged.
+    With the schema (root), a size rule also carries the schema's limit ('packet.gaps[0]: maxLength 200'): told only
+    "maxLength", the model wrote the same long gap again until it ran out of turns (sandbox gold run, December 2026)."""
     kept = []
     for problem in message.split("; ")[:limit]:
         path, _, rule = problem.rpartition(": ")
@@ -58,7 +74,8 @@ def safe_detail(message: str, limit: int = 5) -> str:
             continue
         if not _PATH.match(path):
             path = "(an undeclared field)"
-        kept.append(f"{path}: {rule}")
+        number = _schema_limit(root, path, rule) if rule in _SIZE_RULES else None
+        kept.append(f"{path}: {rule}" + (f" {number}" if number is not None else ""))
     return "; ".join(kept) or "the packet doesn't match the evidence_packet schema"
 @dataclass(frozen=True)
 class ScopeContext:
@@ -261,11 +278,12 @@ class LocalToolSet:
         return {"related": related}
     def _submit(self, arguments: dict) -> dict:
         """Check the packet's shape and keep it. Writes nothing and accepts nothing as true."""
+        wrapper = {"type": "object", "additionalProperties": False, "required": ["packet"],
+                   "properties": {"packet": schema("evidence_packet")}}
         try:
-            validate({"type": "object", "additionalProperties": False, "required": ["packet"],
-                      "properties": {"packet": schema("evidence_packet")}}, arguments)
+            validate(wrapper, arguments)
         except InvalidInput as problem:
-            raise ToolDenied("invalid_packet", safe_detail(str(problem))) from None
+            raise ToolDenied("invalid_packet", safe_detail(str(problem), root=wrapper)) from None
         if arguments["packet"]["criterion_id"] != self.scope.criterion_id:
             raise ToolDenied("invalid_packet", "packet.criterion_id: not this task's criterion")   # a packet about something else
         self.submitted = copy.deepcopy(arguments["packet"])

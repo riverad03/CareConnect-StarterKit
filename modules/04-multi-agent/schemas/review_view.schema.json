@@ -1,6 +1,6 @@
 {
   "title": "Review view (evidence investigation)",
-  "description": "What an authorized, assigned reviewer sees. It holds document text, so it is only ever returned after the reviewer's role and assignment have been checked on that very call. No patient reference, subject key or patient name is in it. A task with conflicting structured facts and no documents has an empty evidence list.",
+  "description": "What an authorized, assigned reviewer sees. It holds document text, so it is only ever returned after the reviewer's role and assignment have been checked on that very call. No patient reference, subject key or patient name is in it. A task with conflicting structured facts and no documents has an empty evidence list. A review for an unknown result (nothing found) has no evidence, says so in `notice`, and lists what was searched by tool name and call count.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -34,9 +34,10 @@
         "supports_true",
         "supports_false",
         "conflicting",
-        "facts_conflict"
+        "facts_conflict",
+        "unknown"
       ],
-      "description": "What the investigation proposes. facts_conflict: structured records disagree; no documents were searched."
+      "description": "What the investigation proposes. facts_conflict: structured records disagree; no documents were searched. unknown: nothing was found, or the search stopped at a limit; there is no evidence."
     },
     "review_version": {
       "type": "integer"
@@ -198,6 +199,40 @@
       "items": {
         "type": "string",
         "pattern": "^doc_[0-9a-f]{10}:[0-9]{1,6}:p[0-9]{1,4}$"
+      }
+    },
+    "notice": {
+      "type": "string",
+      "enum": [
+        "no document evidence found"
+      ],
+      "description": "Present for an unknown result: the reviewer is told, in these words, that no document supports any answer."
+    },
+    "searched": {
+      "type": "array",
+      "maxItems": 4,
+      "description": "Present for an unknown result: which read tools the investigator used and how many times. Names and counts only, never a query or a result.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tool",
+          "calls"
+        ],
+        "properties": {
+          "tool": {
+            "type": "string",
+            "enum": [
+              "search_patient_documents",
+              "read_document_passages",
+              "get_document_metadata",
+              "get_related_documents"
+            ]
+          },
+          "calls": {
+            "type": "integer"
+          }
+        }
       }
     }
   }

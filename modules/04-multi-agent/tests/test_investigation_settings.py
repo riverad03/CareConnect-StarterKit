@@ -11,9 +11,13 @@ def clean_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 def test_everything_is_off_by_default():
     assert Settings.from_env() == Settings(enabled=False, verifier_enabled=False, live_connectors_enabled=False, caps=Caps())
-def test_default_caps_are_the_briefs_demo_values():
-    assert CAP_DEFAULTS == {"tool_calls": 6, "model_turns": 4, "seconds": 45, "tokens": 20000}
-    assert Caps() == Caps(tool_calls=6, model_turns=4, seconds=45, tokens=20000)
+def test_default_caps_are_what_the_gold_set_needs():
+    assert CAP_DEFAULTS == {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}
+    assert Caps() == Caps(tool_calls=14, model_turns=10, seconds=45, tokens=70000)
+def test_model_turns_go_up_to_16_and_no_further():
+    assert Caps(model_turns=16).model_turns == 16
+    with pytest.raises(ValueError):
+        Caps(model_turns=17)
 @pytest.mark.parametrize("value", ["true", "TRUE", " True ", "1", "yes", "on"])
 def test_enabled_reads_a_clean_true(monkeypatch, value):
     monkeypatch.setenv("INVESTIGATION_ENABLED", value)

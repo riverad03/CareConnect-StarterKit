@@ -1,0 +1,97 @@
+"""The evidence investigation smoke test's own rules (no AWS): it only decides its own eval tasks, and it reads labels and wording right."""
+from __future__ import annotations
+import importlib.util
+import re
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+import pytest
+REPO = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("e_investigation", REPO / "scripts" / "release" / "e_investigation.py")
+smoke = importlib.util.module_from_spec(spec)
+sys.modules["e_investigation"] = smoke
+spec.loader.exec_module(smoke)
+@pytest.mark.parametrize("tenant", ["sandbox", "demo", "", "evaluation", "Eval-1", None])
+def test_it_refuses_to_decide_a_task_it_didnt_create(tenant):
+    with pytest.raises(PermissionError):
+        smoke.require_eval_task(SimpleNamespace(tenant=tenant))
+    with pytest.raises(PermissionError):
+        smoke.require_eval_task(None)
+def test_it_decides_its_own_eval_tasks():
+    smoke.require_eval_task(SimpleNamespace(tenant="eval-20261218120000-b"))
+def test_decide_checks_the_task_before_sending_anything():
+    sent = []
+    box = SimpleNamespace(tasks=SimpleNamespace(get=lambda t: SimpleNamespace(tenant="sandbox")),
+                          reviews=SimpleNamespace(get=lambda t: SimpleNamespace(version=1)))
+    original = smoke.http
+    smoke.http = lambda *a, **k: sent.append(a) or (200, {})
+    try:
+        with pytest.raises(PermissionError):
+            smoke.decide(box, "token", "tsk_" + "a" * 32, "accept_value", "true")
+    finally:
+        smoke.http = original
+    assert sent == []
+@pytest.mark.parametrize("label,expected", [("supports_true", ("REVIEW_PENDING", "supports_true")), ("supports_false", ("REVIEW_PENDING", "supports_false")),
+                                            ("conflicting", ("REVIEW_PENDING", "conflicting")), ("unknown", ("REVIEW_PENDING", "unknown"))])
+def test_every_label_should_reach_a_person_an_unknown_one_with_candidate_unknown(label, expected):
+    assert smoke.expected_outcome(label) == expected
+def test_the_labels_name_every_corpus_patient():
+    labels = smoke.labels_by_patient(REPO / "journey" / "careconnect-health")
+    assert set(labels) >= {"p1", "p2", "p3", "p4", "p5"} and labels["p1"] == "supports_true" and labels["p5"] == "unknown"
+@pytest.mark.parametrize("answer,problem", [
+    ({"status": "pending_review", "message": "Your request is approved."}, "a promise in the wording"),
+    ({"status": "pending_review", "message": "x", "determination": "required"}, "a determination while not final"),
+    ({"status": "unresolved", "message": "x", "case_offer": True}, "a case offered while not final"),
+    ({"status": "pending_review", "message": "A nurse will call you within 2 days."}, "a promise in the wording"),
+])
+def test_wording_problems_are_caught(answer, problem):
+    assert problem in smoke.wording_problems(answer)
+def test_the_packs_own_wording_has_no_problems():
+    messages = smoke.load_yaml(REPO / "journey" / "careconnect-health" / "steps" / "3-multi-agent.yaml")["investigation"]["messages"]
+    for message in messages.values():
+        assert smoke.wording_problems({"status": "pending_review", "message": message, "case_offer": False}) == []
+    assert smoke.wording_problems({"status": "final", "message": "ok", "determination": "required", "case_offer": True}) == []
+
+# ------------------------------------------------------------------ the gold set and its scoring
+def test_the_gold_set_is_well_formed_and_covers_every_answer():
+    gold = smoke.load_yaml(REPO / "journey" / "careconnect-health" / "evals" / "e-investigation-gold.yaml")
+    cases = gold["cases"]
+    assert len(cases) >= 15 and len({c["id"] for c in cases}) == len(cases)
+    assert {c["expected"] for c in cases} == {"supports_true", "supports_false", "conflicting", "unknown"}
+    for c in cases:
+        assert c["documents"] and c["why"]
+        for d in c["documents"]:
+            assert d["source_type"] in ("referral", "specialist_note", "progress_note", "lab_report") and len(str(d["date"])) == 10
+            assert not re.search(r"\b\d{3}[-.]\d{3}[-.]\d{4}\b", d["text"])                 # no phone numbers
+def test_gold_subjects_are_made_up_keys_one_per_case():
+    a, b = smoke.gold_subject("g01"), smoke.gold_subject("g02")
+    assert a != b and a.startswith("sk_") and len(a) == 35 and smoke.gold_subject("g01") == a
+@pytest.mark.parametrize("expected,state,candidate,model,result", [
+    ("supports_true", "REVIEW_PENDING", "supports_true", "supports_true", (True, True)),
+    ("supports_true", "UNRESOLVED", None, "supports_true", (False, True)),       # the model was right, provenance stopped it
+    ("unknown", "REVIEW_PENDING", "unknown", "supports_true", (True, False)),    # the model was wrong, but nothing citable survived: a person is asked
+    ("unknown", "UNRESOLVED", None, "unknown", (False, True)),                   # an unknown result that ended instead of reaching a person is wrong
+    ("supports_false", "UNRESOLVED", None, "unknown", (False, False)),
+])
+def test_scoring_separates_the_model_from_the_system(expected, state, candidate, model, result):
+    assert smoke.score(expected, state, candidate, model) == result
+def test_summary_counts_consistency_and_totals():
+    rows = [{"case": "g1", "expected": "unknown", "state": "REVIEW_PENDING", "candidate": "unknown", "model_said": "unknown", "stats": {"model_turns": 2, "tool_calls": 3}},
+            {"case": "g1", "expected": "unknown", "state": "REVIEW_PENDING", "candidate": "unknown", "model_said": "unknown", "stats": {"model_turns": 4, "tool_calls": 5}},
+            {"case": "g2", "expected": "supports_true", "state": "REVIEW_PENDING", "candidate": "supports_true", "model_said": "supports_true", "stats": {}},
+            {"case": "g2", "expected": "supports_true", "state": "UNRESOLVED", "candidate": None, "model_said": "unknown", "stats": {}}]
+    s = smoke.summarize(rows)
+    assert s["cases"]["g1"]["consistent"] and not s["cases"]["g2"]["consistent"] and s["cases"]["g1"]["turns"] == [2, 4]
+    assert s["totals"] == {"cases": 2, "runs": 4, "system_right": 3, "gave_up": 0, "model_right": 3, "consistent_cases": 1, "always_right_cases": 1}
+
+@pytest.mark.parametrize("assessment,stop,said", [("unknown", "cap_turns", "gave_up:cap_turns"), ("unknown", "model_error", "gave_up:model_error"),
+                                                  ("unknown", "no_results", "unknown"), ("supports_true", "packet_submitted", "supports_true")])
+def test_a_give_up_is_never_counted_as_the_models_unknown(assessment, stop, said):
+    assert smoke.model_answer(assessment, stop) == said
+    assert smoke.score("unknown", "REVIEW_PENDING", "unknown", smoke.model_answer(assessment, stop))[1] == (said == "unknown")
+def test_the_workitem_query_is_by_worktype_and_by_task_tag():
+    body = smoke.workitem_query("wt", "tsk_" + "a" * 32)
+    assert [(f["name"], f["values"]) for f in body["filters"]] == [("typeId", ["wt"]), ("externalTag", ["tsk_" + "a" * 32])]
+def test_the_workitem_check_is_not_run_when_genesys_cannot_be_asked():
+    assert smoke.workitem_exists(SimpleNamespace(env={}), "tsk_" + "a" * 32) is None
+    assert smoke.workitem_exists(SimpleNamespace(env={"ESCALATION_WORKTYPE_ID": "wt", "GENESYS_SECRET_ARN": "s", "GENESYS_REGION": "not-a-region"}), "t") is None

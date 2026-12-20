@@ -167,6 +167,10 @@ investigation:
   review:
     role_name: CareConnect PA Reviewer  # the Genesys Cloud role that may accept or reject evidence
     ttl_hours: 72                       # an open review expires, unresolved, after this
+  # Where an investigation that finds no answer goes (module 04): a review for the named reviewer, and a Genesys Cloud
+  # workitem in this queue (a module 01 queue key, organization.yaml). The AVA hands the patient to the same queue.
+  escalation:
+    queue: prior_auth_specialist
   # What the patient hears, by message ID. Fixed text; a model never writes it. Never a
   # promise of approval, coverage, payment, a follow-up or a time.
   messages:
@@ -178,14 +182,15 @@ investigation:
   ava:
     instructions:
       - Check whether a procedure needs approval in advance with check_prior_authorization, which now answers with a status. Say the message word for word and add nothing to it. Never say a procedure is approved, covered or paid for.
-      - If the status is pending_review, needs_info or unresolved, that is not an answer. Do not guess one. Do not say anyone will call or when anything will happen. Offer a person.
+      - If the status is pending_review, needs_info or unresolved, that is not an answer. Do not guess one. Do not say anyone will call or when anything will happen.
+      - If needs_person is true, say the message, say you are connecting them with a prior authorization specialist, and call request_handoff with the category prior_auth_review and a short note that gives only the task_id and the procedure. Never put symptoms or clinical details in the note. If needs_person is false and the status is pending_review, offer a person.
       - To ask again about an earlier check, use get_investigation_result with the task_id you were given earlier in this conversation. Never make a task_id up.
     check_tool:
       description: Check whether a procedure needs prior authorization under the verified patient's plan. The answer may be final, or it may say a review of documents is still needed.
-      output_instruction: Say the message word for word. If status is final and case_offer is true, ask whether they'd like a person from our team to follow up, and if they say yes, use prepare_case and then confirm_change. If status is pending_review, needs_info or unresolved, give the message and offer a person. If status is not_found or unavailable, apologize and offer a person.
+      output_instruction: Say the message word for word. If status is final and case_offer is true, ask whether they'd like a person from our team to follow up, and if they say yes, use prepare_case and then confirm_change. If needs_person is true, give the message and hand off with request_handoff, category prior_auth_review. Otherwise, if status is pending_review, give the message and offer a person. If status is not_found or unavailable, apologize and offer a person.
     result_tool:
       name: get_investigation_result
       description: Ask again about an earlier prior authorization check, using the task_id from its pending_review answer.
       input_instructions:
         - Use only a task_id that an earlier answer in this conversation gave you.
-      output_instruction: Say the message word for word. If the status is still pending_review, say so and offer a person. Never promise when it will be answered.
+      output_instruction: Say the message word for word. If needs_person is true, hand off with request_handoff, category prior_auth_review. If the status is still pending_review, say so and offer a person. Never promise when it will be answered.
