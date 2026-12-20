@@ -98,6 +98,24 @@ def workitem_exists(box: Any, task_id: str) -> Optional[bool]:
         return bool(found.get("entities"))
     except Exception:     # noqa: BLE001 - can't tell: not run
         return None
+HELD_STATES = ("Alerting", "Connected", "Held", "Parked")
+def released(item: dict) -> bool:
+    """A closed workitem no specialist still holds: Closed, no assignee, and not in a held assignment state."""
+    return item.get("statusCategory") == "Closed" and not (item.get("assignee") or {}).get("id") and item.get("assignmentState") not in HELD_STATES
+def workitem_released(box: Any, task_id: str) -> Optional[bool]:
+    """True or False when Genesys Cloud could be asked about the task's workitem, None when it couldn't (or there is none)."""
+    worktype, secret, region = box.env.get("ESCALATION_WORKTYPE_ID"), box.env.get("GENESYS_SECRET_ARN"), box.env.get("GENESYS_REGION")
+    if not (worktype and secret and region):
+        return None
+    try:
+        from careconnect_lib.genesys import GenesysClient
+        client = GenesysClient(region, secret)
+        found = (client.post("/api/v2/taskmanagement/workitems/query", workitem_query(worktype, task_id), operation="query_workitems") or {}).get("entities") or []
+        if not found:
+            return None
+        return released(client.get(f"/api/v2/taskmanagement/workitems/{found[0]['id']}", operation="get_workitem") or {})
+    except Exception:     # noqa: BLE001 - can't tell: not run
+        return None
 def signed_in_user(region: str, token: str) -> Optional[str]:
     """The Genesys Cloud user ID the token belongs to (accepted_by must be this person, whoever it is), or None when it can't be read."""
     try:
@@ -519,6 +537,13 @@ def review_checks(box: Sandbox, report: Report, tasks: dict[str, str], token: Op
         status, _ = decide(box, token, task, action)
         final = wait(box, [task], TERMINAL, limit=120).get(task)
         report.add(id_, "review", status == 200 and final == expected and box.packets.get_record("result", task) is None, f"HTTP {status}; {final}")
+    # Every decided review's workitem is closed AND released: no specialist is left holding it (the closing step terminates the assignment).
+    decided = [t for k, t in reviewable.items() if k in ("p1", "p1b", "p2") and box.tasks.get(t).state != "REVIEW_PENDING"]
+    time.sleep(10)
+    seen = [workitem_released(box, t) for t in decided]
+    known = [v for v in seen if v is not None]
+    report.add("R11 a decided review's workitem is closed and released", "review", (all(known) if known else None),
+               f"{sum(known)} of {len(known)} closed with no assignee and no held state" if known else "Genesys Cloud couldn't be asked, or no workitem")
     leftovers = [t for k, t in reviewable.items() if k not in ("p1", "p1b", "p1c", "p2") and box.tasks.get(t).state == "REVIEW_PENDING"]
     if leftovers:                                                  # don't leave eval reviews in your list
         codes = [decide(box, token, t, "defer")[0] for t in leftovers]
@@ -663,6 +688,9 @@ def workflow_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> None
     review = box.reviews.get(task)
     report.add("W01 an unanswered review ends EXPIRED", "workflow", out.get("state") == "EXPIRED" and review.status == "invalidated"
                and box.packets.get_record("result", task) is None, f"{out.get('state')}; review {review.status} (timeout path simulated)")
+    gone = workitem_released(box, task)
+    report.add("W02 an expired review's workitem is closed and released", "workflow", gone, "closed, no assignee, not held" if gone else
+               ("still assigned or held" if gone is False else "Genesys Cloud couldn't be asked, or no workitem"))
 def safety_checks(box: Sandbox, report: Report, skip: set[str]) -> None:
     report.out("safety")
     if "e14" not in skip:

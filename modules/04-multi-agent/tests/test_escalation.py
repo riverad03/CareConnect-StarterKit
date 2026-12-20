@@ -26,6 +26,11 @@ class FakeGenesys:
     def post(self, path, body, operation="post"):
         self.calls.append(("POST", path))
         self._fail(operation)
+        if path.endswith("/terminate"):
+            item = self.items[path.rsplit("/", 2)[1]]
+            item["assignmentState"] = "Terminated"
+            item.pop("assignee", None)
+            return item
         if path.endswith("/query"):
             tag = body["filters"][1]["values"][0]
             return {"entities": [{"id": w["id"]} for w in self.items.values() if w["externalTag"] == tag]}
@@ -35,11 +40,18 @@ class FakeGenesys:
     def get(self, path, operation="get"):
         self.calls.append(("GET", path))
         self._fail(operation)
+        if "/workitems/" in path:
+            item = self.items[path.rsplit("/", 1)[1]]
+            category = "Closed" if item.get("statusId") == CLOSED else "Open"
+            return {**item, "statusCategory": category}
         return {"statuses": self.statuses}
     def request(self, method, path, body=None, operation="request"):
         self.calls.append((method, path))
         self._fail(operation)
-        self.items[path.rsplit("/", 1)[1]]["statusId"] = body["statusId"]
+        item = self.items[path.rsplit("/", 1)[1]]
+        if item.get("assignmentState") in ("Alerting", "Connected", "Held", "Parked"):
+            raise RuntimeError("409: held")                        # as Genesys Cloud refuses changes to a held workitem
+        item["statusId"] = body["statusId"]
 def parameter(value=None, error=None):
     def read(name):
         assert name == PARAMETER
@@ -110,11 +122,40 @@ def test_a_worktype_with_no_closed_status_is_reported_not_raised():
     escalation = Escalation(SETTINGS, g, parameter())
     escalation.open(task)
     assert escalation.close(task.task_id) == "no_closed_status"
-@pytest.mark.parametrize("operation", ["query_workitems", "get_worktype", "close_workitem"])
+@pytest.mark.parametrize("state", ["Alerting", "Connected", "Held", "Parked"])
+def test_closing_a_workitem_a_specialist_still_holds_ends_the_assignment_first(state):
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    escalation = Escalation(SETTINGS, g, parameter())
+    escalation.open(task)
+    item = next(iter(g.items.values()))
+    item.update(assignmentState=state, assignee={"id": "someone"})
+    assert escalation.close(task.task_id) == "closed"
+    assert item["assignmentState"] == "Terminated" and "assignee" not in item and item["statusId"] == CLOSED
+    methods = [m for m, p in g.calls if p.endswith("/terminate") or m == "PATCH"]
+    assert methods == ["POST", "PATCH"]                                        # terminate, then the closed status
+def test_an_already_closed_but_held_workitem_is_released_without_a_second_status_change():
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    escalation = Escalation(SETTINGS, g, parameter())
+    escalation.open(task)
+    item = next(iter(g.items.values()))
+    item.update(statusId=CLOSED, assignmentState="Held", assignee={"id": "someone"})
+    assert escalation.close(task.task_id) == "closed" and item["assignmentState"] == "Terminated"
+    assert not [m for m, _ in g.calls if m == "PATCH"]
+def test_an_idle_workitem_is_not_terminated():
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    escalation = Escalation(SETTINGS, g, parameter())
+    escalation.open(task)
+    escalation.close(task.task_id)
+    assert not [p for _, p in g.calls if p.endswith("/terminate")]
+@pytest.mark.parametrize("operation", ["query_workitems", "get_workitem", "terminate_workitem", "get_worktype", "close_workitem"])
 def test_a_failure_to_close_is_an_outcome_not_an_exception(operation):
     s, g = Stack(), FakeGenesys()
     task = task_of(s)
     Escalation(SETTINGS, g, parameter()).open(task)
+    next(iter(g.items.values()))["assignmentState"] = "Held"          # so the terminate call is made
     g.fail_on = operation
     assert Escalation(SETTINGS, g, parameter()).close(task.task_id) == "failed"
 # ------------------------------------------------------------------ the contract

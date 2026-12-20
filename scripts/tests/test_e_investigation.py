@@ -71,6 +71,17 @@ def test_the_panel_wording_in_each_pack_matches_what_the_panel_reads():
         assert {"not_required", "required", "more_information_needed", "needs_info", "unresolved"} == set(panel["result_labels"])
         for text in [panel["anything_else"], *panel["result_labels"].values()]:
             assert smoke.wording_problems({"status": "final", "message": text, "case_offer": False, "determination": "required"}) == [], text
+@pytest.mark.parametrize("item,ok", [
+    ({"statusCategory": "Closed", "assignmentState": "Idle"}, True),
+    ({"statusCategory": "Closed", "assignmentState": "Terminated", "assignee": {}}, True),
+    ({"statusCategory": "Closed", "assignmentState": "Held"}, False),
+    ({"statusCategory": "Closed", "assignmentState": "Parked"}, False),
+    ({"statusCategory": "Closed", "assignmentState": "Connected", "assignee": {"id": "u1"}}, False),
+    ({"statusCategory": "Closed", "assignmentState": "Idle", "assignee": {"id": "u1"}}, False),
+    ({"statusCategory": "Open", "assignmentState": "Idle"}, False),
+])
+def test_a_closed_workitem_counts_as_released_only_with_no_assignee_and_no_held_state(item, ok):
+    assert smoke.released(item) is ok
 def test_the_panel_check_set_is_in_the_default_run():
     assert "panel" in smoke.AREAS
 # ------------------------------------------------------------------ the gold set and its scoring

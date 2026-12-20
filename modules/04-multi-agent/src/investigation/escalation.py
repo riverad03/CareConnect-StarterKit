@@ -10,7 +10,9 @@ Management workitem in the module's own workbin and worktype. This is where the 
   limits who may decide the review (any holder of the reviewer role can).
 - Idempotent: externalTag is the task ID, and the workitem is looked up by that tag before it is created (module 02's pattern).
 - Never blocking: nothing here raises. A failure is logged by outcome and class name only, and the review and the patient's answer
-  carry on. When the review is decided or expires, `close` sets a closed status on the workitem if one exists.
+  carry on. When the review is decided or expires, `close` ends the workitem's assignment if a person still holds it (terminate: an
+  interaction that is Alerting, Connected, Held or Parked), then sets a closed status. A status alone leaves the interaction with the
+  specialist, who is offered it again on every disconnect (found in the sandbox rehearsal, December 2026).
 Genesys Cloud calls are untested against a real org (tests use a scripted client). Treat this as unverified until it has run in a sandbox.
 """
 from __future__ import annotations
@@ -23,6 +25,7 @@ from . import observability  # noqa: F401  (registers the investigation log fiel
 from .schemas import schema
 from .store import Task
 WORKITEMS = "/api/v2/taskmanagement/workitems"
+HELD_STATES = ("Alerting", "Connected", "Held", "Parked")      # a person still holds the workitem (Genesys Cloud assignmentState)
 @dataclass(frozen=True)
 class EscalationSettings:
     queue_key: str                # the scenario pack's queue key ("" when the pack names none)
@@ -91,7 +94,8 @@ class Escalation:
                 return status["id"]
         return None
     def close(self, task_id: str) -> str:
-        """Set a closed status on the task's workitem, if there is one. Returns closed, none, no_closed_status, not_configured or failed."""
+        """End the task's workitem: release whoever holds it, then set a closed status.
+        Returns closed, none, no_closed_status, not_configured or failed."""
         if not self.settings.usable:
             return "not_configured"
         try:
@@ -99,6 +103,14 @@ class Escalation:
             if not workitem_id:
                 logs.info("escalation_close", outcome="none", task_id=task_id)
                 return "none"
+            item = self.genesys.get(f"{WORKITEMS}/{workitem_id}", operation="get_workitem") or {}
+            if item.get("assignmentState") in HELD_STATES:
+                # Only terminate ends a held assignment; a status change, an unassign or a delete is refused (409) while it is held.
+                self.genesys.post(f"{WORKITEMS}/{workitem_id}/terminate", {}, operation="terminate_workitem")
+                logs.info("escalation_close", outcome="terminated", task_id=task_id, workitem_id=workitem_id)
+            if item.get("statusCategory") == "Closed":
+                logs.info("escalation_close", outcome="closed", task_id=task_id, workitem_id=workitem_id)
+                return "closed"
             status_id = self._closed_status()
             if not status_id:
                 logs.warning("escalation_close", outcome="no_closed_status", task_id=task_id, workitem_id=workitem_id)
