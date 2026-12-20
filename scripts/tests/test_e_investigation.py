@@ -77,10 +77,12 @@ def test_the_panel_wording_in_each_pack_matches_what_the_panel_reads():
     ({"statusCategory": "Closed", "assignmentState": "Held"}, False),
     ({"statusCategory": "Closed", "assignmentState": "Parked"}, False),
     ({"statusCategory": "Closed", "assignmentState": "Connected", "assignee": {"id": "u1"}}, False),
-    ({"statusCategory": "Closed", "assignmentState": "Idle", "assignee": {"id": "u1"}}, False),
+    ({"statusCategory": "Closed", "assignmentState": "Terminated", "assignee": {"id": "u1"}}, True),
+    ({"statusCategory": "Closed", "assignmentState": "AcdStarted"}, False),
+    ({"statusCategory": "Closed", "assignmentState": "Disconnected"}, False),
     ({"statusCategory": "Open", "assignmentState": "Idle"}, False),
 ])
-def test_a_closed_workitem_counts_as_released_only_with_no_assignee_and_no_held_state(item, ok):
+def test_a_closed_workitem_counts_as_released_only_when_nobody_is_offered_or_holds_it(item, ok):
     assert smoke.released(item) is ok
 def test_the_panel_check_set_is_in_the_default_run():
     assert "panel" in smoke.AREAS

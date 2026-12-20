@@ -201,7 +201,7 @@ Spikes: `build/review-panel/spikes.md` (widget filter value `webmessaging`; `cus
 - [x] **9.6 The panel.** `web/` (TypeScript, React, Vite): PKCE sign-in, evidence view, decisions with rationale, already decided, result and fixed wording, Send or Copy. 23 tests.
 - [x] **9.7 Infrastructure.** `infra/investigation_panel.tf`: KMS key, bucket, CloudFront with origin access control, `config.json`, PKCE OAuth client, group, Interaction Widget, EventBridge integration, bus, rule, target; CORS on the review API; the `chatend` function and its role.
 - [x] **9.8 Parameters, preflight, tests.** `investigation.panel_member_ids`, `genesys.org_id` in the manifest, preflight permissions; module tests, `test_panel_infra.py`, `scripts/tests`, and the smoke test's `panel` area plus `needs_person` on the first answer (P10).
-- [x] **9.10 Closing releases the workitem.** `escalation.close` terminates an Alerting, Connected, Held or Parked assignment, then sets the closed status (the rehearsal found closed test workitems still held by the preferred agent). Tests in `test_escalation.py`; smoke checks R11 and W02.
+- [x] **9.10 Closing releases the workitem.** `escalation.close` terminates an AcdStarted, Alerting, Connected, Held, Parked or Disconnected assignment, then sets the closed status (the rehearsal found closed test workitems still held by the preferred agent). Tests in `test_escalation.py`; smoke checks R11 and W02.
 - [ ] **9.9 Open: sandbox run and rehearsal.** Apply modules 04 and 03; smoke and gold; a live rehearsal with the specialist (including Send to patient, which needs the messaging permission).
 ## Task-to-test map
 

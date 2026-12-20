@@ -49,7 +49,7 @@ class FakeGenesys:
         self.calls.append((method, path))
         self._fail(operation)
         item = self.items[path.rsplit("/", 1)[1]]
-        if item.get("assignmentState") in ("Alerting", "Connected", "Held", "Parked"):
+        if item.get("assignmentState") in ("AcdStarted", "Alerting", "Connected", "Held", "Parked", "Disconnected"):
             raise RuntimeError("409: held")                        # as Genesys Cloud refuses changes to a held workitem
         item["statusId"] = body["statusId"]
 def parameter(value=None, error=None):
@@ -122,7 +122,7 @@ def test_a_worktype_with_no_closed_status_is_reported_not_raised():
     escalation = Escalation(SETTINGS, g, parameter())
     escalation.open(task)
     assert escalation.close(task.task_id) == "no_closed_status"
-@pytest.mark.parametrize("state", ["Alerting", "Connected", "Held", "Parked"])
+@pytest.mark.parametrize("state", ["AcdStarted", "Alerting", "Connected", "Held", "Parked", "Disconnected"])
 def test_closing_a_workitem_a_specialist_still_holds_ends_the_assignment_first(state):
     s, g = Stack(), FakeGenesys()
     task = task_of(s)

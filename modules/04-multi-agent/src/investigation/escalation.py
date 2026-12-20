@@ -10,8 +10,8 @@ Management workitem in the module's own workbin and worktype. This is where the 
   limits who may decide the review (any holder of the reviewer role can).
 - Idempotent: externalTag is the task ID, and the workitem is looked up by that tag before it is created (module 02's pattern).
 - Never blocking: nothing here raises. A failure is logged by outcome and class name only, and the review and the patient's answer
-  carry on. When the review is decided or expires, `close` ends the workitem's assignment if a person still holds it (terminate: an
-  interaction that is Alerting, Connected, Held or Parked), then sets a closed status. A status alone leaves the interaction with the
+  carry on. When the review is decided or expires, `close` ends the workitem's assignment if ACD is still offering it or a person
+  still holds it (terminate: AcdStarted, Alerting, Connected, Held, Parked or Disconnected), then sets a closed status. A status alone leaves the interaction with the
   specialist, who is offered it again on every disconnect (found in the sandbox rehearsal, December 2026).
 Genesys Cloud calls are untested against a real org (tests use a scripted client). Treat this as unverified until it has run in a sandbox.
 """
@@ -25,7 +25,9 @@ from . import observability  # noqa: F401  (registers the investigation log fiel
 from .schemas import schema
 from .store import Task
 WORKITEMS = "/api/v2/taskmanagement/workitems"
-HELD_STATES = ("Alerting", "Connected", "Held", "Parked")      # a person still holds the workitem (Genesys Cloud assignmentState)
+# A person holds the workitem, or ACD is still offering it (Genesys Cloud assignmentState). Terminate ends any of these; a closed status alone
+# doesn't: the sandbox rehearsal found closed workitems still queued (AcdStarted, offered on every disconnect) and held (December 2026).
+HELD_STATES = ("AcdStarted", "Alerting", "Connected", "Held", "Parked", "Disconnected")
 @dataclass(frozen=True)
 class EscalationSettings:
     queue_key: str                # the scenario pack's queue key ("" when the pack names none)

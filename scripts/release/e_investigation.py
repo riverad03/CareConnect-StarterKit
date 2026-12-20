@@ -98,10 +98,10 @@ def workitem_exists(box: Any, task_id: str) -> Optional[bool]:
         return bool(found.get("entities"))
     except Exception:     # noqa: BLE001 - can't tell: not run
         return None
-HELD_STATES = ("Alerting", "Connected", "Held", "Parked")
+HELD_STATES = ("AcdStarted", "Alerting", "Connected", "Held", "Parked", "Disconnected")
 def released(item: dict) -> bool:
-    """A closed workitem no specialist still holds: Closed, no assignee, and not in a held assignment state."""
-    return item.get("statusCategory") == "Closed" and not (item.get("assignee") or {}).get("id") and item.get("assignmentState") not in HELD_STATES
+    """A closed workitem nobody is offered or holds: Closed, and Idle or Terminated (a terminated item may still name its last assignee)."""
+    return item.get("statusCategory") == "Closed" and item.get("assignmentState") not in HELD_STATES and bool(item.get("assignmentState") in ("Idle", "Terminated") or not (item.get("assignee") or {}).get("id"))
 def workitem_released(box: Any, task_id: str) -> Optional[bool]:
     """True or False when Genesys Cloud could be asked about the task's workitem, None when it couldn't (or there is none)."""
     worktype, secret, region = box.env.get("ESCALATION_WORKTYPE_ID"), box.env.get("GENESYS_SECRET_ARN"), box.env.get("GENESYS_REGION")
@@ -543,7 +543,7 @@ def review_checks(box: Sandbox, report: Report, tasks: dict[str, str], token: Op
     seen = [workitem_released(box, t) for t in decided]
     known = [v for v in seen if v is not None]
     report.add("R11 a decided review's workitem is closed and released", "review", (all(known) if known else None),
-               f"{sum(known)} of {len(known)} closed with no assignee and no held state" if known else "Genesys Cloud couldn't be asked, or no workitem")
+               f"{sum(known)} of {len(known)} closed and not offered or held" if known else "Genesys Cloud couldn't be asked, or no workitem")
     leftovers = [t for k, t in reviewable.items() if k not in ("p1", "p1b", "p1c", "p2") and box.tasks.get(t).state == "REVIEW_PENDING"]
     if leftovers:                                                  # don't leave eval reviews in your list
         codes = [decide(box, token, t, "defer")[0] for t in leftovers]
