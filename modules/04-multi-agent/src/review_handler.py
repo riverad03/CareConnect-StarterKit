@@ -1,9 +1,8 @@
 """The review API over HTTP (API Gateway HTTP API, payload format 2.0). Thin: parse, call ReviewApi, map the refusal to a status.
-    GET  /reviews                      the caller's assigned reviews
-    GET  /reviews/{task_id}            one review, with the evidence (protected text, shown to the assigned reviewer only)
+    GET  /reviews                      the open reviews (any holder of the reviewer role)
+    GET  /reviews/{task_id}            one review, with the evidence (protected text, shown only to a holder of the reviewer role)
     POST /reviews/{task_id}/decision   accept_value, reject_candidate, request_information or defer
-The caller presents a Genesys Cloud access token as "Authorization: Bearer ...". Who they are, their roles and whether the
-review is theirs are all decided by ReviewApi, on every call. Nothing here logs a body, a header or a token.
+The caller presents a Genesys Cloud access token as "Authorization: Bearer ...". Who they are, their roles are all decided by ReviewApi, on every call. Nothing here logs a body, a header or a token.
 """
 from __future__ import annotations
 import json
@@ -31,7 +30,7 @@ def handle(event: Any, api: Any) -> dict:
     token = _token(event)
     try:
         if method == "GET" and path == "/reviews":
-            return _reply(200, {"reviews": api.list_assigned(token)})
+            return _reply(200, {"reviews": api.list_open(token)})
         match = re.match(r"^/reviews/([^/]+)(/decision)?$", path)
         if not match or not _TASK.match(match.group(1)):
             return _reply(404, {"error": "not_found"})

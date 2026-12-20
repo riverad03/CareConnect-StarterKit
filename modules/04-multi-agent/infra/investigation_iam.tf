@@ -290,13 +290,13 @@ data "aws_iam_policy_document" "investigation_review" {
   #checkov:skip=CKV_AWS_111:See CKV_AWS_356.
   count = local.inv ? 1 : 0
   statement {
-    sid       = "RecordDecisionsAndListAssigned"
+    sid       = "RecordDecisionsAndListOpen"
     effect    = "Allow"
-    actions   = concat(local.table_read, local.table_write, ["dynamodb:Scan"]) # Scan: the demo lists a reviewer's open reviews by filtering the table
+    actions   = concat(local.table_read, local.table_write, ["dynamodb:Scan"]) # Scan: the demo lists the open reviews by filtering the table
     resources = [aws_dynamodb_table.investigation[0].arn]
   }
   statement {
-    sid       = "ShowTheEvidenceToTheAssignedReviewer"
+    sid       = "ShowTheEvidenceToAReviewer"
     effect    = "Allow"
     actions   = ["s3:GetObject"]
     resources = [local.inv_s3.documents, local.inv_s3.packets, local.inv_s3.traces]

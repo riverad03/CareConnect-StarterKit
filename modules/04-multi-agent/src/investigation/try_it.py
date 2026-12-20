@@ -5,14 +5,14 @@ Run from the module folder after applying module 04 with investigation.enabled a
 Commands:
     check  --verify-file F [--procedure-id ID]   verify through module 08, then ask the bridge's version 2 route, as the AVA's tool would
     result --verify-file F --task-id T           ask again about a check (needs a fresh verification of the same patient)
-    reviews                                      the reviews assigned to you
+    reviews                                      the open reviews
     view   --task-id T                           one review, with its evidence (synthetic document text, shown only to you)
     decide --task-id T --action A [--value true|false] [--rationale TEXT]
                                                  accept_value, reject_candidate, request_information or defer
 The patient side (check, result) uses the same verification and shared key as bridge.try_it, and prints the status, the fixed
 message's ID and the task ID, never the patient_ref or the key. The reviewer side reads your Genesys Cloud access token from the
 environment variable GENESYS_REVIEWER_TOKEN (never from a file or an argument, and never printed): the review API resolves it with
-Genesys Cloud and requires the scenario's reviewer role and the assignment on every call.
+Genesys Cloud and requires the scenario's reviewer role on every call.
 """
 from __future__ import annotations
 import argparse
@@ -107,7 +107,7 @@ def run(args: argparse.Namespace, session: Any = None, out: Callable[[str], None
             out(f"{r.get('task_id')}  criterion {r.get('criterion_id')}  candidate {r.get('candidate')}  verifier {r.get('verifier_status')}  "
                 f"review v{r.get('review_version')}")
         if not body.get("reviews"):
-            out("no reviews assigned to you")
+            out("no open reviews")
         return 0
     if args.command == "view":
         status, body = _review_api(session, args.deployment, "GET", f"/reviews/{args.task_id}", opener=opener)

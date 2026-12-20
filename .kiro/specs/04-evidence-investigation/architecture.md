@@ -19,7 +19,7 @@ flowchart LR
     Q[["Queue: CareConnect<br/>Prior Authorization Specialist"]]
     WB["Workbin + worktype<br/>CareConnect evidence review"]
     SPEC(["Prior auth specialist<br/>On Queue"])
-    NURSE(["Nurse reviewer<br/>CareConnect PA Reviewer role"])
+    NURSE(["Prior authorization reviewer<br/>CareConnect PA Reviewer role<br/>works the Prior Authorization Specialist queue"])
     PAT --> FD --> AVA
     AVA --> DA
     AVA -->|"needs_person = true"| HO --> Q
@@ -81,8 +81,8 @@ flowchart LR
   BED --> AUD
   ADV --> PROV
   ADV --> VER --> EG
-  ADV -->|"review for the named reviewer"| DDB
-  ADV -->|"unknown result: workitem<br/>(fixed words + IDs)"| WB
+  ADV -->|"review, unassigned: it belongs to the queue"| DDB
+  ADV -->|"every review: workitem<br/>(fixed words + IDs)"| WB
   ADV -.->|"queue key lookup"| SSM
   ADV -.->|"OAuth"| SEC
   SFN --> WAIT
@@ -109,7 +109,7 @@ sequenceDiagram
   participant EHR as Module 08
   participant SFN as Step Functions
   participant INV as Investigator (AgentCore)
-  participant N as Nurse reviewer
+  participant N as PA reviewer (holds the reviewer role)
   participant PA as PA agent (rules)
   participant Q as PA Specialist queue
 
@@ -128,7 +128,8 @@ sequenceDiagram
     INV-->>SFN: evidence packet (cited passages)
     Note over SFN: provenance checks, optional verifier
     alt evidence found
-      SFN->>N: review (candidate + cited evidence)
+      SFN->>N: review (candidate + cited evidence), open to any role holder
+      SFN->>Q: workitem (task, criterion, procedure IDs)
       N->>SFN: accept / reject / more info / defer
       SFN->>SFN: recheck (subject, plan, rules, evidence, role)
       SFN->>PA: unchanged v1 request with the accepted fact
@@ -148,5 +149,5 @@ sequenceDiagram
 ## Notes
 - Quarantined packets (a document tried to give instructions) and invalid evidence end `UNRESOLVED` and are never reviewed.
 - Accepting a value on an unknown review is recorded as `accepted_without_document_evidence`.
-- The nurse decides from the command line (`investigation.reviewer_login`, then `try_it view` / `decide`); there is no Genesys screen for the review yet (module 09's panel isn't built). The workitem is the Genesys-visible part.
+- A prior authorization reviewer (any holder of the reviewer role) decides from the command line (`investigation.reviewer_login`, then `try_it view` / `decide`); there is no Genesys screen for the review yet (module 09's panel isn't built). The workitem is the Genesys-visible part.
 - Live connectors (`investigation.live_connectors_enabled`) are on in the sandbox: the investigator reaches documents only through the gateway. Off, the same four tools run inside the investigator.

@@ -95,3 +95,5 @@ def test_the_workitem_query_is_by_worktype_and_by_task_tag():
 def test_the_workitem_check_is_not_run_when_genesys_cannot_be_asked():
     assert smoke.workitem_exists(SimpleNamespace(env={}), "tsk_" + "a" * 32) is None
     assert smoke.workitem_exists(SimpleNamespace(env={"ESCALATION_WORKTYPE_ID": "wt", "GENESYS_SECRET_ARN": "s", "GENESYS_REGION": "not-a-region"}), "t") is None
+def test_the_signed_in_user_is_none_when_it_cannot_be_read():
+    assert smoke.signed_in_user("not-a-region", "a-token-value") is None

@@ -107,7 +107,7 @@ def admit(built):
     return task_id
 def test_the_environment_builds_a_working_stack(built):
     assert built.pipeline.reviewer_role == ROLE and built.pipeline.review_ttl == 72 * 3600 and built.pipeline.policy_version
-    assert built.pipeline.assigner(None) == NURSE
+    assert built.workflow.escalation.settings.preferred_agent_id == NURSE            # only the workitem's preferred agent, never who may decide
 def test_a_whole_story_through_the_handlers_over_dynamodb_and_s3(built):
     task_id = admit(built)
     assert workflow_handlers.advance_handler({"task_id": task_id}) == {"task_id": task_id, "state": "REVIEW_PENDING"}

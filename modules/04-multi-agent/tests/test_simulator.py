@@ -17,11 +17,11 @@ def test_list_shows_what_is_assigned_with_a_masked_reference():
     run(simulator, "list")
     assert len(out) == 1 and out[0].startswith("1. ") and "fact_one" in out[0] and "proposed: supports_true" in out[0] and "verifier: supported" in out[0]
     assert task.task_id not in out[0]
-def test_nothing_assigned_says_so():
+def test_no_open_reviews_says_so():
     s = Stack()
     simulator, out = sim(s)
     run(simulator, "list")
-    assert out == ["nothing is assigned to you."]
+    assert out == ["no open reviews."]
 def test_view_shows_the_passage_with_the_cited_span_marked_and_ai_text_labeled():
     s = Stack()
     s.ask(script_confirmed)
@@ -87,7 +87,7 @@ def test_a_review_that_changed_since_it_was_viewed_is_refused_not_overwritten():
     task = s.ask(script_confirmed).task
     simulator, out = sim(s)
     run(simulator, "list", "view 1")
-    s.reviews.assign(task.task_id, expected_version=1, assigned_to="11111111-2222-4333-8444-555555555555")       # it moved under the reviewer
+    s.reviews.assign(task.task_id, expected_version=1, assigned_to="11111111-2222-4333-8444-555555555555")       # it changed under the reviewer (version 2)
     run(simulator, "accept true because")
     assert out[-1] == "refused: stale_review" and s.reviews.get(task.task_id).status == "pending"
 @pytest.mark.parametrize("command", ["accept", "accept maybe because", "accept true", "accept true   ", "accept false"])

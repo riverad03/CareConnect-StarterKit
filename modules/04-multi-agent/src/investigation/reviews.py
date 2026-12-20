@@ -1,5 +1,5 @@
 """The review store: one review per task, changed only by conditional writes.
-A review is the human step the investigation can't skip. It records who may decide, what they decided and when,
+A review is the human step the investigation can't skip. It records what a person decided and when,
 and which version of the review they decided on. Rules it keeps, in memory and on DynamoDB alike:
 - A decision applies only to the review version the reviewer was shown (`expected_version`) and only while the
   review is pending. A second approval, or a decision made on stale information, loses and changes nothing.
@@ -26,7 +26,7 @@ class Review:
     task_id: str
     version: int
     status: str                       # pending | decided | invalidated
-    assigned_to: Optional[str]        # a Genesys Cloud user ID (a staff ID, not a patient's)
+    assigned_to: Optional[str]        # unused by the pipeline (reviews belong to the queue); kept so older items still read
     criterion_id: str
     policy_version: str
     candidate: str                    # supports_true | supports_false | conflicting | facts_conflict | unknown (nothing found: no evidence)
@@ -46,7 +46,7 @@ class ReviewStore(Protocol):
     def decide(self, task_id: str, *, expected_version: int, action: str, value: Optional[str], reviewer_id: str, now: datetime) -> Review: ...
     def invalidate(self, task_id: str, *, expected_version: int, reason_code: str, now: datetime) -> Review: ...
     def assign(self, task_id: str, *, expected_version: int, assigned_to: str) -> Review: ...
-    def list_assigned(self, user_id: str) -> list[Review]: ...
+    def list_open(self) -> list[Review]: ...
 def check_decision(action: str, value: Optional[str]) -> None:
     """A value goes with accept_value and with nothing else."""
     if action not in ACTIONS:
@@ -90,8 +90,8 @@ class MemoryReviewStore:
         review = self._pending(task_id, expected_version)
         self._reviews[task_id] = replace(review, version=review.version + 1, assigned_to=assigned_to)
         return self._reviews[task_id]
-    def list_assigned(self, user_id):
-        return [r for r in self._reviews.values() if r.status == "pending" and r.assigned_to == user_id]
+    def list_open(self):
+        return [r for r in self._reviews.values() if r.status == "pending"]
 # ----------------------------------------------------------------------------- DynamoDB
 class DynamoReviewStore:
     def __init__(self, table_name: str, client: Any = None):
@@ -110,7 +110,9 @@ class DynamoReviewStore:
     def _review(self, item: dict) -> Review:
         raw = {k: self._de.deserialize(v) for k, v in item.items()}
         names = set(Review.__dataclass_fields__)
-        return Review(**{k: (int(v) if k in ("version", "expires_at") else v) for k, v in raw.items() if k in names})
+        fields = {k: (int(v) if k in ("version", "expires_at") else v) for k, v in raw.items() if k in names}
+        fields.setdefault("assigned_to", None)           # a review belongs to the queue: no assignee, so the item has no such attribute
+        return Review(**fields)
     def get(self, task_id):
         response = self.client.get_item(TableName=self.table, Key=self._enc({"pk": f"TASK#{task_id}", "sk": "REVIEW"}), ConsistentRead=True)
         return self._review(response["Item"]) if "Item" in response else None
@@ -160,13 +162,13 @@ class DynamoReviewStore:
         return self._update(task_id, expected_version, ("pending", "decided"), {"status": "invalidated", "invalid_reason": reason_code})
     def assign(self, task_id, *, expected_version, assigned_to):
         return self._update(task_id, expected_version, ("pending",), {"assigned_to": assigned_to})
-    def list_assigned(self, user_id):
-        """A scan, fine for a demo table. A real deployment would add an index on assigned_to (see the infrastructure plan)."""
+    def list_open(self):
+        """A scan, fine for a demo table. A real deployment would add an index on status."""
         found, start = [], None
         while True:
-            args: dict = {"TableName": self.table, "FilterExpression": "sk = :sk AND #st = :pending AND assigned_to = :u",
+            args: dict = {"TableName": self.table, "FilterExpression": "sk = :sk AND #st = :pending",
                           "ExpressionAttributeNames": {"#st": "status"},
-                          "ExpressionAttributeValues": self._vals(sk="REVIEW", pending="pending", u=user_id)}
+                          "ExpressionAttributeValues": self._vals(sk="REVIEW", pending="pending")}
             if start:
                 args["ExclusiveStartKey"] = start
             response = self.client.scan(**args)

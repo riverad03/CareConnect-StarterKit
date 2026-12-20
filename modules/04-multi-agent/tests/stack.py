@@ -88,7 +88,7 @@ class StaticFacts:
         self.asked += 1
         return self.value
 class Stack:
-    def __init__(self, *, verifier_enabled=True, verifier_reply=None, assign=NURSE, specialist=None):
+    def __init__(self, *, verifier_enabled=True, verifier_reply=None, specialist=None):
         self.now = NOW
         self.counters = Counters()
         self.tasks, self.reviews, self.packets = MemoryTaskStore(), MemoryReviewStore(), MemoryPacketStore()
@@ -112,8 +112,7 @@ class Stack:
         self.pipeline = Pipeline(engine=self.engine, store=self.tasks, documents=self.documents, packets=self.packets, reviews=self.reviews,
                                  roles=self.roles, coordinator=self.coordinator, verifier=self.verifier, facts=self.facts,
                                  specialist=self._specialist(specialist or real_specialist), invoke_runtime=lambda task_id: runtime_app.investigate({"task_id": task_id}, self.runtime_deps),
-                                 clock=lambda: self.now, policy_version="v1.abc", reviewer_role=ROLE, review_ttl_seconds=72 * 3600,
-                                 assigner=lambda task: assign)
+                                 clock=lambda: self.now, policy_version="v1.abc", reviewer_role=ROLE, review_ttl_seconds=72 * 3600)
         self.api = ReviewApi(reviews=self.reviews, tasks=self.tasks, packets=self.packets, roles=self.roles, reviewer_role=ROLE, ai_label="AI-generated:",
                              clock=lambda: self.now, audit=self.audit, after_decision=self.pipeline.resume)
     def _specialist(self, fn):

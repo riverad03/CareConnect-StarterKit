@@ -62,10 +62,10 @@ class Pipeline:
     def __init__(self, *, engine: Engine, store: TaskStore, documents: DocumentStore, packets: PacketStore, reviews: ReviewStore,
                  roles: RoleLookup, coordinator: Coordinator, verifier: Any, facts: FactsSource, specialist: Callable[[dict], dict],
                  invoke_runtime: Callable[[str], dict], clock: Callable[[], datetime], policy_version: str, reviewer_role: str,
-                 review_ttl_seconds: int, assigner: Callable[[Task], Optional[str]] = lambda task: None):
+                 review_ttl_seconds: int):
         self.engine, self.store, self.documents, self.packets, self.reviews, self.roles = engine, store, documents, packets, reviews, roles
         self.coordinator, self.verifier, self.facts, self.specialist, self.invoke_runtime = coordinator, verifier, facts, specialist, invoke_runtime
-        self.clock, self.policy_version, self.reviewer_role, self.review_ttl, self.assigner = clock, policy_version, reviewer_role, review_ttl_seconds, assigner
+        self.clock, self.policy_version, self.reviewer_role, self.review_ttl = clock, policy_version, reviewer_role, review_ttl_seconds
     # ------------------------------------------------------------------ helpers
     def _criterion(self, task: Task) -> Criterion:
         for c in self.coordinator.criteria:
@@ -78,7 +78,7 @@ class Pipeline:
         criterion = self._criterion(task)
         return validate_packet(packet, self._scope(task, criterion), self.documents, now=self.clock(), freshness_days=criterion.freshness_days)
     def _new_review(self, task: Task, candidate: str, evidence_hash_value: str, verifier_status: str):
-        return self.reviews.create(task_id=task.task_id, assigned_to=self.assigner(task), criterion_id=task.criterion_id, policy_version=task.policy_version,
+        return self.reviews.create(task_id=task.task_id, assigned_to=None, criterion_id=task.criterion_id, policy_version=task.policy_version,
                                    candidate=candidate, evidence_hash=evidence_hash_value, verifier_status=verifier_status, now=self.clock(),
                                    ttl_seconds=self.review_ttl)
     def _note(self, task_id: str, entry: dict) -> None:

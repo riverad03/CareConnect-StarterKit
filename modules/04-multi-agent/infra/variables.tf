@@ -48,7 +48,7 @@ variable "investigation_live_connectors_enabled" {
   default     = false
 }
 variable "investigation_reviewer_user_id" {
-  description = "The Genesys Cloud user ID of the person who reviews evidence (a staff ID, not patient data). null: reviews stay unassigned and nobody can decide them."
+  description = "Optional. A Genesys Cloud user ID (a staff ID, not patient data) used only as the review workitem's preferred agent. It never limits who can decide: any holder of the scenario's reviewer role can. null: no preferred agent."
   type        = string
   default     = null
   validation {

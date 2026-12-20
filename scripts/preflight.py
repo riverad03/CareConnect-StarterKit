@@ -458,18 +458,17 @@ def check_genesys(chosen: list[str], manifests: dict[str, dict], params: dict, e
     return results + check_features(genesys, needed_features) + check_roles(genesys, needed_permissions)
 # --------------------------------------------------------------------------- CLI
 def check_investigation(chosen: list[str], params: dict) -> list[Result]:
-    """Module 04's evidence investigation is on by default, and module 04's Terraform refuses it without a named reviewer.
-    Say so here, before any apply. Reads the parameters file only."""
+    """Module 04's evidence investigation is on by default. Reviews go to the queue and any holder of the reviewer role decides,
+    so no named reviewer is needed. Reads the parameters file only."""
     if "04-multi-agent" not in chosen:
         return []
     investigation = params.get("investigation") or {}
     if not investigation.get("enabled"):
         return [Result("Evidence investigation", "pass", "off (investigation.enabled: false)")]
-    if not investigation.get("reviewer_user_id"):
-        return [Result("Evidence investigation", "fail", "on (the default), but investigation.reviewer_user_id is null, so module 04's "
-                       "apply would stop", "set investigation.reviewer_user_id to the Genesys Cloud user ID of a person who holds "
-                       "the pack's reviewer role, or set investigation.enabled: false")]
-    return [Result("Evidence investigation", "pass", "on, with a named reviewer")]
+    if investigation.get("reviewer_user_id"):
+        return [Result("Evidence investigation", "pass", "on; reviews go to the queue, any holder of the reviewer role decides "
+                                                         "(reviewer_user_id is only the workitem's preferred agent)")]
+    return [Result("Evidence investigation", "pass", "reviews go to the queue; any holder of the reviewer role decides")]
 def run(args, session=None, runner: Runner = _run, transport: Transport = _urllib,
         env: Optional[dict[str, str]] = None, node_finder: Optional[Callable[[], Optional[Path]]] = None,
         out: Callable[[str], None] = print, default_region: Callable[[], Optional[str]] = configured_region) -> int:

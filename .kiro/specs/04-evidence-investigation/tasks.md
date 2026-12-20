@@ -4,7 +4,7 @@
 
 ## Decisions applied
 - Step Functions Standard owns orchestration. Infra extends `modules/04-multi-agent/infra/`.
-- Reviewer identity is a Genesys Cloud role. Criterion scope is `knee_osteoarthritis` on Silver knee MRI only.
+- Reviewer identity is a Genesys Cloud role (any holder decides; reviews belong to the queue, Phase 8). Criterion scope is `knee_osteoarthritis` on Silver knee MRI only.
 - The investigator runs in a **second AgentCore Runtime** (Option A).
 - **M08 `get_coverage_facts_v2` is approved** (additive, direct-invocation only; v1 unchanged).
 
@@ -182,6 +182,15 @@ Written and unit-tested; not applied and not run against Genesys Cloud (the main
 - [x] **7.3 `needs_person`.** `responses.py`, `bridge_v2.py` (`Context.reviews`), `investigation_response.schema.json` (required), module 03's `InvestigationCheckResult` type and README.
 - [x] **7.4 Tests.** `tests/test_escalation.py` (new), `test_pipeline.py`, `test_bridge_v2.py`, `test_responses.py`, `test_investigation_infra.py`, `test_wiring.py`; `scripts/tests` for preflight, params and `e_investigation`. `scripts/release/e_investigation.py`: an unknown label now reaches `REVIEW_PENDING` with candidate `unknown`; new `E-esc` checks (the workitem check is NOT RUN when Genesys Cloud can't be asked).
 - [ ] **7.5 Open: sandbox run.** Apply 12, 08, 04, 03, 01 and run the smoke test. The Task Management calls (create with `queueId`, PATCH `statusId`, read the worktype's statuses) are unverified against a real org.
+---
+## Phase 8: One reviewer role (R16)
+One prior authorization reviewer role replaces the named nurse reviewer and the separate specialist. Reviews belong to the Prior Authorization Specialist queue and any holder of the reviewer role decides. Written and unit-tested; the sandbox deploy and smoke test are the last items.
+- [x] **8.1 Role-based review API.** `review_api.py`: `list_open` (was `list_assigned`), `view` and `decide` check only the reviewer role, on every call, and fail closed. The `assigned_to == caller` check is gone. Reviews are created unassigned (`pipeline.py`, `wiring.py`; no assigner). `reviews.list_open`. The DynamoDB reader treats a missing `assigned_to` as none. Optimistic versioning is unchanged, so two reviewers racing give one winner. `accepted_by` and `decided_by` keep the deciding user's ID.
+- [x] **8.2 A workitem for every review.** `workflow._open_workitem` opens one for any pending review; the name is `Evidence review` or `Evidence review: no document evidence` plus the task ID. `needs_person` is unchanged (true only for unknown, unresolved, failed or expired). The workitem is closed on decision or expiry for every review.
+- [x] **8.3 `investigation.reviewer_user_id` is optional.** When set it is the workitem's `preferredAgentIds` and never limits who decides. `main.tf` no longer requires it (the `genesys_region` requirement stays); preflight passes with "reviews go to the queue; any holder of the reviewer role decides". `params/schema.json`, `example.yaml`, `README.md`, `variables.tf` updated.
+- [x] **8.4 Words.** "Nurse reviewer" becomes "prior authorization reviewer" in the module 04 README and diagram, these spec files, RUNBOOK 5.3.1, `params/README.md`, `AGENTS.md`, the root README, the health pack's demo script and `BUSINESS_INTENT.md` (Step 3).
+- [x] **8.5 Tests.** `test_review_api.py` (any role holder lists, views and decides; no role is refused; no assignment check; race), `test_escalation.py` (a workitem for every review, the preferred agent), `test_investigation_infra.py` (the `main.tf` requirement is gone), `test_wiring.py`, `test_reviews.py`, `test_review_handler.py`, `test_simulator.py`; `scripts/tests` for preflight, and `e_investigation.py` (`accepted_by` is the signed-in user; a review with evidence also has a workitem).
+- [ ] **8.6 Open: sandbox run.** Apply module 04 only, then run the smoke test and the gold set. Anyone who should review needs the PA Reviewer role, membership of the Prior Authorization Specialist queue and workitem permissions in Genesys Cloud.
 ## Task-to-test map
 
 | Test | Tasks |

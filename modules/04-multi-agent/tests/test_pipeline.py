@@ -68,7 +68,7 @@ def test_nothing_found_goes_to_a_person_with_no_evidence_and_is_never_a_negative
     task = s.ask(script_nothing).task
     assert s.task(task.task_id).state == "REVIEW_PENDING" and s.tasks.events(task.task_id)[-1]["reason_code"] == "unknown_result"
     review = s.reviews.get(task.task_id)
-    assert (review.candidate, review.assigned_to, review.status, review.verifier_status) == ("unknown", NURSE, "pending", "unavailable")
+    assert (review.candidate, review.assigned_to, review.status, review.verifier_status) == ("unknown", None, "pending", "unavailable")
     assert final(s, task.task_id) is None and s.counters["specialist_calls"] == 0 and len(s.verifier_fake.requests) == 0
     view = s.api.view(NURSE_TOKEN, task.task_id)
     assert view["candidate"] == "unknown" and view["evidence"] == [] and view["notice"] == "no document evidence found"
@@ -153,10 +153,10 @@ def test_T08_a_citation_to_a_passage_it_never_read_does_not_become_evidence():
     s = Stack()
     task = s.ask(script_unread).task
     assert s.reviews.get(task.task_id).candidate == "unknown" and s.packets.get_record("evidence", task.task_id)["evidence"] == []
-def test_T08_an_unauthorized_or_unassigned_reviewer_gets_nothing_and_changes_nothing():
+def test_T08_an_unauthorized_caller_gets_nothing_and_changes_nothing():
     s = Stack()
     task = s.ask(script_confirmed).task
-    for token, code in ((None, "unauthenticated"), (AGENT_TOKEN, "forbidden"), (OTHER_TOKEN, "not_found")):
+    for token, code in ((None, "unauthenticated"), (AGENT_TOKEN, "forbidden")):
         for call in (lambda: s.api.view(token, task.task_id), lambda: s.accept(task.task_id, token=token, version=1)):
             with pytest.raises(ReviewDenied) as error:
                 call()

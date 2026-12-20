@@ -135,7 +135,7 @@ def test_a_new_review_after_invalidation_starts_clean_and_the_old_decision_canno
 def test_a_decided_review_is_not_replaced_by_a_new_create(reviews):
     decided = decide(reviews, make(reviews))
     assert make(reviews, evidence_hash="h2") == decided
-# ------------------------------------------------------------------ assignment and listing
+# ------------------------------------------------------------------ changing and listing
 def test_assigning_moves_the_review_and_makes_older_versions_stale(reviews):
     review = make(reviews, user=None)
     assert review.assigned_to is None
@@ -143,13 +143,11 @@ def test_assigning_moves_the_review_and_makes_older_versions_stale(reviews):
     assert (assigned.assigned_to, assigned.version) == (USER, 2)
     with pytest.raises(StaleReview):
         decide(reviews, review)                                                       # decided on what it saw before the assignment
-def test_only_pending_reviews_are_listed_for_their_assignee(reviews):
+def test_only_pending_reviews_are_listed_open(reviews):
     make(reviews, task="tsk_" + "1" * 32)
     done = make(reviews, task="tsk_" + "2" * 32)
     decide(reviews, done)
     make(reviews, task="tsk_" + "3" * 32, user=OTHER_USER)
     gone = make(reviews, task="tsk_" + "4" * 32)
     reviews.invalidate(gone.task_id, expected_version=gone.version, reason_code="x_y", now=NOW)
-    assert [r.task_id for r in reviews.list_assigned(USER)] == ["tsk_" + "1" * 32]
-    assert [r.task_id for r in reviews.list_assigned(OTHER_USER)] == ["tsk_" + "3" * 32]
-    assert reviews.list_assigned("nobody") == []
+    assert sorted(r.task_id for r in reviews.list_open()) == ["tsk_" + "1" * 32, "tsk_" + "3" * 32]       # whoever it was made for: it is the queue's

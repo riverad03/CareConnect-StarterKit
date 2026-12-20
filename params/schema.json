@@ -388,7 +388,7 @@
           "default": false
         },
         "reviewer_user_id": {
-          "description": "The Genesys Cloud user ID of the person who reviews evidence (a staff ID, not patient data). Reviews are assigned to this person, and only an assigned person who holds the scenario's reviewer role can decide. null: reviews stay unassigned and nobody can decide them. Copy it from People > the user's URL; never use a patient's identifier.",
+          "description": "Optional. The Genesys Cloud user ID (a staff ID, not patient data) of a prior authorization reviewer, used only as the review workitem's preferred agent. It never limits who can decide: reviews belong to the queue, and any user who holds the scenario's reviewer role can list, view and decide them. null: no preferred agent. Copy it from People > the user's URL; never use a patient's identifier.",
           "type": [
             "string",
             "null"

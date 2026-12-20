@@ -1,15 +1,15 @@
-"""The review API: what a nurse can see and do, and how it is guarded.
-Three calls: list what is assigned to me, view one review, decide one review. The same checks run on every call, in
+"""The review API: what a prior authorization reviewer can see and do, and how it is guarded.
+Three calls: list the open reviews, view one review, decide one review. The same checks run on every call, in
 this order, and any failure ends the call with a short fixed code and no content:
     1. who: the caller's access token is resolved by Genesys Cloud (roles.py). No token, a bad one, or a lookup that
        fails is "unauthenticated".
     2. role: the caller must hold the reviewer role. Otherwise "forbidden".
-    3. assignment: the review must be assigned to this caller. Anything else (not theirs, not there) is "not_found",
-       the same answer, so a caller learns nothing about tasks that aren't theirs.
+    3. the review: it must exist. A review belongs to the queue, not to a person: any holder of the reviewer role may list, view and decide
+       it. A review that isn't there (or a handle that isn't a task ID) is "not_found".
     4. the decision's own rules (decide only): the schema, a rationale with accept_value, a value only with accept_value.
     5. state: the task must be waiting for review and the review must be pending and not past its time limit.
     6. version: the decision applies to the review version the reviewer was shown (the store enforces it atomically).
-A handle (a task ID) alone gets nothing: it never replaces steps 1 to 3. A model can't call this API.
+A handle (a task ID) alone gets nothing: it never replaces steps 1 and 2. A model can't call this API.
 Document text appears in a response only after steps 1 to 3 passed on that same call.
 Everything is recorded by ID: who, which task, what, and the outcome. The reviewer's rationale and the evidence text
 stay in protected storage and never in a log or an audit entry. A decision stores a fact value only for accept_value.
@@ -76,16 +76,16 @@ class ReviewApi:
         if self.reviewer_role not in identity.roles:
             raise self._deny("forbidden", action, task_id, identity.user_id)
         return identity
-    def _own(self, identity, task_id: Any, action: str):
+    def _review(self, identity, task_id: Any, action: str):
         review = self.reviews.get(task_id) if isinstance(task_id, str) and _TASK_ID.match(task_id) else None
-        if review is None or review.assigned_to != identity.user_id:
+        if review is None:
             raise self._deny("not_found", action, task_id, identity.user_id)
         return review
     # ------------------------------------------------------------------ the calls
-    def list_assigned(self, token: str) -> list[dict]:
+    def list_open(self, token: str) -> list[dict]:
         identity = self._reviewer(token, "list")
         found = []
-        for review in self.reviews.list_assigned(identity.user_id):
+        for review in self.reviews.list_open():
             task = self.tasks.get(review.task_id)
             if task is not None and task.state == "REVIEW_PENDING":
                 found.append({"task_ref": task_ref(review.task_id), "task_id": review.task_id, "criterion_id": review.criterion_id,
@@ -95,7 +95,7 @@ class ReviewApi:
         return found
     def view(self, token: str, task_id: str) -> dict:
         identity = self._reviewer(token, "view", task_id)
-        review = self._own(identity, task_id, "view")
+        review = self._review(identity, task_id, "view")
         task = self.tasks.get(task_id)
         if task is None or task.state != "REVIEW_PENDING" or review.status != "pending":
             raise self._deny("wrong_state", "view", task_id, identity.user_id)
@@ -116,7 +116,7 @@ class ReviewApi:
         return response
     def decide(self, token: str, task_id: str, decision: Any) -> dict:
         identity = self._reviewer(token, "decide", task_id)
-        review = self._own(identity, task_id, "decide")
+        review = self._review(identity, task_id, "decide")
         try:
             validate(schema("review_decision"), decision)
             check_decision(decision["action"], decision.get("value"))

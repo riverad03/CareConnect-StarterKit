@@ -34,7 +34,7 @@ Module code never reads `journey/`. Story values arrive as Terraform variables a
 flowchart LR
   subgraph G[Genesys Cloud]
     AVA[M03 AVA] -->|data action v2| GW
-    NURSE[Nurse with PA Reviewer role]
+    NURSE[Prior authorization reviewer with the PA Reviewer role]
   end
   subgraph AWS[AWS - module 04 extended]
     GW[API Gateway] --> BR[Bridge Lambda v2 route]
@@ -51,7 +51,7 @@ flowchart LR
     SFN --> PROV[Provenance Lambda]
     SFN --> VER[Verifier Lambda: separate governed call]
     SFN -->|waitForTaskToken| REV[(Review store: DynamoDB)]
-    NURSE -->|review API, role checked| RAPI[Review API Lambda]
+    NURSE -->|review API, role checked, no assignment| RAPI[Review API Lambda]
     RAPI --> REV
     RAPI -->|SendTaskSuccess| SFN
     SFN --> RECHK[Recheck Lambda: coordinator] --> AG
@@ -165,12 +165,12 @@ A Lambda makes **one** separate governed call (`purpose=evidence_verification`) 
 
 ### 3.9 Review (R09, R10)
 
-- **Review item** (DynamoDB, with a `version` for optimistic checks): task reference (masked), criterion, policy version, packet reference, verifier findings, assignment, status.
+- **Review item** (DynamoDB, with a `version` for optimistic checks): task reference (masked), criterion, policy version, packet reference, verifier findings, status. A review is unassigned: it belongs to the queue.
 - **API.** `GET /reviews/{task}` and `POST /reviews/{task}/decision`, with actions `accept_value(true|false)` (rationale required), `reject_candidate`, `request_information`, `defer`.
-- **Authorization on every call.** The caller presents a Genesys Cloud access token. The API resolves the user and roles from Genesys server-side (cached briefly, fail closed on any error), requires the scenario's reviewer role, and requires the user to be the **assigned** reviewer of that task. A handle or token alone is not enough.
+- **Authorization on every call.** The caller presents a Genesys Cloud access token. The API resolves the user and roles from Genesys server-side (cached briefly, fail closed on any error), requires the scenario's reviewer role, and nothing else: any holder of the role may list the open reviews, view one and decide it (the One reviewer role change, tasks Phase 8). A handle or token alone is not enough.
 - **Decision semantics.** `reject_candidate` and `request_information` and `defer` never write a fact value. Only `accept_value` does, and it records `value`, reviewer ID, time, rationale and the document, policy and packet versions.
 - **Local simulator** (Phase 4): a CLI that implements the same API contract with fake roles, so all tests run offline. Genesys role lookup is an interface with a fake and a real implementation. The real one is untested until you approve a sandbox run.
-- Module 09 panel and queue assignment are **not built**. The review API is the seam they would call.
+- Module 09 panel and queue routing of the review are **not built**. The review API is the seam they would call.
 
 ### 3.10 Recheck and resume (R10)
 
@@ -180,7 +180,7 @@ After a decision, the state machine calls the recheck Lambda. It re-reads, and f
 2. Plan unchanged (M08 v2 again).
 3. Policy version equals the task's. If it changed → `RECHECKING` re-derives needed criteria; an old review is **invalidated** and a new one is created.
 4. Evidence still valid: document versions and hashes match the manifest, and `as_of` is within the freshness window.
-5. Reviewer still holds the role and is still assigned.
+5. The deciding reviewer still holds the role.
 6. Review `version` is current (no double approval).
 
 On success the coordinator builds the facts with the accepted value and sends them to the specialist over the unchanged v1 A2A call, which runs `Rules.decide`. Any unresolved criterion leaves the task non-final.
@@ -250,7 +250,7 @@ stateDiagram-v2
 | Verifier unavailable or disabled | Manual review, "verifier: unavailable" |
 | Tool timeout or budget exhausted | Bounded stop, `UNRESOLVED` or manual review |
 | Invalid citation, wrong subject | Reject or quarantine, no disclosure |
-| Unauthorized or unassigned reviewer | 403, no content returned, event recorded |
+| Caller without the reviewer role | 403, no content returned, event recorded |
 | Duplicate worker event or repeated approval | One committed result (conditional writes) |
 | Policy version changed | Review invalidated, recheck |
 | Reviewer rejects or asks for documents | No fact written, no case offered |
@@ -301,7 +301,7 @@ Parameters schema in `params/` gains these keys. `scripts/params.py` rejects inv
 ## 9a. Escalation of unknown results (R15)
 - **State move.** `VALIDATING -> REVIEW_PENDING` is allowed for an `unknown` packet (`pipeline._unknown_result`). The evidence snapshot has `evidence: []`, the packet's gaps and `searched` (tool names and call counts from the trace). The review has candidate `unknown`, verifier `unavailable` (reason `nothing_to_verify`) and the hash of the empty evidence set. Quarantined and invalid packets still end `UNRESOLVED`.
 - **Recheck.** For candidate `unknown` the evidence check passes only if the stored packet still validates as "no evidence" and the empty hash matches. Everything else is unchanged. The result record gets `accepted_without_document_evidence: true`; so do the decision record and the review audit entry and log line.
-- **Workitem.** `escalation.py`: query by tag, then create (`externalTag` = task ID). The queue ID comes from module 01's SSM `queue_ids` at run time by the pack's key. `Workflow.advance` opens it; `resume` and `expire` close it (the worktype's `Closed` status, read from the worktype). Terraform: `investigation_escalation.tf` (workbin; worktype whose assignment and default queue follow module 01's published `queue_ids`, read at plan time, because Genesys Cloud refuses assignment without a default queue; off on a first deploy, so module 04 is applied again after module 01). IAM: `advance`, `resume` and `expire` read module 12's Genesys secret; only `advance` reads the one SSM parameter.
+- **Workitem.** `escalation.py`: query by tag, then create (`externalTag` = task ID). The queue ID comes from module 01's SSM `queue_ids` at run time by the pack's key. `Workflow.advance` opens it for every review (two fixed names: `Evidence review`, and `Evidence review: no document evidence` for an unknown result); `resume` and `expire` close it (the worktype's `Closed` status, read from the worktype). Terraform: `investigation_escalation.tf` (workbin; worktype whose assignment and default queue follow module 01's published `queue_ids`, read at plan time, because Genesys Cloud refuses assignment without a default queue; off on a first deploy, so module 04 is applied again after module 01). IAM: `advance`, `resume` and `expire` read module 12's Genesys secret; only `advance` reads the one SSM parameter.
 - **`needs_person`.** `bridge_v2` decides it from the task state and, for a waiting task, the review's candidate (`Context.reviews`). `responses.py` enforces where it may be true.
 ## 10. What stays untouched
 
@@ -324,7 +324,7 @@ _Written before the sandbox runs. Where it says "never run against AWS" or "unte
 - **Wait.** `waitForTaskToken` with a timeout equal to the review's time limit. The token is kept in the table (`WAIT` item), handed out once (`take` deletes), and released at once if a decision landed before the wait began. The timeout path goes to `Expire`. Errors and causes are dropped from the history (`ResultPath: null`).
 - **History.** Encrypted with the module key; `include_execution_data` is false.
 - **Rules version.** The investigation reads its own config object (`investigation/config.json` in the agent bucket), so the v1 agent's config and version never change. Its S3 version ID is every task's rules version.
-- **Assignment.** `investigation.reviewer_user_id` (a staff user ID from the parameters file). Reviews are assigned to that person. With it null, nobody can decide.
+- **Preferred agent.** `investigation.reviewer_user_id` is optional (a staff user ID from the parameters file). When set it is the workitem's `preferredAgentIds` and nothing else. It never limits who can decide. Reviews are unassigned; any holder of the reviewer role decides.
 - **Drain.** `investigation.admit_new_requests: false` turns the bridge's v2 routes off without destroying anything.
 - **Open gaps.** Reviews are listed by a table scan (demo). Nothing reads `ApplyGuardrail`'s real response shape yet. The role lookup, `wiring.build`, the Step Functions start and AgentCore hosting have never run against AWS.
 

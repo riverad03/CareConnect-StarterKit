@@ -4,11 +4,11 @@
 
 ## Introduction
 
-A verified patient asks whether a knee MRI needs prior authorization. Today module 08 turns "no matching condition code" into `present: false`, so a missing structured fact looks like a verified negative. This spec adds an opt-in path for one case: **Silver plan, knee MRI, `knee_osteoarthritis` unknown**. Instead of guessing, the system starts a bounded investigation of synthetic documents, checks the evidence, and queues it for a human nurse. Only a nurse-accepted fact can reach the existing deterministic rules. The patient hears fixed wording that a review is pending.
+A verified patient asks whether a knee MRI needs prior authorization. Today module 08 turns "no matching condition code" into `present: false`, so a missing structured fact looks like a verified negative. This spec adds an opt-in path for one case: **Silver plan, knee MRI, `knee_osteoarthritis` unknown**. Instead of guessing, the system starts a bounded investigation of synthetic documents, checks the evidence, and queues it for a prior authorization reviewer. Only a reviewer-accepted fact can reach the existing deterministic rules. The patient hears fixed wording that a review is pending.
 
 The pattern it teaches: *"Let an AWS agent look for evidence, but let only a person turn that evidence into a fact."*
 
-The feature is on by default (maintainer decision, December 2026; it was off by default until then). It needs a named reviewer, and `investigation.enabled: false` turns it off. All other plans and procedures keep today's behavior.
+The feature is on by default (maintainer decision, December 2026; it was off by default until then). It needs no named reviewer (any holder of the reviewer role decides), and `investigation.enabled: false` turns it off. All other plans and procedures keep today's behavior.
 
 Out of scope for this spec: scanned PDF/OCR, external FHIR or payer integration, automatic submission, a general clinical assistant, any model decision authority, live Genesys flow publishing, and any deploy or provisioning.
 
@@ -42,7 +42,7 @@ Each open decision from the brief is recorded here with a safe default. Until th
 
 | ID | Decision | Default assumption in this spec |
 |---|---|---|
-| A1 | Who can attest negatives | Only a Genesys Cloud role (name from the scenario pack, default `PA Reviewer`) held by the user assigned to the task. No other role can accept a `false` fact. Decided: Genesys role mapping. |
+| A1 | Who can attest negatives | Only a Genesys Cloud role (name from the scenario pack, default `PA Reviewer`) held by the deciding user. Any holder may decide (R16). No other role can accept a `false` fact. Decided: Genesys role mapping. |
 | A2 | Policy freshness and date semantics | Each fact carries `as_of`. A fact older than a configurable window (default 365 days, scenario value) is stale. Document date applicability is checked against the policy version's effective range. |
 | A3 | Review SLA and ownership | None defined. No patient-facing timing and no callback promise (R13). |
 | A4 | Data retention and consent | Synthetic data only. Persistent review tasks stay disabled until consent and retention are confirmed. Configurable expiry exists. |
@@ -143,10 +143,18 @@ IDs match the brief. "Flag off" means `investigation.enabled` is false.
 - THE SYSTEM SHALL provide a synthetic end-to-end replay showing sources accessed, checks, reviewer outcome and policy version, without document text in logs, traces, dead-letter queues or execution history.
 
 ### R15 Escalation of unknown results
-- WHEN an investigation ends with an `unknown` packet (the model submitted it, or a cap, a stop reason or an error stopped the search) and provenance has nothing to check, THE SYSTEM SHALL move the task to `REVIEW_PENDING` with a review for the named reviewer, candidate `unknown`, no evidence entries, the packet's gaps (fixed words for a stopped search) and what was searched (tool names and counts only). A quarantined packet or one with invalid evidence SHALL still end `UNRESOLVED` and SHALL NOT be reviewed.
+- WHEN an investigation ends with an `unknown` packet (the model submitted it, or a cap, a stop reason or an error stopped the search) and provenance has nothing to check, THE SYSTEM SHALL move the task to `REVIEW_PENDING` with a review for the prior authorization reviewers, candidate `unknown`, no evidence entries, the packet's gaps (fixed words for a stopped search) and what was searched (tool names and counts only). A quarantined packet or one with invalid evidence SHALL still end `UNRESOLVED` and SHALL NOT be reviewed.
 - THE REVIEW VIEW SHALL say "no document evidence found" for such a review. IF a reviewer accepts a value for it, THEN THE SYSTEM SHALL run the recheck with the evidence checks passing on the empty set and every other check unchanged, and SHALL mark the result record, the decision record and the audit log line `accepted_without_document_evidence`.
 - WHEN such a review is created, THE SYSTEM SHALL create one Genesys Cloud Task Management workitem in this module's workbin and worktype, routed to the queue the scenario pack names (`investigation.escalation.queue`), resolved at run time from module 01's published `queue_ids`. IF the parameter or the key is missing, THEN THE SYSTEM SHALL create the workitem without a queue and log the outcome. The workitem SHALL hold fixed words, the task ID, the criterion ID and the procedure ID only, SHALL be idempotent by tag (the task ID) and SHALL be closed when the review is decided or expires. A workitem failure SHALL NOT block the review or the patient's answer.
 - THE VERSION 2 RESPONSE SHALL carry a boolean `needs_person`: true for a review created for an unknown result and for an unresolved, failed or expired task; false otherwise. THE AVA's instructions (from the pack) decide what to do with it.
+### R16 One reviewer role
+- THE SYSTEM SHALL create every review unassigned. A review belongs to the queue the scenario pack names, not to a person.
+- WHEN a caller's Genesys Cloud access token resolves to a user who holds the scenario's reviewer role (`review.role_name`), THE SYSTEM SHALL let that caller list the open reviews, view one and decide it. THE SYSTEM SHALL check the role on every call and again at recheck time, and SHALL refuse a caller without the role (fail closed) and any call whose lookup fails.
+- THE SYSTEM SHALL NOT compare the caller with an assignee. IF two reviewers decide the same review version, THEN exactly one decision SHALL be recorded and the other SHALL be refused as stale.
+- THE DECISION RECORD, THE AUDIT ENTRY AND THE RESULT RECORD SHALL keep the deciding user's ID.
+- WHEN any review is created (with evidence, or unknown), THE SYSTEM SHALL create one workitem in the pack's queue (R15's rules for words, tag, closing and failure). THE VERSION 2 `needs_person` SHALL NOT change: true only when no evidence exists, or the task is unresolved, failed or expired.
+- WHERE `investigation.reviewer_user_id` is set, THE SYSTEM SHALL use it only as the workitem's preferred agent. It SHALL NOT limit who may decide.
+
 ### Cross-cutting
 - **State machine.** `RECEIVED → CHECKED → DECIDED`, or `CHECKED → QUEUED → INVESTIGATING → VALIDATING → VERIFYING → REVIEW_PENDING → RECHECKING → DECIDED`. Extra states: `NEEDS_INFO`, `UNRESOLVED`, `FAILED`, `EXPIRED`. Design defines guards, retry limits, dead-letter handling, lease recovery and safe replay.
 - **Caps (configurable).** Schema defaults: 14 tool executions, 10 model turns, 45 s per investigation excluding review, 70,000 tokens, and 1 verifier call, because the gold set needed up to 9 model turns on Haiku 4.5 (they were 6, 4, 45 s and 20,000 until December 2026). Schema maximums: 20, 16, 120 s, 200,000. Stop on any cap, repeated non-progress, tool denial or unusable output. Never auto-accept partial results.
@@ -191,3 +199,4 @@ Tests T01–T14 are copied from the brief into `tasks.md`, each with a fixture a
 6. **Investigation model (December 2026):** `investigation.model_id` sets the model for the investigator and the verifier only. `null` uses `ai.model_id`. Haiku 4.5 is the deployed default.
 8. **Unknown goes to a person (December 2026):** an unknown result no longer ends quietly as `UNRESOLVED`. It becomes a review with no evidence, a workitem in the pack's queue, and `needs_person` for the AVA (R15). Module 01's queue ID is read at run time because module 01 is applied after module 04.
 7. **A later correction (December 2026):** a later version of the same note that withdraws an entry is a correction, so the assessment is `supports_false`. The corpus label `t06_later_correction_withdraws_the_entry` and gold case `g10` agree. Two current clinicians in different documents who disagree stay `conflicting`.
+9. **One reviewer role (December 2026):** the nurse reviewer and the Prior Authorization Specialist are one role. Reviews are unassigned, any holder of the reviewer role decides, and every review gets a workitem in the pack's queue (R16).

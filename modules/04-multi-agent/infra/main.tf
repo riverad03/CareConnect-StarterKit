@@ -128,8 +128,8 @@ resource "terraform_data" "checks" {
       error_message = "investigation_enabled needs module 12's Genesys secret and key (genesys_secret_arn, kms_key_arn in SSM): the recheck reads the reviewer's roles with it."
     }
     precondition {
-      condition     = !var.investigation_enabled || (var.genesys_region != null && var.investigation_reviewer_user_id != null)
-      error_message = "investigation_enabled needs genesys_region (so the review API can resolve a reviewer's token) and investigation_reviewer_user_id (who reviews)."
+      condition     = !var.investigation_enabled || var.genesys_region != null
+      error_message = "investigation_enabled needs genesys_region (so the review API can resolve a reviewer's token)."
     }
     precondition {
       condition     = !var.investigation_enabled || fileexists(local.investigator_zip)

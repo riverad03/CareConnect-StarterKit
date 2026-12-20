@@ -165,10 +165,10 @@ investigation:
       source_types: [referral, specialist_note, progress_note]
       freshness_days: 365               # a source older than this is stale
   review:
-    role_name: CareConnect PA Reviewer  # the Genesys Cloud role that may accept or reject evidence
+    role_name: CareConnect PA Reviewer  # the Genesys Cloud role of a prior authorization reviewer, who may accept or reject evidence
     ttl_hours: 72                       # an open review expires, unresolved, after this
-  # Where an investigation that finds no answer goes (module 04): a review for the named reviewer, and a Genesys Cloud
-  # workitem in this queue (a module 01 queue key, organization.yaml). The AVA hands the patient to the same queue.
+  # Where an investigation that finds no answer goes (module 04): every review (any holder of the reviewer role decides), and a Genesys Cloud
+  # workitem for it in this queue (a module 01 queue key, organization.yaml). The AVA hands the patient to the same queue.
   escalation:
     queue: prior_auth_specialist
   # What the patient hears, by message ID. Fixed text; a model never writes it. Never a

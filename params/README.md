@@ -15,7 +15,7 @@ Secrets never go in a parameters file. Store them in AWS Secrets Manager and ref
 
 ## The `investigation` block (module 04, on by default)
 
-The evidence investigation is part of module 04 and is on by default. When a fact the patient's structured record can't answer decides a prior authorization check, a bounded search of synthetic documents proposes evidence and a named reviewer decides. It is sandbox-tested with synthetic data. It is demo only, not production ready and not HIPAA compliant as delivered. It deploys when `investigation.enabled` is true (the default) and the scenario pack has an `investigation` block (`steps/3-multi-agent.yaml#investigation`). It needs a named reviewer: preflight fails, and module 04's apply stops, while `reviewer_user_id` is null. Set it, or set `enabled: false`. Module 04's README has the design, cost and rollback.
+The evidence investigation is part of module 04 and is on by default. When a fact the patient's structured record can't answer decides a prior authorization check, a bounded search of synthetic documents proposes evidence and a prior authorization reviewer decides. It is sandbox-tested with synthetic data. It is demo only, not production ready and not HIPAA compliant as delivered. It deploys when `investigation.enabled` is true (the default) and the scenario pack has an `investigation` block (`steps/3-multi-agent.yaml#investigation`). Reviews go to the Prior Authorization Specialist queue, and any user who holds the pack's reviewer role can decide them, so no named reviewer is needed. Module 04's README has the design, cost and rollback.
 
 | Key | Default | What it does |
 |---|---|---|
@@ -24,7 +24,7 @@ The evidence investigation is part of module 04 and is on by default. When a fac
 | `verifier_enabled` | `false` | Adds a separate model check of each piece of evidence. Off: each review shows "verifier: unavailable", which never counts as a pass. Needs `enabled`. |
 | `model_id` | `null` | The Bedrock model or inference profile for the investigator and the verifier only (pattern `^[a-z0-9.:-]+$`). `null` uses `ai.model_id`. Patient-facing calls always use `ai.model_id`. A larger model costs more per investigation. |
 | `live_connectors_enabled` | `false` | Reads documents through an AgentCore Gateway (MCP) target instead of the built-in local tools. Needs `enabled` and `capabilities.yaml` `investigation.live_connectors_built: true`. |
-| `reviewer_user_id` | `null` | The Genesys Cloud user ID (a lowercase UUID) of the staff member who reviews evidence. Never a patient's identifier. Reviews are assigned to this person, and only an assigned person who holds the pack's reviewer role can decide. With `null`, reviews stay unassigned and nobody can decide them. Module 04 needs it when the investigation is on. |
+| `reviewer_user_id` | `null` | Optional. The Genesys Cloud user ID (a lowercase UUID) of a prior authorization reviewer. Never a patient's identifier. It is only the review workitem's preferred agent and never limits who can decide: reviews belong to the queue, and any holder of the reviewer role can list, view and decide them. With `null`, there is no preferred agent. |
 | `caps.tool_calls` | `14` | Most tool executions in one investigation (1 to 20). |
 | `caps.model_turns` | `10` | Most model turns (1 to 16). |
 | `caps.seconds` | `45` | Most seconds of wall-clock time (5 to 120). |

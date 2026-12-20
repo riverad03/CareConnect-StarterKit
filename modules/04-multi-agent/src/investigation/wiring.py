@@ -57,7 +57,7 @@ def build() -> SimpleNamespace:
     table, bucket = env.get("INVESTIGATION_TABLE"), env.get("INVESTIGATION_BUCKET")
     tasks, reviews, packets = DynamoTaskStore(table), DynamoReviewStore(table), S3PacketStore(bucket)
     engine = Engine(tasks, SqsDeadLetters(env.get("INVESTIGATION_DLQ_URL")))
-    reviewer = env.get("INVESTIGATION_REVIEWER_USER_ID", "")
+    preferred_agent = env.get("INVESTIGATION_REVIEWER_USER_ID", "")       # optional: the workitem's preferred agent only; it never limits who decides
     # resolve(token) uses the reviewer's own token. roles_of(user_id), used by the recheck, needs the service credential: without it
     # every recheck counts the reviewer as holding no role and opens a new review (sandbox, December 2026).
     from careconnect_lib.genesys import GenesysClient
@@ -65,12 +65,12 @@ def build() -> SimpleNamespace:
     genesys = GenesysClient(region, env.get("GENESYS_SECRET_ARN"))
     roles = GenesysRoleLookup(region, client=genesys)
     sfn = boto3.client("stepfunctions")
-    # Where an unknown result goes (escalation.py). The queue is read at run time from module 01's published queue IDs, by the pack's key.
+    # Where a review goes (escalation.py). The queue is read at run time from module 01's published queue IDs, by the pack's key.
     from .escalation import Escalation, EscalationSettings
     ssm = boto3.client("ssm")
     escalation = Escalation(
         EscalationSettings(queue_key=env.get("ESCALATION_QUEUE_KEY", ""), queue_ids_parameter=env.get("ESCALATION_QUEUE_IDS_PARAMETER", ""),
-                           workbin_id=env.get("ESCALATION_WORKBIN_ID", ""), worktype_id=env.get("ESCALATION_WORKTYPE_ID", "")),
+                           workbin_id=env.get("ESCALATION_WORKBIN_ID", ""), worktype_id=env.get("ESCALATION_WORKTYPE_ID", ""), preferred_agent_id=preferred_agent),
         genesys, lambda name: ssm.get_parameter(Name=name)["Parameter"]["Value"])
     def specialist(request: dict) -> dict:
         reply = bridge.reply_data(bridge.invoke_agent(bridge.a2a_message(request), bridge.session_id(None)))
@@ -83,7 +83,7 @@ def build() -> SimpleNamespace:
         coordinator=Coordinator.from_config(cfg), verifier=Verifier(GovernedModel.from_env(), settings.verifier_enabled),
         facts=Module08Facts(lambda_invoke(env.get("EHR_READ_FUNCTION"))), specialist=specialist, invoke_runtime=invoke_investigator,
         clock=_now, policy_version=version, reviewer_role=scenario["review"]["role_name"],
-        review_ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600, assigner=lambda task: reviewer or None)
+        review_ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600)
     workflow = Workflow(
         pipeline=pipeline, tasks=tasks, reviews=reviews, waits=DynamoWaitStore(table), engine=engine,
         send_success=lambda token, output: sfn.send_task_success(taskToken=token, output=json.dumps(output)),

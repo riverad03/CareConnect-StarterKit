@@ -51,6 +51,6 @@ ai_red_team_entry_points = false
 # maintainers have applied it in a sandbox. See the README section "Evidence investigation".
 # investigation_enabled                 = false
 # investigation_admit_new_requests      = true
-# investigation_reviewer_user_id        = "00000000-0000-0000-0000-000000000000"   # a Genesys Cloud user ID (staff), from your org
+# investigation_reviewer_user_id        = "00000000-0000-0000-0000-000000000000"   # optional: the workitem's preferred agent only (staff user ID); any holder of the reviewer role can decide
 # genesys_region                        = "us-east-1"
 # investigation_protected_retention_days = 30

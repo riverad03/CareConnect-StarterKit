@@ -20,7 +20,7 @@ def decision(s, **over):
     return {"action": "accept_value", "value": "true", "rationale": "The note confirms it.", "expected_version": s.reviews.get(s.task_id).version, **over}
 def test_list_view_and_decide_round_trip(s):
     listed = rh.handle(event("GET", "/reviews"), s.api)
-    assert listed["statusCode"] == 200 and [r["task_id"] for r in body(listed)["reviews"]] == [s.task_id]    # the assigned reviewer needs the ID to open it
+    assert listed["statusCode"] == 200 and [r["task_id"] for r in body(listed)["reviews"]] == [s.task_id]    # a reviewer needs the ID to open it
     assert "Imaging" not in listed["body"]                                                                 # the list carries no evidence
     viewed = rh.handle(event("GET", f"/reviews/{s.task_id}"), s.api)
     assert viewed["statusCode"] == 200 and body(viewed)["ai_label"]
@@ -39,11 +39,11 @@ def test_a_token_that_is_not_a_reviewer_gets_403_and_no_content(s):
     for t in (AGENT_TOKEN,):
         r = rh.handle(event("GET", f"/reviews/{s.task_id}", token=t), s.api)
         assert r["statusCode"] == 403 and "Imaging" not in r["body"] and "evidence" not in r["body"]
-def test_a_reviewer_who_is_not_assigned_gets_nothing(s):
-    r = rh.handle(event("GET", f"/reviews/{s.task_id}", token=OTHER_TOKEN), s.api)
-    assert r["statusCode"] in (403, 404) and "Imaging" not in r["body"]
+def test_a_second_holder_of_the_role_can_list_view_and_decide(s):
+    assert [r["task_id"] for r in body(rh.handle(event("GET", "/reviews", token=OTHER_TOKEN), s.api))["reviews"]] == [s.task_id]
+    assert rh.handle(event("GET", f"/reviews/{s.task_id}", token=OTHER_TOKEN), s.api)["statusCode"] == 200
     r = rh.handle(event("POST", f"/reviews/{s.task_id}/decision", token=OTHER_TOKEN, body=decision(s)), s.api)
-    assert r["statusCode"] in (403, 404) and s.reviews.get(s.task_id).status == "pending"
+    assert r["statusCode"] == 200 and s.reviews.get(s.task_id).decided_by != NURSE
 @pytest.mark.parametrize("bad", ["not json", "[]", "{}", json.dumps({"action": "accept_value"}), json.dumps({"action": "nope", "expected_version": 1}), "x" * 9000])
 def test_a_bad_decision_body_is_400_and_changes_nothing(s, bad):
     r = rh.handle(event("POST", f"/reviews/{s.task_id}/decision", body=bad), s.api)
@@ -64,7 +64,7 @@ def test_a_bad_event_is_400(s, bad):
     assert rh.handle(bad, s.api)["statusCode"] == 400
 def test_an_unexpected_failure_is_a_plain_500_with_no_detail(capsys):
     class Broken:
-        def list_assigned(self, token):
+        def list_open(self, token):
             raise RuntimeError("patient Alex Example, born 1980")
     r = rh.handle(event("GET", "/reviews"), Broken())
     assert r["statusCode"] == 500 and body(r) == {"error": "unavailable"}

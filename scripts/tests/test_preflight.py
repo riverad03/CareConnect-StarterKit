@@ -301,10 +301,10 @@ def test_genesys_credentials_are_found_beyond_the_first_ssm_page():
     assert creds == ("id", "s") and source == "module 12's secret"
 
 # --------------------------------------------------------------------------- module 04's evidence investigation (on by default)
-def test_the_investigation_needs_a_named_reviewer_before_module_04_is_applied():
+def test_the_investigation_needs_no_named_reviewer_before_module_04_is_applied():
     on = {"investigation": {"enabled": True, "reviewer_user_id": None}}
     [result] = preflight.check_investigation(["12-governance", "08-ehr-data", "04-multi-agent"], on)
-    assert result.status == "fail" and "reviewer_user_id" in result.fix and "enabled: false" in result.fix
+    assert result.status == "pass" and "any holder of the reviewer role decides" in result.detail
     named = {"investigation": {"enabled": True, "reviewer_user_id": "11111111-2222-4333-8444-555555555555"}}
     assert [r.status for r in preflight.check_investigation(["04-multi-agent"], named)] == ["pass"]
     off = {"investigation": {"enabled": False, "reviewer_user_id": None}}

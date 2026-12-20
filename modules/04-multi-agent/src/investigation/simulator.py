@@ -1,7 +1,7 @@
-"""A console stand-in for the nurse's review panel, over the real review API.
-The panel (module 09) and Genesys queue assignment aren't built. Until they are, this shows how a reviewer meets the API:
+"""A console stand-in for the prior authorization reviewer's panel, over the real review API.
+The panel (module 09) and Genesys queue routing of the review aren't built. Until they are, this shows how a reviewer meets the API:
 it calls the same ReviewApi, with the same checks, and nothing else. It is for trying the flow offline and for tests.
-    list                       what is assigned to me
+    list                       the open reviews
     view <number | task id>    one review, with the passages in context
     accept true|false <why>    accept a value, with a reason
     reject [why]               reject the proposed reading: this is NOT a negative fact
@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 from .review_api import ReviewApi, ReviewDenied
 HELP = """commands:
-  list                      what is assigned to you
+  list                      the open reviews
   view <number | task id>   one review, with the passages in context
   accept true|false <why>   accept a value, with a reason
   reject [why]              reject the proposed reading (this is NOT a negative fact)
@@ -86,10 +86,10 @@ class Simulator:
         while self.execute(read("review> ")):
             pass
     def _list(self) -> None:
-        items = self.api.list_assigned(self.token)
+        items = self.api.list_open(self.token)
         self._numbers = {n: item["task_id"] for n, item in enumerate(items, start=1)}
         if not items:
-            self.out("nothing is assigned to you.")
+            self.out("no open reviews.")
         for n, item in enumerate(items, start=1):
             self.out(f"{n}. {item['task_ref']}  {item['criterion_id']}  proposed: {item['candidate']}  verifier: {item['verifier_status']}")
     def _view(self, which: str) -> None:

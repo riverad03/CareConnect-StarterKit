@@ -30,13 +30,13 @@ flowchart LR
     VER -.-> EG
     CON -.->|"ApplyGuardrail on passages"| EG
     ADV -.-> REV["Review item<br/>protected packet (S3)"]
-    NURSE["Nurse reviewer<br/>Genesys Cloud sign-in (PKCE)"] -.-> RAPI["Lambda review API<br/>Genesys token, role, assignment"]
+    NURSE["Prior authorization reviewer<br/>Genesys Cloud sign-in (PKCE)<br/>works the Prior Authorization Specialist queue"] -.-> RAPI["Lambda review API<br/>Genesys token, reviewer role (no assignment)"]
     RAPI -.->|"decision, SendTaskSuccess"| WF
     RAPI -.-> REV
     WF -.->|"after review.ttl_hours"| EXP["Lambda expire<br/>unanswered review ends as EXPIRED"]
     WF -.-> RES["Lambda resume<br/>recheck, then the unchanged v1 request"]
     RES -.->|"A2A, as step 4"| RT
-    ADV -.->|"unknown result: a workitem, queue read from module 01's SSM queue_ids"| WI["Genesys Cloud workitem<br/>this module's workbin and worktype<br/>fixed words and IDs only"]
+    ADV -.->|"every review: a workitem, queue read from module 01's SSM queue_ids"| WI["Genesys Cloud workitem<br/>this module's workbin and worktype<br/>fixed words and IDs only"]
     RES -.->|"review decided: close it"| WI
     EXP -.->|"review expired: close it"| WI
   end

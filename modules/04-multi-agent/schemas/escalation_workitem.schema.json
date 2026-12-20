@@ -1,6 +1,6 @@
 {
   "title": "Escalation workitem create request",
-  "description": "Body the investigation sends to POST /api/v2/taskmanagement/workitems when a review is created for an unknown result. Only these fields are sent. The name and description hold fixed words plus the task ID, the criterion ID and the procedure ID. No patient reference, name, date of birth or clinical text: the nurse opens the review for detail (minimum necessary). queueId is left out when the queue could not be resolved; the workitem then waits in the workbin.",
+  "description": "Body the investigation sends to POST /api/v2/taskmanagement/workitems when a review is created (with evidence or for an unknown result). Only these fields are sent. The name and description hold fixed words plus the task ID, the criterion ID and the procedure ID. No patient reference, name, date of birth or clinical text: the reviewer opens the review for detail (minimum necessary). queueId is left out when the queue could not be resolved; the workitem then waits in the workbin.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -37,6 +37,15 @@
     "description": {
       "type": "string",
       "maxLength": 512
+    },
+    "preferredAgentIds": {
+      "description": "Optional: the Genesys Cloud user ID in investigation.reviewer_user_id, as the workitem's preferred agent. A routing preference only; it never limits who may decide the review.",
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
     }
   }
 }

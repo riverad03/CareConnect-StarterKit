@@ -7,7 +7,7 @@ Every capability of the investigation, live, with the scenario pack's synthetic 
               whether each reaches a person and with what candidate, the verifier, withheld passages, provenance, and (with
               live connectors) that every read went through the MCP gateway
     escalation an unknown result: the review has candidate unknown and no evidence, the bridge says needs_person, and a Genesys Cloud
-              workitem exists for it (NOT RUN when it can't be read: no workitem settings, or no access to the secret)
+              workitem exists for it; a review with evidence has a workitem too (NOT RUN when it can't be read: no workitem settings, or no access to the secret)
     review    the review API: no token and a bad token are refused; with your Genesys Cloud sign-in, the list, a view, a stale
               decision, accept (recheck, the rules, the result record), reject, request information, a repeated decision, defer
     workflow  the end of an unanswered review (EXPIRED), by invoking the step the state machine's timeout runs
@@ -93,6 +93,13 @@ def workitem_exists(box: Any, task_id: str) -> Optional[bool]:
         found = client.post("/api/v2/taskmanagement/workitems/query", workitem_query(worktype, task_id), operation="query_workitems") or {}
         return bool(found.get("entities"))
     except Exception:     # noqa: BLE001 - can't tell: not run
+        return None
+def signed_in_user(region: str, token: str) -> Optional[str]:
+    """The Genesys Cloud user ID the token belongs to (accepted_by must be this person, whoever it is), or None when it can't be read."""
+    try:
+        from investigation.roles import GenesysRoleLookup
+        return GenesysRoleLookup(region).resolve(token).user_id
+    except Exception:     # noqa: BLE001 - can't tell: the R06 check then fails rather than guessing
         return None
 def wording_problems(answer: dict) -> list[str]:
     """What a version 2 answer must never do: promise anything, carry a determination when not final, offer a case when pending."""
@@ -282,7 +289,15 @@ def eval_checks(box: Sandbox, report: Report, run: str) -> dict[str, str]:
                        f"{sum(calls.values())} connector calls for {len(searched)} investigations")
     return tasks
 def escalation_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> None:
-    """An unknown result goes to a person on both sides: a review with no evidence and needs_person true, and a workitem."""
+    """Every review has a workitem in the reviewers' queue. An unknown result also goes to a person on both sides: a review with no
+    evidence and needs_person true."""
+    with_evidence = {k: t for k, t in tasks.items() if box.reviews.get(t) is not None and box.reviews.get(t).candidate not in ("unknown", "facts_conflict")}
+    if with_evidence:
+        seen = {k: workitem_exists(box, t) for k, t in with_evidence.items()}
+        if any(v is None for v in seen.values()):
+            report.add("E-esc a review with evidence has a workitem", "eval", None, "Genesys Cloud couldn't be asked (settings or access)")
+        else:
+            report.add("E-esc a review with evidence has a workitem", "eval", all(seen.values()), f"{sum(seen.values())} of {len(seen)}")
     unknown = {k: t for k, t in tasks.items() if (box.reviews.get(t) is not None and box.reviews.get(t).candidate == "unknown")}
     if not unknown:
         report.add("E-esc an unknown result reached a person", "eval", None, "no eval investigation ended unknown this run")
@@ -448,7 +463,7 @@ def decide(box: Sandbox, token: str, task_id: str, action: str, value: Optional[
     if action == "accept_value":
         body["rationale"] = "automated smoke test"
     return http(box, "POST", f"/reviews/{task_id}/decision", token, body)
-def review_checks(box: Sandbox, report: Report, tasks: dict[str, str], token: Optional[str]) -> None:
+def review_checks(box: Sandbox, report: Report, tasks: dict[str, str], token: Optional[str], user_id: Optional[str] = None) -> None:
     report.out("review (the review API)")
     any_task = next(iter(tasks.values()), "tsk_" + "A" * 32)
     status, _ = http(box, "GET", f"/reviews/{any_task}", None)
@@ -474,7 +489,7 @@ def review_checks(box: Sandbox, report: Report, tasks: dict[str, str], token: Op
         final = wait(box, [p1], TERMINAL, limit=180).get(p1)
         record = box.packets.get_record("result", p1) or {}
         report.add("R06 accept: recheck, rules, record", "review", status == 200 and final == "DECIDED" and record.get("determination") == "not_required"
-                   and record.get("accepted_by") == box.env.get("INVESTIGATION_REVIEWER_USER_ID"), f"HTTP {status}; {final}; {record.get('determination')}")
+                   and bool(user_id) and record.get("accepted_by") == user_id, f"HTTP {status}; {final}; {record.get('determination')}")
         status, _ = http(box, "POST", f"/reviews/{p1}/decision", token, {"action": "reject_candidate", "expected_version": box.reviews.get(p1).version})
         report.add("R09 decided twice refused", "review", status in (409, 410), f"HTTP {status}")
     else:
@@ -549,7 +564,7 @@ def main(argv: list[str]) -> int:
         print(f"setup failed ({type(exc).__name__}): is module 04 deployed with investigation.enabled for {args.deployment}?")
         return 2
     print(f"evidence investigation smoke test, run {run}, rules version {box.policy_version[:8]}…")
-    token = None
+    token, user_id = None, None
     if "review" in areas and args.reviewer_client_id:
         if not args.genesys_region:
             print("--genesys-region is needed with --reviewer-client-id")
@@ -559,11 +574,13 @@ def main(argv: list[str]) -> int:
             token = sign_in(args.reviewer_client_id, args.genesys_region, out=lambda line: None if line.startswith("https://") else print(line))
         except LoginFailed as failed:
             print(f"reviewer sign-in failed: {failed}")
+        if token:
+            user_id = signed_in_user(args.genesys_region, token)
     if "patient" in areas:
         patient_checks(box, report)
     tasks = eval_checks(box, report, run) if areas & {"eval", "review", "workflow"} else {}
     if "review" in areas:
-        review_checks(box, report, tasks, token)
+        review_checks(box, report, tasks, token, user_id)
     if "workflow" in areas:
         workflow_checks(box, report, tasks)
     if "safety" in areas:

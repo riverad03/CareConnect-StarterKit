@@ -108,9 +108,11 @@ def test_every_new_resource_is_off_unless_the_investigation_is_on():
             if gated:
                 line = re.search(r"^\s+(?:count|for_each)\s+=.*$", body, re.M).group(0)
                 assert re.search(r"local\.inv|local\.red_team|investigation_enabled|local\.investigation_policies|local\.review_routes|local\.live_connectors|local\.investigation_log_metrics", line), f"{name}: {rtype}.{rname}: {line.strip()}"
-def test_enabling_needs_a_reviewer_a_genesys_region_and_the_investigator_package():
+def test_enabling_needs_a_genesys_region_and_the_investigator_package_but_no_named_reviewer():
     main = text("main.tf")
-    assert "var.genesys_region != null && var.investigation_reviewer_user_id != null" in main
+    assert "!var.investigation_enabled || var.genesys_region != null" in main
+    assert "investigation_reviewer_user_id" not in main
+    assert "nobody can decide" not in text("variables.tf") and "preferred agent" in text("variables.tf")
     assert "fileexists(local.investigator_zip)" in main
 def test_state_machine_history_has_no_payload_and_failures_drop_their_cause():
     flow = text("investigation_workflow.tf")

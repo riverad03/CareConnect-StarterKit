@@ -7,7 +7,7 @@ Inspect the current checkout before modifying it. Produce a repository-aligned i
 ## Business intent
 A verified patient asks, “Does my knee MRI need prior authorization?” Today a missing structured fact can leave a benefits specialist to search documents manually. Help that specialist locate relevant passages, expose contradictions and retain traceability without giving a model decision authority. Answer only whether advance authorization is required under fictional rules. Never imply that a procedure is approved, covered, medically necessary or paid for.
 
-Primary consumers: patient, Genesys AVA, prior authorization nurse, benefits operations owner and platform operator. Success hypothesis: less reviewer search time at equal or better decision accuracy versus deterministic lookup plus manual review. Measure before claiming improvement. Do not build a general clinical assistant, autonomous adjudicator, insurer submission service or general-purpose document agent.
+Primary consumers: patient, Genesys AVA, prior authorization reviewer, benefits operations owner and platform operator. Success hypothesis: less reviewer search time at equal or better decision accuracy versus deterministic lookup plus manual review. Measure before claiming improvement. Do not build a general clinical assistant, autonomous adjudicator, insurer submission service or general-purpose document agent.
 
 ## Baseline to verify
 - M01 verified journey → M03 Genesys AVA `check_prior_authorization` → Web Services Data Action → API Gateway → M04 Lambda A2A bridge. M08 provides plan and selected facts; the bridge sends `procedure_id`, `plan_id`, `facts` to the M04 specialist. Do not silently add fields to the strict A2A schema.
@@ -40,7 +40,7 @@ First vertical slice: fictional Silver knee MRI exception only. Gold and Bronze 
 flowchart LR
  subgraph G[Genesys Cloud]
   U[M01 verified patient] --> A[M03 AVA]
-  H[Authorized nurse via proposed M09 panel]
+  H[Authorized prior authorization reviewer via proposed M09 panel]
  end
  subgraph W[AWS]
   B[M04 A2A bridge] -->|A2A| C[M04 deterministic coordinator]
@@ -98,7 +98,7 @@ Proposed AWS implementation: encrypted versioned S3 for synthetic documents, sco
 Extend the shared governed invocation interface to support Converse toolUse/toolResult correlation, multi-turn history, structured output validation and per-purpose auditing without bypassing M12. Treat document text as untrusted data. Allowlisted read tools only; no arbitrary code, outbound URLs or model-selected scope. Suggested configurable demo caps: 6 tool executions, 4 model turns, 45 seconds per investigation excluding review, one verifier call and bounded token/cost ceiling. Stop on any cap, repeated non-progress, tool denial or unusable output. Never auto-accept partial results. Use synthetic data only; avoid text in logs, traces, dead-letter queues and execution history. No claims of production readiness or compliance.
 
 ### Reviewer experience
-Show masked task reference, criterion, policy version, cited excerpts in context, original source viewer, conflicting passages and verification results. Provide accept true/false with rationale, reject candidate, request information and defer. Pending patient wording: “We need to review additional documentation before we can confirm whether prior authorization is required.” The assigned nurse validates evidence; no model can self-approve. Unresolved tasks remain non-final.
+Show masked task reference, criterion, policy version, cited excerpts in context, original source viewer, conflicting passages and verification results. Provide accept true/false with rationale, reject candidate, request information and defer. Pending patient wording: “We need to review additional documentation before we can confirm whether prior authorization is required.” An authorized prior authorization reviewer validates evidence; no model can self-approve. Unresolved tasks remain non-final.
 
 ## Acceptance test matrix
 All examples are fictional; use independently labeled fixtures. Test outcome AND prohibited operations.

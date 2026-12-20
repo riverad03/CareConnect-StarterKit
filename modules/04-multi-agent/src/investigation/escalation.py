@@ -1,11 +1,13 @@
-"""An unknown result goes to a person: one Genesys Cloud workitem, routed to a queue.
-When a review is created for an unknown result (nothing found, or the search stopped at a limit), this module creates one Task
+"""A review goes to the reviewers' queue: one Genesys Cloud workitem, routed to it.
+When a review is created (evidence found, or an unknown result: nothing found, or the search stopped at a limit), this module creates one Task
 Management workitem in the module's own workbin and worktype. This is where the investigation meets Genesys Cloud's routing.
 - The queue: its ID is read at run time from module 01's published SSM parameter (queue_ids, a JSON map of queue key -> ID), by the
   key the scenario pack names (investigation.escalation.queue). Module 01 is applied after this module, so Terraform can't hold
   the ID. If the parameter or the key is missing, the workitem is created without a queue and waits in the workbin.
 - The words: fixed text plus the task ID, the criterion ID and the procedure ID. Never a patient name, identifier, date or clinical
-  text (minimum necessary). The nurse opens the review for the detail.
+  text (minimum necessary). The reviewer opens the review for the detail.
+- The preferred agent: when investigation.reviewer_user_id is set it goes in preferredAgentIds. A preference for routing only: it never
+  limits who may decide the review (any holder of the reviewer role can).
 - Idempotent: externalTag is the task ID, and the workitem is looked up by that tag before it is created (module 02's pattern).
 - Never blocking: nothing here raises. A failure is logged by outcome and class name only, and the review and the patient's answer
   carry on. When the review is decided or expires, `close` sets a closed status on the workitem if one exists.
@@ -27,14 +29,16 @@ class EscalationSettings:
     queue_ids_parameter: str      # the SSM parameter module 01 publishes
     workbin_id: str
     worktype_id: str
+    preferred_agent_id: str = ""   # optional Genesys Cloud user ID; routing preference only
     @property
     def usable(self) -> bool:
         return bool(self.workbin_id and self.worktype_id)
-def workitem_text(task: Task) -> tuple[str, str]:
-    """(name, description): fixed words plus three IDs, and nothing else."""
-    name = f"CareConnect evidence review {task.task_id}"
-    description = (f"The evidence search found no answer. Task {task.task_id}, criterion {task.criterion_id}, procedure {task.procedure_id}. "
-                   "Open the review for the detail. Demo only.")
+NAME_REVIEW, NAME_NO_EVIDENCE = "Evidence review", "Evidence review: no document evidence"
+def workitem_text(task: Task, no_evidence: bool = False) -> tuple[str, str]:
+    """(name, description): one of two fixed names or descriptions, plus three IDs, and nothing else."""
+    name = f"{NAME_NO_EVIDENCE if no_evidence else NAME_REVIEW} {task.task_id}"
+    lead = "The evidence search found no answer." if no_evidence else "A review is waiting for a decision."
+    description = f"{lead} Task {task.task_id}, criterion {task.criterion_id}, procedure {task.procedure_id}. Open the review for the detail. Demo only."
     return name, description
 class Escalation:
     def __init__(self, settings: EscalationSettings, genesys: Any, read_parameter: Callable[[str], str]):
@@ -56,7 +60,7 @@ class Escalation:
                             {"name": "externalTag", "type": "String", "operator": "EQ", "values": [task_id]}], "pageSize": 1}
         entities = (self.genesys.post(f"{WORKITEMS}/query", body, operation="query_workitems") or {}).get("entities") or []
         return entities[0]["id"] if entities else None
-    def open(self, task: Task) -> str:
+    def open(self, task: Task, no_evidence: bool = False) -> str:
         """Create the task's workitem unless it exists. Returns the outcome: created, created_without_queue, exists, not_configured or failed."""
         if not self.settings.usable:
             logs.info("escalation", outcome="not_configured", task_id=task.task_id)
@@ -67,9 +71,10 @@ class Escalation:
                 logs.info("escalation", outcome="exists", task_id=task.task_id, workitem_id=existing)
                 return "exists"
             queue_id = self._queue_id()
-            name, description = workitem_text(task)
+            name, description = workitem_text(task, no_evidence)
             body = {"name": name, "typeId": self.settings.worktype_id, "workbinId": self.settings.workbin_id, "externalTag": task.task_id,
-                    "description": description, **({"queueId": queue_id} if queue_id else {})}
+                    "description": description, **({"queueId": queue_id} if queue_id else {}),
+                    **({"preferredAgentIds": [self.settings.preferred_agent_id]} if self.settings.preferred_agent_id else {})}
             validate(schema("escalation_workitem"), body)        # the contract: nothing else leaves AWS
             created = self.genesys.post(WORKITEMS, body, operation="create_workitem")
             outcome = "created" if queue_id else "created_without_queue"

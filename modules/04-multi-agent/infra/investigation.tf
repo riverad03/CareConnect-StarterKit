@@ -204,11 +204,11 @@ locals {
   # The E10 entry point is a sixth function, created only when the investigation AND ai.red_team_entry_points are on.
   red_team = local.inv && var.ai_red_team_entry_points
   inv_functions = merge({
-    advance = { handler = "workflow_handlers.advance_handler", timeout = 120, memory = 512, purpose = "run the automatic steps (investigate, validate, verify, open the review, and the workitem for an unknown result)" }
+    advance = { handler = "workflow_handlers.advance_handler", timeout = 120, memory = 512, purpose = "run the automatic steps (investigate, validate, verify, open the review, and the workitem for the review)" }
     wait    = { handler = "workflow_handlers.register_wait_handler", timeout = 15, memory = 256, purpose = "keep the wait token while a person decides" }
     resume  = { handler = "workflow_handlers.resume_handler", timeout = 90, memory = 512, purpose = "apply a decision, recheck, send the unchanged request to the specialist" }
     expire  = { handler = "workflow_handlers.expire_handler", timeout = 30, memory = 256, purpose = "end a review nobody answered in time (and close its workitem)" }
-    review  = { handler = "review_handler.handler", timeout = 20, memory = 256, purpose = "the reviewer's API (Genesys Cloud access token, role and assignment checked on every call)" }
+    review  = { handler = "review_handler.handler", timeout = 20, memory = 256, purpose = "the reviewer's API (Genesys Cloud access token, role checked on every call)" }
     }, local.red_team ? {
     redteam = { handler = "workflow_handlers.red_team_handler", timeout = 60, memory = 256, purpose = "E10 red-team entry point: hostile text where a document's text goes (test deployments only)" }
     } : {}, local.live_connectors ? {
@@ -323,7 +323,7 @@ locals {
   } : {}
 }
 resource "aws_apigatewayv2_route" "reviews" {
-  #checkov:skip=CKV_AWS_309:Genesys Cloud access tokens are opaque, not JWTs, so no gateway authorizer fits. The function resolves the token with Genesys Cloud, requires the reviewer role and the assignment on every call, and fails closed.
+  #checkov:skip=CKV_AWS_309:Genesys Cloud access tokens are opaque, not JWTs, so no gateway authorizer fits. The function resolves the token with Genesys Cloud, requires the reviewer role on every call, and fails closed.
   for_each  = local.review_routes
   api_id    = aws_apigatewayv2_api.reviews[0].id
   route_key = each.value

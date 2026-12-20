@@ -360,6 +360,10 @@ def test_investigation_reviewer_accepts_a_user_id_and_null():
         data["investigation"] = {"reviewer_user_id": value}
         assert params.validate(data) == []
 
+def test_investigation_needs_no_reviewer_user_id():
+    data = minimal()
+    data["investigation"] = {"enabled": True}
+    assert params.validate(data) == []
 def test_investigation_admissions_can_be_turned_off_to_drain():
     data = minimal()
     data["investigation"] = {"admit_new_requests": False}

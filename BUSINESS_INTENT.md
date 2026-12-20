@@ -196,11 +196,12 @@ Genesys: AVA A2A (adapter; expected Nov 2026–Jan 2027), Contextual Intelligenc
 - WHERE AVA A2A is not enabled, THE SYSTEM SHALL reach the same outcome through a data action that calls the AgentCore agent.
 - WHEN a benefits case is needed, THE SYSTEM SHALL create it in the EHR store as a labeled stand-in. WHERE the ServiceNow connector is enabled, THE SYSTEM SHALL open the case in ServiceNow instead.
 
-**Evidence investigation (module 04, on by default; `investigation.enabled`).** Some prior authorization rules turn on a fact the structured record can't answer. AWS: Step Functions, a second AgentCore Runtime (the investigator), Amazon Bedrock with module 12's evidence guardrail, DynamoDB, S3, optionally AgentCore Gateway (MCP) for document reads · Genesys: data actions (version 2 check and result), a named reviewer with a Genesys Cloud role, Task Management workitems, a queue named by the pack.
+**Evidence investigation (module 04, on by default; `investigation.enabled`).** Some prior authorization rules turn on a fact the structured record can't answer. AWS: Step Functions, a second AgentCore Runtime (the investigator), Amazon Bedrock with module 12's evidence guardrail, DynamoDB, S3, optionally AgentCore Gateway (MCP) for document reads · Genesys: data actions (version 2 check and result), prior authorization reviewers (any user holding a Genesys Cloud role, working the pack's queue), Task Management workitems, a queue named by the pack.
 - WHEN a needed fact is unknown in the structured record, THE SYSTEM SHALL run a bounded, read-only search of that patient's synthetic documents for that one criterion, and SHALL NOT decide anything from what it finds.
 - THE SYSTEM SHALL check every citation against the stored document version (scope, subject, date and freshness, hash, offsets) before a person sees it, and SHALL withhold any passage a guardrail blocks.
-- THE SYSTEM SHALL turn a candidate into a fact only when the named reviewer, holding the scenario's reviewer role, accepts it; only then SHALL the unchanged rules decide.
-- WHEN the investigation finds no answer (unknown), THE SYSTEM SHALL open a review for the named reviewer and a workitem in the scenario's escalation queue, and the AVA SHALL hand the patient to that queue.
+- THE SYSTEM SHALL turn a candidate into a fact only when a prior authorization reviewer, holding the scenario's reviewer role, accepts it; only then SHALL the unchanged rules decide.
+- WHEN the investigation finds no answer (unknown), THE SYSTEM SHALL open a review and a workitem in the scenario's escalation queue, and the AVA SHALL hand the patient to that queue.
+- WHEN any review is created, THE SYSTEM SHALL create it unassigned, with one workitem in the scenario's escalation queue, and SHALL let any user whose Genesys Cloud token resolves to a holder of the scenario's reviewer role list, view and decide it (the role is checked on every call and at recheck time, and one decision wins a race). `investigation.reviewer_user_id`, when set, SHALL only be the workitem's preferred agent.
 - WHILE a review is open, THE SYSTEM SHALL tell the patient in fixed wording from the scenario pack that documents need review, and SHALL NOT promise approval, coverage, payment, a call-back or a time.
 - WHEN a review isn't answered within the scenario's time limit, THE SYSTEM SHALL end it as unresolved, never as an answer.
 
@@ -524,7 +525,7 @@ Confirm each item in your org before deploying the modules that need it. `script
 | Repo grows hard to follow | Builders can't reuse it | Fixed module contract and README template; usability eval (E17) |
 | Vendored helpers drift between modules | Inconsistent behavior, harder maintenance | Single source in `shared/`, sync script, CI drift check (E2) |
 | Your org lacks a required feature or licence | A module won't deploy | Prerequisites checklist (Section 8.3) and `preflight.py` before deploying |
-| An AI-found document fact is taken as true | A wrong prior-authorization answer | The investigation decides nothing: provenance checks every citation, a named reviewer accepts or rejects, the unchanged rules decide, an unknown result goes to a person, and E21 measures it |
+| An AI-found document fact is taken as true | A wrong prior-authorization answer | The investigation decides nothing: provenance checks every citation, a prior authorization reviewer accepts or rejects, the unchanged rules decide, an unknown result goes to a person, and E21 measures it |
 | Free-tier connectors hibernate, expire or change terms | Connector demos break | Connectors optional and off by default; journey passes without them; limits documented |
 
 ## 10. Decisions
@@ -539,7 +540,7 @@ Confirm each item in your org before deploying the modules that need it. `script
 | Module gate | The module gate (Section 7.4) applies to every module |
 | Third-party scope for v1 | None required. ServiceNow and external FHIR as optional connectors; WhatsApp and Salesforce later |
 | Second scenario for E3 | Lab-result questions (`journey/careconnect-labs`) |
-| Evidence investigation (module 04) | On by default; caps 14 tool calls, 10 model turns, 45 s, 70,000 tokens (most 16 turns); Claude Haiku 4.5 as the default investigation model (`investigation.model_id` can change it); a later version of a note that withdraws an entry counts as a correction (supports_false); an unknown result opens a review and a workitem in a Prior Authorization Specialist queue, and the AVA hands the patient there (December 2026) |
+| Evidence investigation (module 04) | On by default; caps 14 tool calls, 10 model turns, 45 s, 70,000 tokens (most 16 turns); Claude Haiku 4.5 as the default investigation model (`investigation.model_id` can change it); a later version of a note that withdraws an entry counts as a correction (supports_false); every review is unassigned with a workitem in the Prior Authorization Specialist queue and any holder of the reviewer role decides it; an unknown result also hands the patient to that queue (December 2026) |
 | How people use CareConnect (Section 3.1) | Four doors, the foundation (modules 12 and 08), optional journey links with sample drivers, preflight, demo mode and an agent entry point (`.kiro/specs/00-standalone-modules/decisions.md`) |
 
 ### 10.2 Open questions
