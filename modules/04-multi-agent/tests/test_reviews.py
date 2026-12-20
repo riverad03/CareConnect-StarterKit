@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import boto3
 import pytest
 from moto import mock_aws
+from serial_client import SerialClient
 from investigation.reviews import ACTIONS, DynamoReviewStore, MemoryReviewStore, StaleReview, check_decision
 NOW = datetime(2026, 10, 27, 14, 0, tzinfo=timezone.utc)
 TASK = "tsk_" + "B" * 32
@@ -25,7 +26,7 @@ def reviews(request, monkeypatch):
         client.create_table(TableName="investigation", BillingMode="PAY_PER_REQUEST",
                             KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
                             AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}, {"AttributeName": "sk", "AttributeType": "S"}])
-        yield DynamoReviewStore("investigation", client)
+        yield DynamoReviewStore("investigation", SerialClient(client))
 def make(reviews, task=TASK, user=USER, evidence_hash="h1", now=NOW, **kw):
     return reviews.create(task_id=task, assigned_to=user, criterion_id="fact_one", policy_version="v1.abc", candidate="supports_true",
                           evidence_hash=evidence_hash, verifier_status="supported", now=now, ttl_seconds=3600, **kw)

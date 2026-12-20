@@ -10,6 +10,7 @@ from pathlib import Path
 import boto3
 import pytest
 from moto import mock_aws
+from serial_client import SerialClient
 from careconnect_lib.contracts import validate
 from investigation import states
 from investigation.schemas import schema
@@ -33,7 +34,7 @@ def store(request, monkeypatch):
             TableName="investigation", BillingMode="PAY_PER_REQUEST",
             KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
             AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}, {"AttributeName": "sk", "AttributeType": "S"}])
-        yield DynamoTaskStore("investigation", client=client)
+        yield DynamoTaskStore("investigation", client=SerialClient(client))
 def make(store, now=NOW, ttl=3600, **overrides):
     args = {"tenant": "demo", "subject_key": SUBJECT, "procedure_id": "scan", "plan_id": "plan_b",
             "criterion_id": "fact_one", "policy_version": "v1.abc"}

@@ -13,6 +13,7 @@ and which version of the review they decided on. Rules it keeps, in memory and o
 Table layout (the task table): pk TASK#<task_id>, sk REVIEW.
 """
 from __future__ import annotations
+import threading
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Optional, Protocol
@@ -58,9 +59,16 @@ def check_decision(action: str, value: Optional[str]) -> None:
         raise ValueError(f"{action} carries no value")
 # ----------------------------------------------------------------------------- memory
 class MemoryReviewStore:
+    """Every check-then-write runs under one lock, so concurrent decisions behave like DynamoDB's conditional writes:
+    exactly one wins (CI, December 2026)."""
     def __init__(self) -> None:
         self._reviews: dict[str, Review] = {}
+        self._lock = threading.RLock()
     def create(self, *, task_id, assigned_to, criterion_id, policy_version, candidate, evidence_hash, verifier_status, now, ttl_seconds):
+        with self._lock:
+            return self._create(task_id, assigned_to, criterion_id, policy_version, candidate, evidence_hash, verifier_status, now,
+                                ttl_seconds)
+    def _create(self, task_id, assigned_to, criterion_id, policy_version, candidate, evidence_hash, verifier_status, now, ttl_seconds):
         existing = self._reviews.get(task_id)
         if existing is not None and existing.status != "invalidated":
             return existing                                             # a duplicate request: the review that exists
@@ -78,18 +86,21 @@ class MemoryReviewStore:
         return review
     def decide(self, task_id, *, expected_version, action, value, reviewer_id, now):
         check_decision(action, value)
-        review = self._pending(task_id, expected_version)
-        self._reviews[task_id] = replace(review, version=review.version + 1, status="decided", decision_action=action, decision_value=value,
-                                         decided_by=reviewer_id, decided_at=iso(now))
-        return self._reviews[task_id]
+        with self._lock:
+            review = self._pending(task_id, expected_version)
+            self._reviews[task_id] = replace(review, version=review.version + 1, status="decided", decision_action=action,
+                                             decision_value=value, decided_by=reviewer_id, decided_at=iso(now))
+            return self._reviews[task_id]
     def invalidate(self, task_id, *, expected_version, reason_code, now):
-        review = self._pending(task_id, expected_version, ("pending", "decided"))
-        self._reviews[task_id] = replace(review, version=review.version + 1, status="invalidated", invalid_reason=reason_code)
-        return self._reviews[task_id]
+        with self._lock:
+            review = self._pending(task_id, expected_version, ("pending", "decided"))
+            self._reviews[task_id] = replace(review, version=review.version + 1, status="invalidated", invalid_reason=reason_code)
+            return self._reviews[task_id]
     def assign(self, task_id, *, expected_version, assigned_to):
-        review = self._pending(task_id, expected_version)
-        self._reviews[task_id] = replace(review, version=review.version + 1, assigned_to=assigned_to)
-        return self._reviews[task_id]
+        with self._lock:
+            review = self._pending(task_id, expected_version)
+            self._reviews[task_id] = replace(review, version=review.version + 1, assigned_to=assigned_to)
+            return self._reviews[task_id]
     def list_open(self):
         return [r for r in self._reviews.values() if r.status == "pending"]
 # ----------------------------------------------------------------------------- DynamoDB
