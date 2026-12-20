@@ -62,17 +62,27 @@ locals {
   evidence_governed_env = merge(local.governed_env, {
     CARECONNECT_GUARDRAIL_ID      = local.evidence_guardrail_id
     CARECONNECT_GUARDRAIL_VERSION = local.evidence_guardrail_version
-    CARECONNECT_AI_MODEL_ID       = local.investigation_model_id
+    CARECONNECT_AI_MODEL_ID       = local.investigation_call_model_id
   })
   # ------------------------------------------------------------ the investigation's model (investigation.model_id, default ai.model_id)
   investigation_model_id         = coalesce(var.investigation_model_id, local.ai_model_id)
   investigation_model_is_profile = can(regex("^(us|eu|apac|global|us-gov|jp|au|ca)\\.", local.investigation_model_id))
-  investigation_model_arns = local.investigation_model_id == local.ai_model_id ? local.model_arns : (
+  investigation_underlying_arns = local.investigation_model_id == local.ai_model_id ? local.model_arns : (
     local.investigation_model_is_profile ? concat(
       [data.aws_bedrock_inference_profile.investigation_model[0].inference_profile_arn],
       [for m in data.aws_bedrock_inference_profile.investigation_model[0].models : m.model_arn],
     ) : ["arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.investigation_model_id}"]
   )
+  # The application inference profile (investigation_profile.tf) that copies the investigation model, so Cost Explorer shows its Bedrock
+  # cost by tag. Only when the investigation is on; the investigator and the verifier call it, and nothing patient-facing does. The
+  # role may call that profile and, as before, the model (or system profile) it copies.
+  investigation_profile_source = local.investigation_model_id == local.ai_model_id ? (
+    local.model_is_profile ? data.aws_bedrock_inference_profile.model[0].inference_profile_arn : "arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.ai_model_id}"
+    ) : (
+    local.investigation_model_is_profile ? data.aws_bedrock_inference_profile.investigation_model[0].inference_profile_arn : "arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.investigation_model_id}"
+  )
+  investigation_call_model_id = var.investigation_enabled ? aws_bedrock_inference_profile.investigation[0].arn : local.investigation_model_id
+  investigation_model_arns    = var.investigation_enabled ? concat([aws_bedrock_inference_profile.investigation[0].arn], local.investigation_underlying_arns) : local.investigation_underlying_arns
 
   # ------------------------------------------------------------ what the agent reads (S3, KMS-encrypted)
   agent_config = jsonencode({

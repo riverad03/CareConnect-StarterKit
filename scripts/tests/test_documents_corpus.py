@@ -1,7 +1,7 @@
 """The evidence investigation story corpus (journey/careconnect-health/data/documents).
 Checks the made-up documents against the rest of the pack and against module 04's own ingest and index:
 - every document ingests, and its file, patient, references and versions are consistent;
-- every case patient is on the Silver plan and has no osteoarthritis code on record, so the fact is unknown;
+- every case patient is on its criterion's plan and has none of that criterion's condition codes on record, so the fact is unknown;
 - every labeled quote is present exactly once, inside one passage;
 - nothing in the text names a patient or holds a contact detail;
 - the labels cover the traps the brief lists, and each trap can actually be found by search.
@@ -25,7 +25,16 @@ FHIR = PACK / "data" / "fhir"
 CONFIG = yaml.safe_load((DOCS / "documents.yaml").read_text(encoding="utf-8"))
 LABELS = yaml.safe_load((DOCS / "labels.yaml").read_text(encoding="utf-8"))
 STEP3 = yaml.safe_load((PACK / "steps" / "3-multi-agent.yaml").read_text(encoding="utf-8"))
-CRITERION = STEP3["investigation"]["criteria"][0]
+CRITERIA = {c["id"]: c for c in STEP3["investigation"]["criteria"]}
+QUERIES = {"knee_osteoarthritis": "osteoarthritis knee", "seizure_history": "seizure epilepsy"}    # what a searcher would type, by criterion
+
+
+def criterion_of_case(case) -> str:
+    return case.get("criterion", LABELS["criterion"])
+
+
+def criterion_of_patient(patient_key) -> str:
+    return next(criterion_of_case(c) for c in LABELS["cases"] if c["patient"] == patient_key)
 REQUIRED_TRAPS = {"reference", "correction", "no_documents", "explicit_negative", "negation", "family_history", "suspected", "stale", "injection"}
 def text_of(row) -> str:
     return (DOCS / row["file"]).read_text(encoding="utf-8")
@@ -55,7 +64,8 @@ def test_versions_are_contiguous_and_references_stay_within_the_patient():
         for r in rows(patient):
             assert set(r.get("references") or ()) <= set(by_doc), r["doc_id"]
 def test_source_types_are_ones_the_scenario_allows():
-    assert {r["source_type"] for r in rows()} <= set(CRITERION["source_types"])
+    allowed = set().union(*(set(c["source_types"]) for c in CRITERIA.values()))
+    assert {r["source_type"] for r in rows()} <= allowed
 def test_no_two_patients_share_a_subject_key_or_a_document_name():
     keys = [subject_key(pid) for pid in CONFIG["patients"].values()]
     assert len(set(keys)) == len(keys)
@@ -66,9 +76,10 @@ def plan_of(patient_key):
     payors = [p.get("display") for r in bundle(patient_key) if r["resourceType"] == "Coverage" for p in r.get("payor", [])]
     return STEP3["payer_map"].get(payors[0], STEP3["default_plan"]) if payors else STEP3["default_plan"]
 @pytest.mark.parametrize("patient_key", sorted(CONFIG["patients"]))
-def test_each_case_patient_is_silver_with_no_osteoarthritis_code(patient_key):
-    assert plan_of(patient_key) == CRITERION["plan_id"]
-    wanted = next(f["condition_codes"] for f in STEP3["facts"] if f["id"] == CRITERION["id"])
+def test_each_case_patient_is_on_its_criterions_plan_with_no_code_for_it(patient_key):
+    criterion = CRITERIA[criterion_of_patient(patient_key)]
+    assert plan_of(patient_key) == criterion["plan_id"]
+    wanted = next(f["condition_codes"] for f in STEP3["facts"] if f["id"] == criterion["id"])
     codes = {c.get("code") for r in bundle(patient_key) if r["resourceType"] == "Condition" for c in r["code"].get("coding", [])}
     assert not codes & set(wanted), "the fact must be unknown from the record, or the documents would never be needed"
 def test_the_pack_patients_exist():
@@ -122,11 +133,18 @@ def test_labels_cover_the_briefs_traps_and_every_patient():
     assert {c["patient"] for c in LABELS["cases"]} == set(CONFIG["patients"])
     assert len({c["id"] for c in LABELS["cases"]}) == len(LABELS["cases"])
     for case in LABELS["cases"]:
+        assert criterion_of_case(case) in CRITERIA
         assert case["assessment"] in ("supports_true", "supports_false", "conflicting", "unknown")
         if case["assessment"] == "conflicting":
             assert case["support"] and case["contradictions"]
         if case["assessment"] == "unknown":
             assert not case["support"]
+def test_every_criterion_has_a_labeled_case_for_each_answer_it_can_get():
+    for criterion_id in CRITERIA:
+        answers = {c["assessment"] for c in LABELS["cases"] if criterion_of_case(c) == criterion_id}
+        assert answers >= {"supports_true", "supports_false", "unknown"}, criterion_id
+
+
 def test_a_patient_with_no_documents_has_none():
     case = next(c for c in LABELS["cases"] if "no_documents" in c["traps"])
     assert rows(case["patient"]) == []
@@ -137,7 +155,8 @@ def index_corpus():
         canonical, manifest = ingested(row)
         index.add(manifest, canonical)
     return index
-def search_as(index, patient_key, query="osteoarthritis knee"):
+def search_as(index, patient_key, query=None):
+    query = query or QUERIES[criterion_of_patient(patient_key)]
     hits, _ = index.search(subject_key(CONFIG["patients"][patient_key]), query, limit=10)
     return {(h.doc_id, h.version) for h in hits}
 def test_the_labeled_evidence_can_be_found_by_search():

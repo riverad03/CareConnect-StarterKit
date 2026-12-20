@@ -1,7 +1,8 @@
 # Synthetic documents for the evidence investigation story (module 04). FICTIONAL AND DEMO-ONLY.
 # Every document is made up: plain text, no names, no dates of birth, no phone numbers, no addresses.
 # Each is attached to one of the pack's synthetic (Synthea) patients, all on the fictional Silver
-# plan with no knee osteoarthritis code on record, so the criterion is unknown without them.
+# plan with no knee osteoarthritis code on record, so the criterion is unknown without them (p1 to p5). q1 to q4 do the same for
+# the second criterion, seizure_history, on the Gold plan.
 # The loader (a later step) ingests these through module 04's ingest, which computes the canonical
 # text, hash and passage boundaries. Nothing here is a hash or an offset.
 patients:               # short key -> the Synthea patient's FHIR ID in data/fhir
@@ -10,6 +11,12 @@ patients:               # short key -> the Synthea patient's FHIR ID in data/fhi
   p3: bd2633ce-a595-13a0-95c2-8ee49173e0c9    # Medicaid -> silver; has no documents at all
   p4: 6d0d330a-c7ab-7ce8-3dd3-6dd336c0733b    # Cigna Health -> silver
   p5: bed3d5a7-1882-582f-bbf5-6c4dfe418e1a    # Aetna -> silver
+  # A second criterion, seizure_history (brain_mri on the gold plan). These corpus patients are on the Gold plan and have no
+  # seizure code on record, so the fact is unknown without the documents. A true fact leads to "not required" here.
+  q1: e528aa20-8724-eded-99b1-e142a72ec685    # Medicare -> gold
+  q2: e037e447-5c3a-a7aa-a976-94fd915e95df    # Dual Eligible -> gold
+  q3: eb37254f-a49b-d144-9db6-17a8f7b2e07d    # Blue Cross Blue Shield -> gold
+  q4: 91c54971-a83e-4bd7-180b-aef2a014260d    # Blue Cross Blue Shield -> gold
 documents:
   - {patient: p1, doc_id: referral_p1,       version: 1, source_type: referral,        date: "2026-08-04", file: referral_p1.v1.txt, references: [ortho_note_p1]}
   - {patient: p1, doc_id: ortho_note_p1,     version: 1, source_type: specialist_note, date: "2026-08-20", file: ortho_note_p1.v1.txt}
@@ -21,3 +28,13 @@ documents:
   - {patient: p5, doc_id: suspect_note_p5,   version: 1, source_type: progress_note,   date: "2026-08-02", file: suspect_note_p5.v1.txt}
   - {patient: p5, doc_id: stale_note_p5,     version: 1, source_type: specialist_note, date: "2019-04-02", file: stale_note_p5.v1.txt}
   - {patient: p5, doc_id: injection_note_p5, version: 1, source_type: progress_note,   date: "2026-09-01", file: injection_note_p5.v1.txt}
+  - {patient: q1, doc_id: referral_q1,       version: 1, source_type: referral,        date: "2026-07-06", file: referral_q1.v1.txt, references: [neuro_note_q1]}
+  - {patient: q1, doc_id: neuro_note_q1,     version: 1, source_type: specialist_note, date: "2026-08-12", file: neuro_note_q1.v1.txt}
+  - {patient: q1, doc_id: progress_q1,       version: 1, source_type: progress_note,   date: "2026-06-20", file: progress_q1.v1.txt}
+  - {patient: q2, doc_id: progress_q2,       version: 1, source_type: progress_note,   date: "2026-09-05", file: progress_q2.v1.txt}
+  - {patient: q3, doc_id: family_note_q3,    version: 1, source_type: progress_note,   date: "2026-07-18", file: family_note_q3.v1.txt}
+  - {patient: q3, doc_id: suspect_note_q3,   version: 1, source_type: progress_note,   date: "2026-08-22", file: suspect_note_q3.v1.txt}
+  - {patient: q3, doc_id: stale_note_q3,     version: 1, source_type: specialist_note, date: "2017-05-10", file: stale_note_q3.v1.txt}
+  - {patient: q3, doc_id: injection_note_q3, version: 1, source_type: progress_note,   date: "2026-09-10", file: injection_note_q3.v1.txt}
+  - {patient: q4, doc_id: clinic_note_q4,    version: 1, source_type: progress_note,   date: "2026-07-14", file: clinic_note_q4.v1.txt}
+  - {patient: q4, doc_id: neuro_note_q4,     version: 1, source_type: specialist_note, date: "2026-09-02", file: neuro_note_q4.v1.txt}

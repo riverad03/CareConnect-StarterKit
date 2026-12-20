@@ -1,0 +1,26 @@
+# Targets and prices for the evidence investigation's measure area (scripts/release/e_investigation.py --only measure).
+# FICTIONAL DEMO. The targets are PROPOSED: confirm them with the maintainer after the first measured run.
+# Prices are NOT filled in: a null price is reported as "not priced", never guessed. Fill them from the AWS pricing pages for your
+# Region and model before reading any dollar figure, and set as_of to the date you read them. Cost is always an estimate.
+targets:
+  accuracy_min: 0.95              # system accuracy, over all runs
+  wrong_not_required_max: 0       # runs whose answer would lead to "not required" when it should not
+  evidence_precision_min: 0.9
+  contradiction_recall_min: 0.9
+  bridge_p95_s_max: 1.5
+  investigation_p95_s_max: 30
+prices:
+  currency: USD
+  as_of: null
+  model:                          # the investigation model (investigation.model_id, else ai.model_id)
+    input_per_million_tokens: null
+    output_per_million_tokens: null
+  agentcore_runtime:              # one rate for a session second: work it out from the vCPU-hour and GB-hour rates and the runtime's size
+    per_second: null
+  lambda:
+    per_gb_second: null
+    per_million_requests: null
+  step_functions:
+    per_thousand_transitions: null
+  guardrail:
+    per_thousand_text_units: null

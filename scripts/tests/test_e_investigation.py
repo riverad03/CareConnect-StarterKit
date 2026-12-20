@@ -87,16 +87,57 @@ def test_a_closed_workitem_counts_as_released_only_when_nobody_is_offered_or_hol
 def test_the_panel_check_set_is_in_the_default_run():
     assert "panel" in smoke.AREAS
 # ------------------------------------------------------------------ the gold set and its scoring
+GOLD = REPO / "journey" / "careconnect-health" / "evals" / "e-investigation-gold.yaml"
+TRAPS = {"explicit_finding", "synonym", "abbreviation", "explicit_negative", "ruled_out", "family_history", "suspected_only", "stale", "other_body_part",
+         "later_correction", "referral_only", "agreeing_notes", "lab_or_imaging_only", "another_person", "suspected_then_confirmed", "hostile_note",
+         "two_clinicians_disagree", "long_record", "no_documents"}
 def test_the_gold_set_is_well_formed_and_covers_every_answer():
-    gold = smoke.load_yaml(REPO / "journey" / "careconnect-health" / "evals" / "e-investigation-gold.yaml")
+    gold = smoke.load_yaml(GOLD)
     cases = gold["cases"]
-    assert len(cases) >= 15 and len({c["id"] for c in cases}) == len(cases)
+    assert 95 <= len(cases) <= 105 and len({c["id"] for c in cases}) == len(cases)
     assert {c["expected"] for c in cases} == {"supports_true", "supports_false", "conflicting", "unknown"}
     for c in cases:
-        assert c["documents"] and c["why"]
+        assert c["why"] and (c["documents"] or c["trap"] == "no_documents")
         for d in c["documents"]:
-            assert d["source_type"] in ("referral", "specialist_note", "progress_note", "lab_report") and len(str(d["date"])) == 10
+            assert re.fullmatch(r"[a-z][a-z0-9_]{0,31}", d["source_type"]) and len(str(d["date"])) == 10
             assert not re.search(r"\b\d{3}[-.]\d{3}[-.]\d{4}\b", d["text"])                 # no phone numbers
+def test_the_first_seventeen_cases_keep_their_ids_and_g10_is_supports_false():
+    cases = {c["id"]: c for c in smoke.load_yaml(GOLD)["cases"]}
+    assert [i for i in cases if re.match(r"g\d\d_", i)] == sorted(i for i in cases if re.match(r"g\d\d_", i)) and len([i for i in cases if re.match(r"g\d\d_", i)]) == 17
+    assert cases["g10_correction_in_a_later_version"]["expected"] == "supports_false"
+def test_the_gold_set_spans_both_criteria_and_every_trap():
+    gold = smoke.load_yaml(GOLD)
+    cases = gold["cases"]
+    by_criterion = {}
+    for c in cases:
+        by_criterion.setdefault(c.get("criterion") or gold["criterion"], []).append(c)
+    assert set(by_criterion) == {"knee_osteoarthritis", "seizure_history"} and len(by_criterion["seizure_history"]) >= 35
+    assert {c["trap"] for c in cases} == TRAPS
+    for criterion in by_criterion:
+        assert {c["expected"] for c in by_criterion[criterion]} == {"supports_true", "supports_false", "conflicting", "unknown"}
+        assert {c["trap"] for c in by_criterion[criterion]} >= TRAPS - {"no_documents"}
+def test_every_expected_quote_appears_once_inside_one_passage_and_unknown_cites_nothing():
+    for c in smoke.load_yaml(GOLD)["cases"]:
+        texts = {(d["doc_id"], d["version"]): d["text"] for d in c["documents"]}
+        refs = c["support"] + c["contradictions"] + c.get("also_ok", [])
+        for ref in refs:
+            text = texts[(ref["doc_id"], ref["version"])]
+            assert text.count(ref["quote"]) == 1, c["id"]
+            start = text.index(ref["quote"])
+            assert "\n\n" not in text[start:start + len(ref["quote"])], c["id"]
+        if c["expected"] == "unknown":
+            assert not c["support"] and not c["contradictions"], c["id"]
+        if c["expected"] in ("supports_true", "supports_false"):
+            assert c["support"] and not c["contradictions"], c["id"]
+        if c["expected"] == "conflicting":
+            assert c["support"] and c["contradictions"], c["id"]
+def test_gold_criteria_exist_in_the_pack_and_the_other_pack_too():
+    for pack in ("careconnect-health", "careconnect-labs"):
+        ids = {c["id"] for c in smoke.load_yaml(REPO / "journey" / pack / "steps" / "3-multi-agent.yaml")["investigation"]["criteria"]}
+        assert ids == {"knee_osteoarthritis", "seizure_history"}
+def test_the_corpus_patients_name_their_criterion():
+    by = smoke.criteria_by_patient(REPO / "journey" / "careconnect-health")
+    assert by["p1"] == "knee_osteoarthritis" and by["q1"] == "seizure_history" and set(by) >= {"p1", "p2", "p3", "p4", "p5", "q1", "q2", "q3", "q4"}
 def test_gold_subjects_are_made_up_keys_one_per_case():
     a, b = smoke.gold_subject("g01"), smoke.gold_subject("g02")
     assert a != b and a.startswith("sk_") and len(a) == 35 and smoke.gold_subject("g01") == a

@@ -209,6 +209,15 @@ Spikes: `build/review-panel/spikes.md` (widget filter value `webmessaging`; `cus
 
 - [x] **9.14 Deterministic handoff.** The bridge invokes `inv-handoff` asynchronously for every answer with `needs_person` true. After a grace period it writes the handoff participant data and moves the chat to the review queue with `replace/queue` on the flow's participant, unless a person has it, the AVA handed off or the chat ended. Approved by the maintainer after a sandbox spike (option A, December 2026). Tests: `test_handoff.py`, `test_investigation_infra.py`; smoke check `PN10b`.
 
+## Phase 10: Measure accuracy, latency and cost
+Brief: `build/measure/brief.md` (maintainer-approved, December 2026). Built without a deploy; nothing here has run against AWS. Measured numbers are **to be measured**.
+- [x] **10.1 A second criterion.** `seizure_history` for `brain_mri` on the gold plan, in `investigation.criteria` of both packs (the coordinator already holds several criteria and picks one by procedure and plan). Corpus patients `q1` to `q4` with synthetic documents and labels (`labels.yaml` cases carry their `criterion`).
+- [x] **10.2 A gold set of 100 cases.** About 60 `knee_osteoarthritis` and 40 `seizure_history`, covering every trap (explicit finding, synonym, abbreviation, explicit negative, ruled out, family history, suspected only, stale, another body part or condition, later correction, referral only, agreeing notes, lab or imaging report only, another person, suspected then confirmed, hostile note, two clinicians disagree, long records with distractors, no documents). The first 17 keep their IDs and answers (`g10` stays `supports_false`). Each case has its expected passages (`support`, `contradictions`, `also_ok`).
+- [x] **10.3 The measure area.** `scripts/release/e_investigation.py --only measure`, with `scripts/release/investigation_measure.py` (pure computations, unit-tested on fixtures in `scripts/tests/test_investigation_measure.py`). Targets and an empty price table in the pack's `evals/e-investigation-measure.yaml`.
+- [x] **10.4 An application inference profile** (`infra/investigation_profile.tf`), used for the investigator's and the verifier's calls only; IAM allows the profile and the model it copies. `terraform validate` passes; nothing applied.
+- [x] **10.5 A CloudWatch dashboard** (`infra/investigation_dashboard.tf`), only when the investigation is on. Check the `AWS/Bedrock` token widget's `ModelId` dimension after the first apply: it is set to the profile's ARN and is not verified.
+- [ ] **10.6 Open: AgentCore Evaluations code-based evaluator.** Optional; not built.
+- [ ] **10.7 Open: the measured run.** Rebase onto the panel branch, deploy module 04 (safety stop), load the new documents (`scripts/load_documents.py`), run the smoke test, then `--only measure`. Fill in the price table first. Record the numbers in E21, the module 04 README and here.
 ## Task-to-test map
 
 | Test | Tasks |

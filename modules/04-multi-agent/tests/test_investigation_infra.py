@@ -199,7 +199,8 @@ def test_only_the_investigations_own_roles_name_the_evidence_guardrail():
 def test_the_investigation_has_its_own_model_setting_and_the_specialist_keeps_ai_model_id():
     main = text("main.tf")
     assert "investigation_model_id         = coalesce(var.investigation_model_id, local.ai_model_id)" in main
-    assert "CARECONNECT_AI_MODEL_ID       = local.investigation_model_id" in main            # in evidence_governed_env only
+    assert "CARECONNECT_AI_MODEL_ID       = local.investigation_call_model_id" in main       # in evidence_governed_env only: the profile when the investigation is on
+    assert "investigation_call_model_id = var.investigation_enabled ? aws_bedrock_inference_profile.investigation[0].arn : local.investigation_model_id" in main
     for name in ("investigation_advance", "investigation_redteam", "investigator"):
         assert "local.investigation_model_arns" in policy(name) and "local.model_arns" not in policy(name), name
     agent = text("agentcore.tf")

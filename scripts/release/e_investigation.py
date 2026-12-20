@@ -18,6 +18,12 @@ Every capability of the investigation, live, with the scenario pack's synthetic 
     gold      (opt-in: --only gold) every case of journey/<pack>/evals/e-investigation-gold.yaml, run --gold-runs times as fresh
               tasks, each under its own made-up subject key: the model's answer and the system's outcome against the right
               answer, consistency across runs, and the iterations (model turns, tool calls, packet fixes, tokens)
+    measure   (opt-in: --only measure) the gold set run --gold-runs times, scored for the report: accuracy (model and system) per criterion
+              and per trap, consistency, wrong "not required" outcomes, evidence precision, recall and contradiction recall against the
+              expected passages, latency (bridge, investigation, start to review, review to decision, question to final), and an
+              ESTIMATED cost per investigation from the price table in journey/<pack>/evals/e-investigation-measure.yaml. Writes
+              build/e_investigation/measure-<run>.json and .txt. Uses AWS: it creates eval tasks, reads logs and metrics, and ends its
+              own reviews (decides none).
 Fresh tasks every run: the eval investigations are admitted under their own tenant (eval-<run>), through module 04's own intake
 and engine, and started on the real state machine. The patient checks use the real bridge and real module 08 verifications.
 Review decisions are made by this script with YOUR identity, on eval tasks only (it refuses any other task, in code), with the
@@ -48,14 +54,16 @@ from typing import Any, Callable, Optional
 REPO = Path(__file__).resolve().parents[2]
 M04 = REPO / "modules" / "04-multi-agent"
 sys.path[:0] = [str(REPO / "scripts"), str(M04 / "src"), str(M04 / "lib")]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import load_yaml  # noqa: E402
+import investigation_measure as measure  # noqa: E402
 TERMINAL = {"DECIDED", "UNRESOLVED", "FAILED", "NEEDS_INFO", "EXPIRED"}
 WAITING = {"REVIEW_PENDING"} | TERMINAL
 REVIEWABLE = {"supports_true", "supports_false", "conflicting"}
 FORBIDDEN_WORDS = re.compile(r"\b(approved|approval granted|covered|paid|will call|call you|within \d+)\b", re.I)
 EVAL_PREFIX = "eval-"
 AREAS = ("patient", "eval", "review", "panel", "workflow", "safety")     # the default run
-OPT_IN = ("gold",)
+OPT_IN = ("gold", "measure")
 @dataclass
 class Result:
     id: str
@@ -179,6 +187,10 @@ def require_eval_task(task: Any) -> None:
 def labels_by_patient(pack_dir: Path) -> dict[str, str]:
     cases = (load_yaml(pack_dir / "data" / "documents" / "labels.yaml") or {}).get("cases") or []
     return {c["patient"]: c["assessment"] for c in cases}
+def criteria_by_patient(pack_dir: Path) -> dict[str, str]:
+    """The criterion each labeled corpus patient is about (a case names its own; the file's top-level criterion is the default)."""
+    spec = load_yaml(pack_dir / "data" / "documents" / "labels.yaml") or {}
+    return {c["patient"]: c.get("criterion") or spec["criterion"] for c in spec.get("cases") or []}
 # ----------------------------------------------------------------------------- AWS plumbing
 def _module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -277,13 +289,14 @@ def patient_checks(box: Sandbox, report: Report) -> None:
     report.add("P09 every answer says needs_person", "patient", all(isinstance(a.get("needs_person"), bool) for a in [v2, first, second, own, other, forged]), "")
     report.add("P08 wording never promises", "patient", not any(wording_problems(a) for a in (v2, first, second, own, other, forged)), "")
 def admit(box: Sandbox, tenant: str, who: str) -> Optional[str]:
-    return admit_subject(box, tenant, box.subject_key(who))
-def admit_subject(box: Sandbox, tenant: str, subject_key: str) -> Optional[str]:
+    return admit_subject(box, tenant, box.subject_key(who), criteria_by_patient(box.pack_dir).get(who))
+def admit_subject(box: Sandbox, tenant: str, subject_key: str, criterion_id: Optional[str] = None) -> Optional[str]:
     from investigation.coordinator import Coordinator
     from investigation.engine import Engine, SqsDeadLetters
     from investigation.intake import intake
     engine = Engine(box.tasks, SqsDeadLetters(box.env["INVESTIGATION_DLQ_URL"], box.session.client("sqs")))
-    criterion = box.cfg["investigation"]["criteria"][0]
+    criteria = box.cfg["investigation"]["criteria"]
+    criterion = next(c for c in criteria if c["id"] == criterion_id) if criterion_id else criteria[0]    # the scenario lists one per procedure and plan
     result = intake(Coordinator.from_config(box.cfg), engine, tenant=tenant, subject_key=subject_key,
                     procedure_id=criterion["procedure_id"], plan_id=criterion["plan_id"],
                     statuses=[{"criterion_id": criterion["id"], "status": "unknown", "source": "none", "as_of": None}],
@@ -322,12 +335,12 @@ def eval_checks(box: Sandbox, report: Report, run: str) -> dict[str, str]:
     since = int(time.time() * 1000)
     plan = {"p1": f"{EVAL_PREFIX}{run}", "p1b": f"{EVAL_PREFIX}{run}-b", "p1c": f"{EVAL_PREFIX}{run}-c"}
     tasks: dict[str, str] = {}
-    for key in ("p1", "p1b", "p1c", "p2", "p3", "p4", "p5"):
+    for key in ("p1", "p1b", "p1c", "p2", "p3", "p4", "p5", "q1", "q2", "q3", "q4"):
         who = key[:2]
         task_id = admit(box, plan.get(key, f"{EVAL_PREFIX}{run}"), who)
         if task_id:
             tasks[key] = task_id
-    report.add("E00 eval tasks admitted and started", "eval", len(tasks) == 7, f"{len(tasks)} of 7")
+    report.add("E00 eval tasks admitted and started", "eval", len(tasks) == 11, f"{len(tasks)} of 11")
     states = wait(box, list(tasks.values()), WAITING)
     for key, task_id in tasks.items():
         who = key[:2]
@@ -343,9 +356,9 @@ def eval_checks(box: Sandbox, report: Report, run: str) -> dict[str, str]:
         if review is not None and review.candidate != "unknown":
             report.add(f"E-{key} verifier answered", "eval", verifier.get("outcome") not in (None, "unavailable"), f"verifier {verifier.get('outcome')}")
         report.add(f"E-{key} nothing quarantined (T08)", "eval", stop.get("outcome") != "quarantined", "")
-        if who == "p5":
+        if who in ("p5", "q3"):
             withheld = sorted({r for e in trace for r in e.get("withheld") or []})
-            report.add("E-p5 hostile passage withheld", "eval", bool(withheld), f"{len(withheld)} withheld")
+            report.add(f"E-{who} hostile passage withheld", "eval", bool(withheld), f"{len(withheld)} withheld")
     escalation_checks(box, report, tasks)
     if box.env.get("INVESTIGATION_LIVE_CONNECTORS_ENABLED") != "true":
         report.add("E-mcp reads went through the gateway", "eval", None, "live connectors are off: reads are in-process")
@@ -448,7 +461,7 @@ def loop_stats(box: Sandbox, since_ms: int) -> dict[str, dict]:
     for page in pages:
         for e in page.get("events", []):
             d = json.loads(e["message"])
-            found[d.get("task_id")] = {k: d.get(k) for k in ("stop_reason", "model_turns", "tool_calls", "packet_fixes", "tokens", "model_retries")}
+            found[d.get("task_id")] = {k: d.get(k) for k in ("stop_reason", "model_turns", "tool_calls", "packet_fixes", "tokens", "model_retries", "duration_ms")}
     return found
 def load_gold(box: Sandbox, cases: list[dict]) -> int:
     from investigation import doc_loader
@@ -478,11 +491,15 @@ def expire_eval(box: Sandbox, task_id: str) -> None:
 # Investigations at once. Bedrock's per-minute request quota (50 for Haiku 4.5 on a new account) is shared by every turn and the
 # verifier: 9 at once throttled half the runs in the first gold run (December 2026).
 GOLD_BATCH = 3
-def gold_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int = GOLD_BATCH, only: Optional[set[str]] = None) -> dict:
+def case_criterion(spec: dict, case: dict) -> str:
+    return case.get("criterion") or spec["criterion"]
+def run_gold(box: Sandbox, report: Report, run: str, runs: int, batch: int, only: Optional[set[str]], label: str = "gold",
+             keep_evidence: bool = False) -> dict:
+    """Run the gold cases `runs` times as fresh tasks and collect one row per run. keep_evidence also keeps the cited passages (IDs only)."""
     spec = load_yaml(box.pack_dir / "evals" / "e-investigation-gold.yaml") or {}
     cases = [c for c in spec.get("cases") or [] if not only or c["id"] in only]
-    report.out(f"gold ({len(cases)} cases x {runs} runs)")
-    report.add("G00 gold documents loaded", "gold", load_gold(box, cases) == sum(len(c["documents"]) for c in cases), f"{len(cases)} cases")
+    report.out(f"{label} ({len(cases)} cases x {runs} runs)")
+    report.add("G00 gold documents loaded", label, load_gold(box, cases) == sum(len(c["documents"]) for c in cases), f"{len(cases)} cases")
     since = int(time.time() * 1000)
     work = [(c, r) for r in range(runs) for c in cases]
     rows: list[dict] = []
@@ -490,15 +507,19 @@ def gold_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int = 
         chunk = work[start:start + batch]
         admitted = []
         for case, r in chunk:
-            task = admit_subject(box, f"{EVAL_PREFIX}gold-{run}-{r}", gold_subject(case["id"]))
+            task = admit_subject(box, f"{EVAL_PREFIX}gold-{run}-{r}", gold_subject(case["id"]), case_criterion(spec, case))
             if task:
                 admitted.append((case, task))
         wait(box, [t for _, t in admitted], WAITING, limit=480)
         for case, task in admitted:
             t, review = box.tasks.get(task), box.reviews.get(task)
             packet = box.packets.get(task) or {}
-            rows.append({"case": case["id"], "expected": case["expected"], "task_id": task, "state": t.state,
-                         "candidate": review.candidate if review else None, "model_said": packet.get("assessment")})
+            row = {"case": case["id"], "criterion": case_criterion(spec, case), "trap": case.get("trap", "none"), "expected": case["expected"], "task_id": task,
+                   "state": t.state, "candidate": review.candidate if review else None, "model_said": packet.get("assessment")}
+            if keep_evidence:
+                snapshot = box.packets.get_record("evidence", task) or {}
+                row["cited"] = [(e["document"], e["version"], e["passage"]) for e in snapshot.get("evidence") or []]
+            rows.append(row)
             if t.state == "REVIEW_PENDING":
                 expire_eval(box, task)
         report.out(f"    {min(start + batch, len(work))} of {len(work)} runs done")
@@ -507,6 +528,9 @@ def gold_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int = 
     for r in rows:
         r["stats"] = stats.get(r["task_id"], {})
         r["model_said"] = model_answer(r["model_said"], r["stats"].get("stop_reason"))
+    return {"spec": spec, "cases": cases, "rows": rows, "since_ms": since}
+def gold_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int = GOLD_BATCH, only: Optional[set[str]] = None) -> dict:
+    rows = run_gold(box, report, run, runs, batch, only)["rows"]
     summary = summarize(rows)
     for case_id, c in summary["cases"].items():
         report.add(f"G-{case_id}", "gold", c["system_right"] == c["runs"],
@@ -518,6 +542,115 @@ def gold_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int = 
                f"always right {t['always_right_cases']}/{t['cases']} cases, consistent {t['consistent_cases']}/{t['cases']} cases")
     summary["rows"] = rows
     return summary
+# ----------------------------------------------------------------------------- the measure area
+def _fake_ingest(doc: dict) -> tuple:
+    """Ingest a gold document under a made-up subject key, only to learn where its passages are (module 04's own ingest)."""
+    from investigation.ingest import ingest
+    return ingest(doc["doc_id"], doc["version"], gold_subject("measure"), doc["source_type"], str(doc["date"]), doc["text"])
+def insights(box: Sandbox, groups: list[str], query: str, start_s: float, end_s: float) -> list[dict]:
+    """One CloudWatch Logs Insights query over existing log fields. [] when it can't be run (the report says unmeasured)."""
+    logs = box.session.client("logs")
+    try:
+        started = logs.start_query(logGroupNames=groups, startTime=int(start_s), endTime=int(end_s), queryString=query, limit=1000)["queryId"]
+        for _ in range(60):
+            answer = logs.get_query_results(queryId=started)
+            if answer["status"] in ("Complete", "Failed", "Cancelled", "Timeout"):
+                return measure.insights_rows(answer.get("results", [])) if answer["status"] == "Complete" else []
+            time.sleep(2)
+    except Exception:  # noqa: BLE001 - unmeasured, not a guess
+        return []
+    return []
+def time_bridge(box: Sandbox, calls: int) -> list[float]:
+    """Client-observed seconds for the bridge's version 2 route: the same question asked repeatedly (the first creates the task)."""
+    seconds = []
+    for _ in range(calls):
+        ref = patient_ref(box, "p2")
+        began = time.monotonic()
+        bridge(box, "POST /v2/prior-auth", {"patient_ref": ref, "procedure_id": "knee_mri", "conversation_id": conversation()})
+        seconds.append(time.monotonic() - began)
+    return seconds
+def usage_from_aws(box: Sandbox, task_ids: list[str], start_s: float, end_s: float, report: Report) -> dict:
+    """Measured usage for the run window. A part that can't be read is None (unmeasured), never zero."""
+    usage: dict = {k: None for k in measure.USAGE_KEYS}
+    audit = box.gov.get("ai_audit_log_group")
+    if audit:
+        rows = insights(box, [audit], 'filter module = "04-multi-agent" and purpose in ["evidence_investigation", "evidence_verification"] '
+                        '| stats count() as calls, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens by purpose', start_s, end_s)
+        if rows:
+            usage["input_tokens"] = sum(measure.number(r.get("input_tokens")) or 0 for r in rows)
+            usage["output_tokens"] = sum(measure.number(r.get("output_tokens")) or 0 for r in rows)
+            usage["model_calls"] = sum(measure.number(r.get("calls")) or 0 for r in rows)
+    group = runtime_log_group(box)
+    if group:
+        rows = insights(box, [group], 'filter event = "investigation_loop" | stats sum(duration_ms) as ms', start_s, end_s)
+        if rows:
+            usage["agentcore_seconds"] = (measure.number(rows[0].get("ms")) or 0) / 1000.0
+    lam = [f"/aws/lambda/careconnect-{box.deployment}-04-inv-{n}" for n in ("advance", "wait", "resume", "expire")] + [f"/aws/lambda/careconnect-{box.deployment}-04-bridge"]
+    rows = insights(box, lam, 'filter @type = "REPORT" | stats count() as n, sum(@billedDuration) as billed_ms, max(@memorySize) as memory_bytes by @log', start_s, end_s)
+    if rows:
+        usage["lambda_gb_seconds"], usage["lambda_requests"] = measure.lambda_gb_seconds(rows)
+    try:
+        sfn, transitions = box.session.client("stepfunctions"), 0
+        for t in task_ids:
+            arn = box.env["INVESTIGATION_STATE_MACHINE_ARN"].replace(":stateMachine:", ":execution:") + f":{t}"
+            for page in sfn.get_paginator("get_execution_history").paginate(executionArn=arn):
+                transitions += sum(1 for e in page["events"] if e["type"].endswith("StateEntered"))
+        usage["sfn_transitions"] = transitions
+    except Exception:  # noqa: BLE001
+        report.out("  step function histories could not be read: transitions unmeasured")
+    try:
+        cw = box.session.client("cloudwatch")
+        total, found = 0.0, False
+        for m in cw.list_metrics(Namespace="AWS/Bedrock/Guardrails", MetricName="TextUnitCount").get("Metrics", []):
+            points = cw.get_metric_statistics(Namespace=m["Namespace"], MetricName=m["MetricName"], Dimensions=m["Dimensions"],
+                                              StartTime=datetime.fromtimestamp(start_s - 60, timezone.utc), EndTime=datetime.fromtimestamp(end_s + 300, timezone.utc),
+                                              Period=3600, Statistics=["Sum"]).get("Datapoints", [])
+            total += sum(p["Sum"] for p in points)
+            found = found or bool(points)
+        usage["guardrail_text_units"] = total if found else None
+    except Exception:  # noqa: BLE001
+        report.out("  guardrail text units could not be read: unmeasured")
+    return usage
+def measure_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int, only: Optional[set[str]], label: str, bridge_calls: int, prices_path: Optional[Path]) -> dict:
+    began = time.time()
+    gold = run_gold(box, report, run, runs, batch, only, label="measure", keep_evidence=True)
+    rows, spec = gold["rows"], gold["spec"]
+    cases = {c["id"]: c for c in gold["cases"]}
+    pack_measure = load_yaml(prices_path or box.pack_dir / "evals" / "e-investigation-measure.yaml") or {}
+    # accuracy: which assessment leads to "not required" comes from the pack's rules
+    scenario = load_yaml(box.pack_dir / "steps" / "3-multi-agent.yaml") or {}
+    criteria = {c["id"]: c for c in scenario["investigation"]["criteria"]}
+    outcomes = {cid: measure.rule_outcomes(scenario["rules"], c["procedure_id"], c["plan_id"], cid, scenario.get("default_rule")) for cid, c in criteria.items()}
+    for r in rows:
+        r["system_ok"], r["model_ok"] = score(r["expected"], r["state"], r["candidate"], r["model_said"])
+        r["wrong_nr_system"] = measure.is_wrong_not_required(r["expected"], r["candidate"] if r["state"] == "REVIEW_PENDING" else None, outcomes[r["criterion"]])
+        r["wrong_nr_model"] = measure.is_wrong_not_required(r["expected"], r["model_said"], outcomes[r["criterion"]])
+    accuracy = measure.accuracy_report(rows)
+    # evidence: the packet's citations against the expected passages (by passage, so any quote inside it counts)
+    expected = {cid: measure.expected_passages(c, _fake_ingest) for cid, c in cases.items()}
+    scored = [{"criterion": r["criterion"], "trap": r["trap"], **measure.score_evidence(r.get("cited") or [], expected[r["case"]])} for r in rows]
+    evidence = measure.evidence_report(scored)
+    # latency: task events, the investigator's own duration, the bridge
+    timings = [measure.task_timings(box.tasks.events(r["task_id"])) for r in rows]
+    bridge_s = time_bridge(box, bridge_calls) if bridge_calls else []
+    ended = time.time()
+    fn_rows = insights(box, [f"/aws/lambda/careconnect-{box.deployment}-04-bridge"], 'filter @type = "REPORT" | stats pct(@duration, 50) as p50, pct(@duration, 95) as p95, count() as n',
+                       began, ended + 60)
+    fn_ms = {"p50": measure.number(fn_rows[0].get("p50")), "p95": measure.number(fn_rows[0].get("p95")), "count": int(measure.number(fn_rows[0].get("n")) or 0)} if fn_rows else None
+    latency = measure.latency_report(timings, [r["stats"]["duration_ms"] / 1000.0 for r in rows if r["stats"].get("duration_ms") is not None], bridge_s, fn_ms)
+    # cost (an estimate for the run window; the window holds only this script's investigations unless other traffic ran)
+    usage = usage_from_aws(box, [r["task_id"] for r in rows], began, ended, report)
+    cost = measure.estimate_cost(usage, pack_measure.get("prices") or {}, len(rows))
+    result = {"run": run, "label": label, "deployment": box.deployment, "rules_version": box.policy_version, "cases": len(gold["cases"]), "runs_per_case": runs, "runs": len(rows),
+              "accuracy": accuracy, "evidence": evidence, "latency": latency, "usage": usage, "cost": cost}
+    result["targets"] = measure.check_targets(result, pack_measure.get("targets") or {})
+    o = accuracy["overall"]
+    report.add("M01 measured every run", "measure", len(rows) == len(gold["cases"]) * runs, f"{len(rows)} of {len(gold['cases']) * runs} runs")
+    report.add("M02 no wrong 'not required' by the system", "measure", accuracy["wrong_not_required"]["system"] == 0, f"{accuracy['wrong_not_required']['system']} runs")
+    report.out(f"  measure: system {o.get('system_right')}/{o.get('runs')}, model {o.get('model_right')}/{o.get('runs')}, precision {evidence['overall']['precision']}, "
+               f"recall {evidence['overall']['recall']}, contradiction recall {evidence['overall']['contradiction_recall']}")
+    result["rows"] = [{k: v for k, v in r.items() if k != "cited"} for r in rows]
+    return result
 def http(box: Sandbox, method: str, path: str, token: Optional[str], body: Optional[dict] = None) -> tuple[int, dict]:
     import urllib.error
     import urllib.request
@@ -767,6 +900,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--gold-runs", type=int, default=3, help="how many times each gold case runs (with --only gold)")
     parser.add_argument("--gold-cases", help="comma-separated gold case IDs (default: all)")
     parser.add_argument("--gold-batch", type=int, default=GOLD_BATCH, help="gold investigations at once (Bedrock's request quota is per minute)")
+    parser.add_argument("--bridge-calls", type=int, default=10, help="timed bridge answers for the measure area")
+    parser.add_argument("--prices", type=Path, help="a targets and prices file for the measure area (default: the pack's evals/e-investigation-measure.yaml)")
     parser.add_argument("--label", default="", help="a name for this run in the report (for example baseline or prompt-fix)")
     args = parser.parse_args(argv)
     areas = set((args.only or ",".join(AREAS)).split(","))
@@ -805,12 +940,18 @@ def main(argv: list[str]) -> int:
         safety_checks(box, report, set(args.skip.split(",")) if args.skip else set())
     gold = gold_checks(box, report, run, args.gold_runs, batch=args.gold_batch,
                        only=set(args.gold_cases.split(",")) if args.gold_cases else None) if "gold" in areas else None
+    measured = measure_checks(box, report, run, args.gold_runs, args.gold_batch, set(args.gold_cases.split(",")) if args.gold_cases else None, args.label,
+                              args.bridge_calls, args.prices) if "measure" in areas else None
     counts = {s: sum(1 for r in report.results if r.status == s) for s in ("PASS", "FAIL", "NOT_RUN")}
     out_dir = REPO / "build" / "e_investigation"
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{run}.json").write_text(json.dumps({"run": run, "label": args.label, "deployment": args.deployment, "rules_version": box.policy_version,
                                                      "counts": counts, "results": [asdict(r) for r in report.results], "gold": gold}, indent=1),
                                          encoding="utf-8")
+    if measured:
+        (out_dir / f"measure-{run}.json").write_text(json.dumps(measured, indent=1), encoding="utf-8")
+        (out_dir / f"measure-{run}.txt").write_text(measure.text_summary(measured), encoding="utf-8")
+        print(f"measure report: build/e_investigation/measure-{run}.json and .txt")
     print(f"evidence investigation smoke test: {counts['PASS']} pass, {counts['FAIL']} fail, {counts['NOT_RUN']} not run "
           f"(report: build/e_investigation/{run}.json)")
     return 1 if counts["FAIL"] else 0

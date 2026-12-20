@@ -160,8 +160,8 @@ ava:
 # parameters file). FICTIONAL AND DEMO-ONLY. When a rule needs a fact that the record
 # can't answer (unknown, never "no"), a bounded search of synthetic documents looks for
 # evidence and a person decides. Caps and flags live in the parameters file, not here.
-# Only the one criterion below is supported; every other procedure and plan keeps the
-# behavior above.
+# Only the criteria below are supported (each for one procedure and plan); every other procedure
+# and plan keeps the behavior above.
 investigation:
   criteria:
     - id: knee_osteoarthritis          # the same ID as the fact above
@@ -172,6 +172,13 @@ investigation:
       definition: The patient's records document a clinician's diagnosis of osteoarthritis of the knee.
       source_types: [referral, specialist_note, progress_note]
       freshness_days: 365               # a source older than this is stale
+    # A second criterion, for contrast: here a true fact leads to "not required" (the rule's "unless"), the higher-risk direction.
+    - id: seizure_history
+      procedure_id: brain_mri
+      plan_id: gold
+      definition: The patient's records document a clinician's diagnosis of a seizure disorder, epilepsy or a history of seizures.
+      source_types: [referral, specialist_note, progress_note]
+      freshness_days: 1825              # a seizure history stays relevant longer than a knee finding (five years)
   review:
     role_name: CareConnect PA Reviewer  # the Genesys Cloud role of a prior authorization reviewer, who may accept or reject evidence
     ttl_hours: 72                       # an open review expires, unresolved, after this
