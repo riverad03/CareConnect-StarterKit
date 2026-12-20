@@ -177,17 +177,57 @@ investigation:
     pending_review: We need to review additional documentation before we can confirm whether prior authorization is required.
     needs_info: We need more documentation before we can confirm whether prior authorization is required.
     unresolved: We can't confirm right now whether prior authorization is required.
+    # Said when a review is open and the chat goes to the specialist queue (needs_person is true): the AVA says it, then hands off. No promise, no time.
+    hold_for_specialist: Documents need review. Please hold while I connect you with a prior authorization specialist.
+  # The review panel in the Genesys Cloud workspace (module 04, web/): what the specialist reads and clicks, and the one line the panel adds after
+  # the fixed result wording it sends to the patient. Module code holds no story words; every label here is read from config.json.
+  panel:
+    title: Prior authorization review
+    sign_in_text: Sign in with your Genesys Cloud account to see the review for this chat.
+    working_text: The documents are being read. This panel updates by itself.
+    no_review_text: There is no review for this chat yet.
+    criterion_heading: What the documents are checked for
+    evidence_heading: Passages found
+    contradictions_heading: Passages that point the other way
+    gaps_heading: What could not be confirmed
+    withheld_text: Passages were withheld from the search and are not shown here.
+    verifier_heading: Second check
+    no_evidence_text: No document evidence found. Nothing here supports an answer.
+    ai_notice: AI-generated summary of the documents. It is not a diagnosis. You decide.
+    rationale_label: Why (required when you confirm)
+    actions:
+      accept_true: The documents show it
+      accept_false: The documents show it does not apply
+      reject_candidate: Reject this evidence
+      request_information: Ask for more information
+      defer: Decide later
+    already_decided_text: This review was already decided.
+    decision_failed_text: The decision was not saved. Reload the panel and check the review.
+    result_heading: Result
+    result_labels:
+      not_required: Prior authorization is not required
+      required: Prior authorization is required
+      more_information_needed: More information is needed
+      needs_info: More information is needed
+      unresolved: No answer yet
+    patient_heading: Wording for the patient
+    anything_else: Is there anything else I can help you with?
+    send_label: Send to patient
+    copy_label: Copy wording
+    sent_text: Sent to the patient.
+    copied_text: Copied. Paste it into the chat.
+    send_failed_text: The chat could not be sent from here. Copy the wording and send it from the chat box.
   # What module 03's AVA says and does once it switches to the version 2 tools (a later, separate change in module 03; nothing
   # reads this yet). The patient hears the fixed message word for word. A pending, needs_info or unresolved answer is not an answer.
   ava:
     instructions:
       - Check whether a procedure needs approval in advance with check_prior_authorization, which now answers with a status. Say the message word for word and add nothing to it. Never say a procedure is approved, covered or paid for.
       - If the status is pending_review, needs_info or unresolved, that is not an answer. Do not guess one. Do not say anyone will call or when anything will happen.
-      - If needs_person is true, say the message, say you are connecting them with a prior authorization specialist, and call request_handoff with the category prior_auth_review and a short note that gives only the task_id and the procedure. Never put symptoms or clinical details in the note. If needs_person is false and the status is pending_review, offer a person.
+      - Whenever needs_person is true (every open review, and unresolved), say the message word for word (for a pending review it is the hold message), then call request_handoff with the category prior_auth_review and a short note that gives only the task_id and the procedure. Never put symptoms or clinical details in the note. Never keep the patient waiting in the self-service chat for an open review.
       - To ask again about an earlier check, use get_investigation_result with the task_id you were given earlier in this conversation. Never make a task_id up.
     check_tool:
       description: Check whether a procedure needs prior authorization under the verified patient's plan. The answer may be final, or it may say a review of documents is still needed.
-      output_instruction: Say the message word for word. If status is final and case_offer is true, ask whether they'd like a person from our team to follow up, and if they say yes, use prepare_case and then confirm_change. If needs_person is true, give the message and hand off with request_handoff, category prior_auth_review. Otherwise, if status is pending_review, give the message and offer a person. If status is not_found or unavailable, apologize and offer a person.
+      output_instruction: Say the message word for word. If status is final and case_offer is true, ask whether they'd like a person from our team to follow up, and if they say yes, use prepare_case and then confirm_change. If needs_person is true, give the message and hand off with request_handoff, category prior_auth_review. If status is not_found or unavailable, apologize and offer a person.
     result_tool:
       name: get_investigation_result
       description: Ask again about an earlier prior authorization check, using the task_id from its pending_review answer.

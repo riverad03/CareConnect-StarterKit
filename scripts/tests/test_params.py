@@ -277,7 +277,18 @@ def test_scenario_inputs_need_existing_pack(tmp_path, make_module):
 def test_investigation_is_on_by_default():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
     assert resolved["investigation"] == {"enabled": True, "admit_new_requests": True, "verifier_enabled": False, "live_connectors_enabled": False,
-                                         "reviewer_user_id": None, "model_id": None, "caps": {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}}
+                                         "reviewer_user_id": None, "panel_member_ids": [], "model_id": None, "caps": {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}}
+@pytest.mark.parametrize("ids,ok", [([], True), (["dece118a-3a6a-4082-acf2-f72dc4676e4e"], True), (["not-a-uuid"], False),
+                                    (["dece118a-3a6a-4082-acf2-f72dc4676e4e"] * 2, False), ("dece118a-3a6a-4082-acf2-f72dc4676e4e", False)])
+def test_panel_member_ids_are_a_list_of_unique_user_ids(ids, ok):
+    data = minimal()
+    data["investigation"] = {"panel_member_ids": ids}
+    assert (params.validate(data) == []) is ok
+def test_panel_member_ids_reach_module_04_as_a_terraform_variable():
+    data = minimal()
+    data["investigation"] = {"panel_member_ids": ["dece118a-3a6a-4082-acf2-f72dc4676e4e"]}
+    tfvars = params.to_tfvars(data, params.REPO_ROOT / "modules" / "04-multi-agent")
+    assert tfvars["investigation_panel_member_ids"] == ["dece118a-3a6a-4082-acf2-f72dc4676e4e"]
 def test_investigation_example_section_matches_the_defaults():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
     assert EXAMPLE["investigation"] == resolved["investigation"]
@@ -344,7 +355,7 @@ def test_investigation_reaches_module_04_as_terraform_variables():
     tfvars = params.to_tfvars(copy.deepcopy(EXAMPLE), REPO_ROOT / "modules" / "04-multi-agent")
     assert {k: v for k, v in tfvars.items() if k.startswith("investigation_") and k != "investigation_scenario"} == {
         "investigation_enabled": True, "investigation_admit_new_requests": True, "investigation_verifier_enabled": False,
-        "investigation_live_connectors_enabled": False, "investigation_caps_tool_calls": 14,
+        "investigation_live_connectors_enabled": False, "investigation_panel_member_ids": [], "investigation_caps_tool_calls": 14,
         "investigation_caps_model_turns": 10, "investigation_caps_seconds": 45, "investigation_caps_tokens": 70000}
     # The pack's story values travel under a different name, so they can't collide with the flags.
     assert "criteria" in tfvars["investigation_scenario"]

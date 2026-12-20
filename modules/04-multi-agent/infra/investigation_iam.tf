@@ -284,6 +284,39 @@ data "aws_iam_policy_document" "investigation_expire" {
     }
   }
 }
+# ---- chatend: the patient's chat ended. Reads the link, the task and the review; opens the review's workitem. No documents, no model.
+data "aws_iam_policy_document" "investigation_chatend" {
+  count = local.inv ? 1 : 0
+  statement {
+    sid       = "ReadLinksTasksAndReviews"
+    effect    = "Allow"
+    actions   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:UpdateItem"] # UpdateItem: mark the chat ended
+    resources = [aws_dynamodb_table.investigation[0].arn]
+  }
+  statement {
+    sid       = "ReadTheGenesysServiceCredential"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [local.genesys_secret_arn]
+  }
+  statement {
+    sid       = "DecryptItThroughSecretsManager"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [local.governance_kms_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${local.region}.amazonaws.com"]
+    }
+  }
+  statement {
+    sid       = "ReadTheQueueIdsModule01Publishes"
+    effect    = "Allow"
+    actions   = ["ssm:GetParameter"]
+    resources = [local.queue_ids_parameter_arn]
+  }
+}
 # ---- review: the only function that records a decision
 data "aws_iam_policy_document" "investigation_review" {
   #checkov:skip=CKV_AWS_356:SendTaskSuccess takes no resource-level permission. It needs a valid one-time token, held only in this module's table.
@@ -383,6 +416,7 @@ locals {
     wait    = data.aws_iam_policy_document.investigation_wait[0].json
     expire  = data.aws_iam_policy_document.investigation_expire[0].json
     review  = data.aws_iam_policy_document.investigation_review[0].json
+    chatend = data.aws_iam_policy_document.investigation_chatend[0].json
     }, local.red_team ? { redteam = data.aws_iam_policy_document.investigation_redteam[0].json } : {},
     local.live_connectors ? { connector = data.aws_iam_policy_document.investigation_connector[0].json } : {}
   ) : {}

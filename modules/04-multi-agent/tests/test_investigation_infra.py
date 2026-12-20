@@ -94,7 +94,7 @@ def test_every_function_has_its_own_role_and_log_group():
     infra = text("investigation.tf")
     assert 'aws_iam_role" "investigation"' in IAM and 'for_each           = local.inv ? local.inv_functions : {}' in IAM
     assert "aws_iam_role.investigation[each.key].arn" in infra and "aws_cloudwatch_log_group.investigation[each.key]" in IAM
-    assert set(re.findall(r'^\s+(advance|wait|resume|expire|review)\s+=\s+\{ handler', infra, re.M)) == {"advance", "wait", "resume", "expire", "review"}
+    assert set(re.findall(r'^\s+(advance|wait|resume|expire|chatend|review)\s+=\s+\{ handler', infra, re.M)) == {"advance", "wait", "resume", "expire", "chatend", "review"}
 # ------------------------------------------------------------------ everything is behind the flag
 def test_every_new_resource_is_off_unless_the_investigation_is_on():
     for name in ("investigation.tf", "investigation_iam.tf", "investigation_workflow.tf", "investigation_runtime.tf", "investigation_ops.tf", "investigation_escalation.tf"):
@@ -205,20 +205,21 @@ def test_the_investigation_has_its_own_model_setting_and_the_specialist_keeps_ai
     assert "resources = local.model_arns" in agent and "investigation_model" not in agent
     assert "merge(local.governed_env, {" in agent or "local.governed_env" in agent            # the specialist's environment is unchanged
 
-def test_only_advance_resume_and_expire_read_the_genesys_service_credential():
-    """The recheck (resume) asks Genesys Cloud for the reviewer's roles; the same credential opens (advance) and closes (resume, expire) the
-    workitem of an unknown result. Nothing else needs it, and the review API resolves each caller's own token."""
+def test_only_advance_resume_expire_and_chatend_read_the_genesys_service_credential():
+    """The recheck (resume) asks Genesys Cloud for the reviewer's roles; the same credential opens (advance, chatend) and closes (resume, expire) the
+    workitem of a review. Nothing else needs it, and the review API resolves each caller's own token."""
     holders = [n for n in re.findall(r'data "aws_iam_policy_document" "([a-z_]+)"', IAM) if "local.genesys_secret_arn" in policy(n)]
-    assert holders == ["investigation_advance", "investigation_resume", "investigation_expire"]
+    assert holders == ["investigation_advance", "investigation_resume", "investigation_expire", "investigation_chatend"]
     for name in holders:
         body = policy(name)
         assert "secretsmanager:GetSecretValue" in body and "local.governance_kms_key_arn" in body and '"secretsmanager.${local.region}.amazonaws.com"' in body
     assert "GENESYS_SECRET_ARN" in text("investigation.tf") and "= local.genesys_secret_arn" in text("investigation.tf")
-def test_only_advance_reads_module_01s_queue_ids_and_only_that_one_parameter():
+def test_only_the_functions_that_open_a_workitem_read_module_01s_queue_ids_and_only_that_one_parameter():
     holders = [n for n in re.findall(r'data "aws_iam_policy_document" "([a-z_]+)"', IAM) if "ssm:" in policy(n)]
-    assert holders == ["investigation_advance"]
-    assert re.findall(r'"(ssm:[A-Za-z*]+)"', policy("investigation_advance")) == ["ssm:GetParameter"]
-    assert "resources = [local.queue_ids_parameter_arn]" in policy("investigation_advance")
+    assert holders == ["investigation_advance", "investigation_chatend"]
+    for name in holders:
+        assert re.findall(r'"(ssm:[A-Za-z*]+)"', policy(name)) == ["ssm:GetParameter"]
+        assert "resources = [local.queue_ids_parameter_arn]" in policy(name)
     escalation = text("investigation_escalation.tf")
     assert "/01-front-door/queue_ids" in escalation and "parameter${local.queue_ids_parameter_name}" in escalation
 def test_the_workbin_and_worktype_exist_only_with_the_investigation():

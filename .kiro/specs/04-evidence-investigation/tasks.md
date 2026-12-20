@@ -191,6 +191,17 @@ One prior authorization reviewer role replaces the named nurse reviewer and the 
 - [x] **8.4 Words.** "Nurse reviewer" becomes "prior authorization reviewer" in the module 04 README and diagram, these spec files, RUNBOOK 5.3.1, `params/README.md`, `AGENTS.md`, the root README, the health pack's demo script and `BUSINESS_INTENT.md` (Step 3).
 - [x] **8.5 Tests.** `test_review_api.py` (any role holder lists, views and decides; no role is refused; no assignment check; race), `test_escalation.py` (a workitem for every review, the preferred agent), `test_investigation_infra.py` (the `main.tf` requirement is gone), `test_wiring.py`, `test_reviews.py`, `test_review_handler.py`, `test_simulator.py`; `scripts/tests` for preflight, and `e_investigation.py` (`accepted_by` is the signed-in user; a review with evidence also has a workitem).
 - [ ] **8.6 Open: sandbox run.** Apply module 04 only, then run the smoke test and the gold set. Anyone who should review needs the PA Reviewer role, membership of the Prior Authorization Specialist queue and workitem permissions in Genesys Cloud.
+## Phase 9 · The review panel (December 2026; module 04 `web/`)
+Spikes: `build/review-panel/spikes.md` (widget filter value `webmessaging`; `customer.end` as the chat-end topic; no flow transfer by API; agent send documented, checked live in the rehearsal).
+- [x] **9.1 Words in the pack.** Both packs: `messages.hold_for_specialist`, the `panel` wording block, AVA instructions that say the hold message and hand off whenever `needs_person` is true.
+- [x] **9.2 `needs_person` for every open check.** `bridge_v2._for_task`; `responses.open_response` uses `hold_for_specialist` when the pack has it (R15).
+- [x] **9.3 Chat links.** `conversations.py` (`CONV#`, `TASK#` items; liveness and participation lookups); the bridge links the chat before it starts the workflow.
+- [x] **9.4 `GET /reviews/by-conversation/{id}`.** `review_api.by_conversation` (role, then agent on the conversation, fail closed), `review_handler`, `schemas/review_conversation.schema.json` (R17).
+- [x] **9.5 The workitem waits for the chat to end.** `workflow.advance` defers it for a live chat; `workflow.chat_ended` and `workflow_handlers.chat_end_handler` open it; a conversation Genesys Cloud doesn't know (eval tasks, the harness) gets it at once.
+- [x] **9.6 The panel.** `web/` (TypeScript, React, Vite): PKCE sign-in, evidence view, decisions with rationale, already decided, result and fixed wording, Send or Copy. 23 tests.
+- [x] **9.7 Infrastructure.** `infra/investigation_panel.tf`: KMS key, bucket, CloudFront with origin access control, `config.json`, PKCE OAuth client, group, Interaction Widget, EventBridge integration, bus, rule, target; CORS on the review API; the `chatend` function and its role.
+- [x] **9.8 Parameters, preflight, tests.** `investigation.panel_member_ids`, `genesys.org_id` in the manifest, preflight permissions; module tests, `test_panel_infra.py`, `scripts/tests`, and the smoke test's `panel` area plus `needs_person` on the first answer (P10).
+- [ ] **9.9 Open: sandbox run and rehearsal.** Apply modules 04 and 03; smoke and gold; a live rehearsal with the specialist (including Send to patient, which needs the messaging permission).
 ## Task-to-test map
 
 | Test | Tasks |

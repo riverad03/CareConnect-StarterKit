@@ -310,6 +310,7 @@ def _v2_context() -> Any:
     from datetime import datetime, timezone
     from investigation import runtime_app
     from investigation.bridge_v2 import Context
+    from investigation.conversations import DynamoLinks
     from investigation.coordinator import Coordinator
     from investigation.documents import S3PacketStore
     from investigation.engine import Engine, NullDeadLetters
@@ -338,4 +339,5 @@ def _v2_context() -> Any:
         ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600 * 2, coverage=coverage, legacy=lambda request: check(request),
         specialist=specialist, record=record_check,
         on_admitted=lambda task: workflow.start_execution(stateMachineArn=arn, name=task.task_id, input=json.dumps({"task_id": task.task_id})),
-        clock=lambda: datetime.now(timezone.utc), reviews=DynamoReviewStore(config.get("INVESTIGATION_TABLE")))
+        clock=lambda: datetime.now(timezone.utc), reviews=DynamoReviewStore(config.get("INVESTIGATION_TABLE")),
+        links=DynamoLinks(config.get("INVESTIGATION_TABLE")))

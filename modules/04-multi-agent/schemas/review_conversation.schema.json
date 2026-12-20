@@ -1,0 +1,25 @@
+{
+  "title": "Review for a conversation (evidence investigation, review panel)",
+  "description": "What the review panel gets for the chat it is open on. Only returned after the caller's reviewer role AND their place as an agent on that conversation were checked on that very call. `review` (the same view as GET /reviews/{task_id}) is present only while the review is open. `answer` is present once the task has a result the patient can be told: the same fixed words the AVA would say (status, determination, reason, message). It is never model text and never says a procedure is approved or covered. No patient reference, name or conversation content is in it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id", "task_ref", "state", "ai_label"],
+  "properties": {
+    "task_id": {"type": "string", "pattern": "^tsk_[A-Za-z0-9_-]{32}$"},
+    "task_ref": {"type": "string", "maxLength": 24},
+    "state": {"type": "string", "pattern": "^[A-Z_]{1,24}$"},
+    "ai_label": {"type": "string", "minLength": 1, "maxLength": 100},
+    "review": {"type": "object", "description": "The review_view of the open review."},
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "message"],
+      "properties": {
+        "status": {"type": "string", "enum": ["final", "needs_info", "unresolved"]},
+        "determination": {"type": "string", "enum": ["not_required", "required", "more_information_needed"]},
+        "reason_code": {"type": "string", "pattern": "^[a-z_]{1,40}$"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 600}
+      }
+    }
+  }
+}

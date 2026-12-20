@@ -18,6 +18,10 @@ locals {
     review_api_url                  = var.investigation_enabled ? aws_apigatewayv2_api.reviews[0].api_endpoint : "-"
     investigation_state_machine_arn = var.investigation_enabled ? aws_sfn_state_machine.investigation[0].arn : "-"
     investigator_runtime_arn        = var.investigation_enabled ? aws_bedrockagentcore_agent_runtime.investigator[0].agent_runtime_arn : "-"
+    # The review panel (investigation_panel.tf): its address, the group that sees it and the sign-in client. "-" while the investigation is off.
+    review_panel_url       = var.investigation_enabled ? local.panel_url : "-"
+    review_panel_group_id  = var.investigation_enabled ? genesyscloud_group.panel[0].id : "-"
+    review_panel_client_id = var.investigation_enabled ? genesyscloud_oauth_client.panel[0].id : "-"
     # Where an unknown result's workitem is created (investigation_escalation.tf).
     escalation_workbin_id  = var.investigation_enabled ? genesyscloud_task_management_workbin.escalation[0].id : "-"
     escalation_worktype_id = var.investigation_enabled ? genesyscloud_task_management_worktype.escalation[0].id : "-"

@@ -30,13 +30,18 @@ flowchart LR
     VER -.-> EG
     CON -.->|"ApplyGuardrail on passages"| EG
     ADV -.-> REV["Review item<br/>protected packet (S3)"]
-    NURSE["Prior authorization reviewer<br/>Genesys Cloud sign-in (PKCE)<br/>works the Prior Authorization Specialist queue"] -.-> RAPI["Lambda review API<br/>Genesys token, reviewer role (no assignment)"]
+    NURSE["Prior authorization specialist<br/>accepts the chat in the Prior Authorization Specialist queue"] -.->|"sees"| PANEL["Review panel (Interaction Widget)<br/>React app on S3 + CloudFront<br/>PKCE sign-in, group-only"]
+    PANEL -.->|"GET /reviews/by-conversation, decide: Genesys token"| RAPI["Lambda review API<br/>reviewer role AND agent on the chat<br/>checked on every call"]
+    PANEL -.->|"Send to patient: agent's own token (else Copy)"| CHAT["Patient's web chat"]
     RAPI -.->|"decision, SendTaskSuccess"| WF
     RAPI -.-> REV
     WF -.->|"after review.ttl_hours"| EXP["Lambda expire<br/>unanswered review ends as EXPIRED"]
     WF -.-> RES["Lambda resume<br/>recheck, then the unchanged v1 request"]
     RES -.->|"A2A, as step 4"| RT
-    ADV -.->|"every review: a workitem, queue read from module 01's SSM queue_ids"| WI["Genesys Cloud workitem<br/>this module's workbin and worktype<br/>fixed words and IDs only"]
+    ADV -.->|"review, no live chat: a workitem at once (queue from module 01's SSM queue_ids)"| WI["Genesys Cloud workitem<br/>this module's workbin and worktype<br/>fixed words and IDs only"]
+    GCE["Genesys Cloud EventBridge integration<br/>topic: customer.end"] -.->|"patient's chat ended"| CE["Lambda chat end<br/>review still open: open the workitem"]
+    CE -.-> WI
+    B -.->|"links the chat to the task"| LNK["Conversation links (DynamoDB)"]
     RES -.->|"review decided: close it"| WI
     EXP -.->|"review expired: close it"| WI
   end

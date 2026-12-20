@@ -3,6 +3,7 @@
     register_wait_handler  WaitForReview  keep the wait token (invoked with .waitForTaskToken)
     resume_handler         Resume         apply a decision, recheck, send the unchanged request to the specialist
     expire_handler         Expire         the wait ran out
+    chat_end_handler       (EventBridge)  the patient's chat ended: open the workitem if its review is still open
 Events carry a task ID (and, for the wait, the wait token) and nothing else. Return values carry a task ID and a state name.
 Built on first use, so importing this file needs no AWS settings.
 """
@@ -21,6 +22,9 @@ def resume_handler(event, context=None):
 def expire_handler(event, context=None):
     return _built().workflow.expire(event)
 
+def chat_end_handler(event, context=None):
+    """The EventBridge rule's target. The event is {conversation_id} (the rule trims everything else away)."""
+    return _built().workflow.chat_ended(event)
 class RedTeamDisabled(RuntimeError):
     """The E10 entry point was called while ai.red_team_entry_points is off."""
 def red_team_handler(event, context=None):

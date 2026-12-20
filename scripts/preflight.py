@@ -79,7 +79,7 @@ REQUIRED_PERMISSIONS = {
            "agentic:virtualAgentVersion:add", "architect:flow:add", "architect:flow:publish",
            "conversation:participant:attributesedit", "analytics:conversationDetail:view"],
     "04": ["integrations:integration:add", "integrations:action:add", "workitems:workbin:add", "workitems:worktype:add",
-           "workitems:workitem:add"],
+           "workitems:workitem:add", "oauth:client:add", "directory:group:add"],     # the last two: the review panel (investigation on)
     "05": ["architect:flow:add", "architect:flow:publish", "processautomation:trigger:add",
            "integrations:integration:add", "integrations:action:add", "conversation:participant:attributesedit",
            "conversation:message:view", "routing:queue:add"],
@@ -465,10 +465,13 @@ def check_investigation(chosen: list[str], params: dict) -> list[Result]:
     investigation = params.get("investigation") or {}
     if not investigation.get("enabled"):
         return [Result("Evidence investigation", "pass", "off (investigation.enabled: false)")]
+    members = set(investigation.get("panel_member_ids") or []) | ({investigation["reviewer_user_id"]} if investigation.get("reviewer_user_id") else set())
+    panel = (f"the review panel group has {len(members)} member(s)" if members
+             else "the review panel group starts empty: add specialists to it in Genesys Cloud (or list them in investigation.panel_member_ids)")
     if investigation.get("reviewer_user_id"):
         return [Result("Evidence investigation", "pass", "on; reviews go to the queue, any holder of the reviewer role decides "
-                                                         "(reviewer_user_id is only the workitem's preferred agent)")]
-    return [Result("Evidence investigation", "pass", "reviews go to the queue; any holder of the reviewer role decides")]
+                                                         f"(reviewer_user_id is only the workitem's preferred agent); {panel}")]
+    return [Result("Evidence investigation", "pass", f"reviews go to the queue; any holder of the reviewer role decides; {panel}")]
 def run(args, session=None, runner: Runner = _run, transport: Transport = _urllib,
         env: Optional[dict[str, str]] = None, node_finder: Optional[Callable[[], Optional[Path]]] = None,
         out: Callable[[str], None] = print, default_region: Callable[[], Optional[str]] = configured_region) -> int:

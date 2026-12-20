@@ -56,6 +56,24 @@ variable "investigation_reviewer_user_id" {
     error_message = "investigation_reviewer_user_id must be a Genesys Cloud user ID (a lowercase UUID), or null."
   }
 }
+variable "investigation_panel_member_ids" {
+  description = "Optional. Genesys Cloud user IDs (staff, not patient data) who see the review panel next to a chat in the prior authorization queue (parameter investigation.panel_member_ids). investigation_reviewer_user_id, when set, is added. The group only decides who SEES the panel: the reviewer role decides who may read a review or decide it. Empty: nobody sees it until you add people to the group in Genesys Cloud."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for id in var.investigation_panel_member_ids : can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))])
+    error_message = "investigation_panel_member_ids must be Genesys Cloud user IDs (lowercase UUIDs)."
+  }
+}
+variable "genesys_org_id" {
+  description = "Genesys Cloud organization ID (parameter genesys.org_id). Names the EventBridge partner event source that tells the module a patient's chat ended. Needed only when investigation.enabled is true."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.genesys_org_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.genesys_org_id))
+    error_message = "genesys_org_id must be a lowercase UUID, or null."
+  }
+}
 variable "genesys_region" {
   description = "Genesys Cloud region (for example us-east-1), used by the review API to resolve a reviewer's access token. Needed only when investigation.enabled is true."
   type        = string
@@ -196,10 +214,39 @@ variable "investigation_scenario" {
       ttl_hours = number
     })
     messages = object({
-      pending_review = string
-      needs_info     = string
-      unresolved     = string
+      pending_review      = string
+      needs_info          = string
+      unresolved          = string
+      hold_for_specialist = optional(string) # said with the handoff when a review is open; without it the pending_review wording is used
     })
+    # What the review panel (web/) shows. Story words live in the pack; the panel's code holds none. Read into the panel's config.json.
+    panel = optional(object({
+      title                  = string
+      sign_in_text           = string
+      working_text           = string
+      no_review_text         = string
+      criterion_heading      = string
+      evidence_heading       = string
+      contradictions_heading = string
+      gaps_heading           = string
+      withheld_text          = string
+      verifier_heading       = string
+      no_evidence_text       = string
+      ai_notice              = string
+      rationale_label        = string
+      actions                = map(string)
+      already_decided_text   = string
+      decision_failed_text   = string
+      result_heading         = string
+      result_labels          = map(string)
+      patient_heading        = string
+      anything_else          = string
+      send_label             = string
+      copy_label             = string
+      sent_text              = string
+      copied_text            = string
+      send_failed_text       = string
+    }))
     # Where an unknown result goes (module 01's queue key, from the pack). Optional: without it the workitem waits in the workbin.
     escalation = optional(object({
       queue = string
@@ -234,7 +281,7 @@ variable "investigation_scenario" {
   }
   validation {
     # Each message is data action output text, and must stay within the result's 600-character limit.
-    condition     = alltrue([for text in values(var.investigation_scenario.messages) : length(text) >= 1 && length(text) <= 600])
+    condition     = alltrue([for text in values(var.investigation_scenario.messages) : text == null || (length(text) >= 1 && length(text) <= 600)])
     error_message = "Each investigation message must be 1 to 600 characters."
   }
 }

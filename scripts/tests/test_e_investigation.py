@@ -52,6 +52,27 @@ def test_the_packs_own_wording_has_no_problems():
         assert smoke.wording_problems({"status": "pending_review", "message": message, "case_offer": False}) == []
     assert smoke.wording_problems({"status": "final", "message": "ok", "determination": "required", "case_offer": True}) == []
 
+PACKS = ("careconnect-health", "careconnect-labs")
+def test_both_packs_say_please_hold_and_never_promise():
+    for pack in PACKS:
+        messages = smoke.load_yaml(REPO / "journey" / pack / "steps" / "3-multi-agent.yaml")["investigation"]["messages"]
+        assert "hold" in messages["hold_for_specialist"].lower()
+        assert smoke.wording_problems({"status": "pending_review", "message": messages["hold_for_specialist"], "case_offer": False}) == []
+def test_the_panel_wording_in_each_pack_matches_what_the_panel_reads():
+    """web/src/types.ts PanelText lists every key the panel reads from config.json; each pack must supply all of them and nothing else."""
+    types = (REPO / "modules" / "04-multi-agent" / "web" / "src" / "types.ts").read_text(encoding="utf-8")
+    body = types[types.index("export interface PanelText {"):]
+    body = body[: body.index("\n}")]
+    keys = set(re.findall(r"\b([a-z_]+):\s*(?:string|Record)", body))
+    for pack in PACKS:
+        panel = smoke.load_yaml(REPO / "journey" / pack / "steps" / "3-multi-agent.yaml")["investigation"]["panel"]
+        assert set(panel) == keys, pack
+        assert {"accept_true", "accept_false", "reject_candidate", "request_information", "defer"} == set(panel["actions"])
+        assert {"not_required", "required", "more_information_needed", "needs_info", "unresolved"} == set(panel["result_labels"])
+        for text in [panel["anything_else"], *panel["result_labels"].values()]:
+            assert smoke.wording_problems({"status": "final", "message": text, "case_offer": False, "determination": "required"}) == [], text
+def test_the_panel_check_set_is_in_the_default_run():
+    assert "panel" in smoke.AREAS
 # ------------------------------------------------------------------ the gold set and its scoring
 def test_the_gold_set_is_well_formed_and_covers_every_answer():
     gold = smoke.load_yaml(REPO / "journey" / "careconnect-health" / "evals" / "e-investigation-gold.yaml")

@@ -1,0 +1,17 @@
+{
+ "task_id": "tsk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+ "task_ref": "tsk_AAAA\u2026AAAA",
+ "state": "REVIEW_PENDING",
+ "ai_label": "AI-generated:",
+ "review": {
+  "task_ref": "tsk_AAAA\u2026AAAA",
+  "criterion_id": "knee_osteoarthritis",
+  "candidate": "unknown",
+  "review_version": 1,
+  "evidence": [],
+  "gaps": ["The search found nothing."],
+  "verifier": {"status": "unavailable"},
+  "ai_label": "AI-generated:",
+  "notice": "no document evidence found"
+ }
+}

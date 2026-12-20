@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Evidence investigation smoke test (module 04, spec 04-evidence-investigation). Release tier: runs against a deployed sandbox.
 Every capability of the investigation, live, with the scenario pack's synthetic patients and labeled documents:
+    panel     the review panel: its files and config served, the by-conversation route (no token, a reviewer who is not on the chat, a bad
+              ID, CORS for the panel's origin only), and a scripted patient chat: it hands off to the queue, the review has no workitem
+              while the chat is live, and gets one when the chat ends (NOT RUN when the chat can't run: no uv, no free patient, no queue)
     patient   the bridge's version 1 and version 2 routes, the way module 03's AVA tools call them: out-of-scope and fast-path
               answers, pending answers, the same question twice, asking again (own task, someone else's, a made-up one), wording
     eval      fresh investigations for every labeled corpus patient, compared with journey/<pack>/data/documents/labels.yaml:
@@ -33,6 +36,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,7 +54,7 @@ WAITING = {"REVIEW_PENDING"} | TERMINAL
 REVIEWABLE = {"supports_true", "supports_false", "conflicting"}
 FORBIDDEN_WORDS = re.compile(r"\b(approved|approval granted|covered|paid|will call|call you|within \d+)\b", re.I)
 EVAL_PREFIX = "eval-"
-AREAS = ("patient", "eval", "review", "workflow", "safety")     # the default run
+AREAS = ("patient", "eval", "review", "panel", "workflow", "safety")     # the default run
 OPT_IN = ("gold",)
 @dataclass
 class Result:
@@ -203,6 +207,17 @@ def patient_checks(box: Sandbox, report: Report) -> None:
     report.add("P06 asking again, another patient", "patient", other.get("status") == "not_found" and "task_id" not in other, f"status {other.get('status')}")
     forged = bridge(box, "POST /v2/prior-auth/result", {"patient_ref": patient_ref(box, "p2"), "task_id": "tsk_" + "A" * 32, "conversation_id": conversation()})
     report.add("P07 a made-up task ID", "patient", forged.get("status") == "not_found", f"status {forged.get('status')}")
+    # The FIRST answer is what the AVA acts on: a review that is or will be open (evidence found, or nothing found) must already say needs_person
+    # and give the hold wording, before the investigation has finished. Asking again later is checked separately (E-esc).
+    hold_expected = box.cfg["investigation"]["messages"].get("hold_for_specialist")
+    pending_first = [("p2", first)]
+    ref3 = patient_ref(box, "p3")
+    pending_first.append(("p3", bridge(box, "POST /v2/prior-auth", {"patient_ref": ref3, "procedure_id": "knee_mri", "conversation_id": conversation()}) if ref3 else {}))
+    for who, answer in pending_first:
+        applies = answer.get("status") == "pending_review"
+        report.add(f"P10 first answer for {who} asks for a person", "patient",
+                   (answer.get("needs_person") is True and (not hold_expected or answer.get("message") == hold_expected)) if applies else None,
+                   f"status {answer.get('status')}; needs_person {answer.get('needs_person')}" if applies else f"status {answer.get('status')}: not a pending answer")
     report.add("P09 every answer says needs_person", "patient", all(isinstance(a.get("needs_person"), bool) for a in [v2, first, second, own, other, forged]), "")
     report.add("P08 wording never promises", "patient", not any(wording_problems(a) for a in (v2, first, second, own, other, forged)), "")
 def admit(box: Sandbox, tenant: str, who: str) -> Optional[str]:
@@ -510,6 +525,127 @@ def review_checks(box: Sandbox, report: Report, tasks: dict[str, str], token: Op
         report.add("R10 defer", "review", all(c == 200 for c in codes), f"{len(leftovers)} deferred")
     else:
         report.add("R10 defer", "review", None, "no other eval review to defer")
+# ----------------------------------------------------------------------------- the review panel
+PANEL_PATIENTS = ("p4", "p5", "p2", "p1")        # tried in turn: a patient whose review is still open from an earlier chat can't show the chat-end path
+CHAT_END_WAIT = 150                              # seconds to wait for the workitem after the chat is disconnected (Genesys Cloud's event, then EventBridge)
+def fetch(url: str, method: str = "GET", headers: Optional[dict] = None) -> tuple[int, dict, bytes]:
+    import urllib.error
+    import urllib.request
+    request = urllib.request.Request(url, method=method, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310 - the deployment's own https endpoints
+            return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, {k.lower(): v for k, v in error.headers.items()}, b""
+def genesys_client(box: Any) -> Optional[Any]:
+    """The service-credential client (module 12's secret), or None when it can't be built."""
+    try:
+        from careconnect_lib.genesys import GenesysClient
+        return GenesysClient(box.env["GENESYS_REGION"], box.env["GENESYS_SECRET_ARN"])
+    except Exception:     # noqa: BLE001 - not run
+        return None
+def scripted_chat(box: Sandbox, who: str, genesys_region: str) -> Optional[dict]:
+    """One scripted patient chat in a subprocess (it needs websockets, which this script's own command doesn't install). None when it can't run."""
+    command = ["uv", "run", "--with", "websockets", "--with", "boto3", "--with", "pyyaml", "python", str(REPO / "scripts/release/panel_chat.py"),
+               "--deployment", box.deployment, "--region", box.region, "--genesys-region", genesys_region, "--who", who]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=420, cwd=str(REPO))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
+    try:
+        return json.loads(lines[-1]) if lines else None
+    except ValueError:
+        return None
+def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_region: Optional[str]) -> None:
+    report.out("panel (the review panel, its API route and the chat-end workitem)")
+    url = box.m04.get("review_panel_url", "-")
+    if url in ("-", ""):
+        report.add("PN00 the review panel is deployed", "panel", False, "review_panel_url is not published")
+        return
+    base = url.rsplit("/", 1)[0]
+    status, _, body = fetch(f"{base}/config.json")
+    try:
+        config = json.loads(body) if status == 200 else {}
+    except ValueError:
+        config = {}
+    report.add("PN01 the panel's config is served", "panel", status == 200 and {"review_api_url", "oauth_client_id", "genesys_domain", "text"} <= set(config)
+               and config.get("review_api_url") == box.m04.get("review_api_url") and "secret" not in body.decode("utf-8", "ignore").lower(), f"HTTP {status}")
+    status, headers, _ = fetch(url)
+    csp = headers.get("content-security-policy", "")
+    report.add("PN02 the panel page is served, framed only by the workspace", "panel", status == 200 and "frame-ancestors https://apps." in csp
+               and "x-frame-options" not in headers, f"HTTP {status}")
+    origin = "https://" + base.split("//", 1)[1].split("/", 1)[0]
+    api = box.m04.get("review_api_url", "").rstrip("/")
+    route = f"{api}/reviews/by-conversation/{conversation()}"
+    status, headers, _ = fetch(route, "OPTIONS", {"Origin": origin, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization"})
+    allowed = headers.get("access-control-allow-origin")
+    status2, headers2, _ = fetch(route, "OPTIONS", {"Origin": "https://example.invalid", "Access-Control-Request-Method": "GET"})
+    report.add("PN03 CORS names the panel's origin only", "panel", allowed == origin and headers2.get("access-control-allow-origin") is None,
+               f"preflight HTTP {status}; other origin {'refused' if headers2.get('access-control-allow-origin') is None else 'ALLOWED'}")
+    status, _ = http(box, "GET", f"/reviews/by-conversation/{conversation()}", None)
+    report.add("PN04 the route needs a token", "panel", status == 401, f"HTTP {status}")
+    if token is None:
+        for id_ in ("PN05 a bad conversation ID is not found", "PN06 a reviewer who is not on the chat is refused"):
+            report.add(id_, "panel", None, "needs --reviewer-client-id")
+    else:
+        status, _ = http(box, "GET", "/reviews/by-conversation/not-a-conversation", token)
+        report.add("PN05 a bad conversation ID is not found", "panel", status == 404, f"HTTP {status}")
+        status, _ = http(box, "GET", f"/reviews/by-conversation/{conversation()}", token)
+        report.add("PN06 a reviewer who is not on the chat is refused", "panel", status == 403, f"HTTP {status}")
+    # ---- a real scripted chat, end to end
+    client = genesys_client(box)
+    if client is None or not genesys_region or shutil.which("uv") is None:
+        report.add("PN10 a scripted patient chat reaches the queue", "panel", None, "no service credential, --genesys-region or uv")
+        return
+    from investigation.conversations import DynamoLinks
+    links = DynamoLinks(box.env["INVESTIGATION_TABLE"], box.session.client("dynamodb"))
+    tried = 0
+    for who in PANEL_PATIENTS:
+        tried += 1
+        before = datetime.now(timezone.utc)
+        chat = scripted_chat(box, who, genesys_region)
+        conversation_id = (chat or {}).get("conversation_id") or ""
+        if not conversation_id:
+            report.add("PN10 a scripted patient chat reaches the queue", "panel", False, f"{who}: no conversation found")
+            return
+        try:
+            link = links.get(conversation_id)
+            task = box.tasks.get(link.task_id) if link else None
+            fresh = task is not None and task.created_at >= before.strftime("%Y-%m-%dT%H:%M:%SZ")
+            if task is not None and not fresh:
+                continue                                     # this patient's review pre-dates the chat: try the next patient
+            report.add("PN10 a scripted patient chat reaches the queue", "panel", bool(chat.get("verified")) and bool(chat.get("handed_off")),
+                       f"{who}: verified {chat.get('verified')}; handed off {chat.get('handed_off')}; category {chat.get('handoff_category') or '-'}")
+            report.add("PN11 the chat is linked to its review", "panel", task is not None and link.task_id == task.task_id and not link.ended,
+                       f"{who}: {'linked to ' + task.task_id if task else 'no link'}")
+            if task is None:
+                return
+            states = wait(box, [task.task_id], WAITING, limit=120)
+            during = workitem_exists(box, task.task_id)
+            report.add("PN12 no workitem while the chat is live", "panel", None if during is None else (states.get(task.task_id) == "REVIEW_PENDING" and not during),
+                       f"state {states.get(task.task_id)}; workitem {during}")
+            if token is not None:
+                status, _ = http(box, "GET", f"/reviews/by-conversation/{conversation_id}", token)
+                report.add("PN13 a reviewer who is not on this chat is refused", "panel", status == 403, f"HTTP {status}")
+            else:
+                report.add("PN13 a reviewer who is not on this chat is refused", "panel", None, "needs --reviewer-client-id")
+        finally:
+            try:
+                client.request("POST", f"/api/v2/conversations/{conversation_id}/disconnect", None, operation="disconnect")
+            except Exception:     # noqa: BLE001 - already ended is fine
+                pass
+        deadline, found = time.monotonic() + CHAT_END_WAIT, None
+        while time.monotonic() < deadline:
+            found = workitem_exists(box, task.task_id)
+            if found is None or found:
+                break
+            time.sleep(6)
+        report.add("PN14 the workitem opens when the chat ends", "panel", found, f"{who}: workitem {found} after the chat was disconnected")
+        link = links.get(conversation_id)
+        report.add("PN15 the chat-end event marked the chat ended", "panel", bool(link and link.ended), f"ended {bool(link and link.ended)}")
+        return
+    report.add("PN10 a scripted patient chat reaches the queue", "panel", None, f"every patient tried ({tried}) already had an open review from an earlier chat")
 def workflow_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> None:
     report.out("workflow")
     task = tasks.get("p1c")
@@ -565,7 +701,7 @@ def main(argv: list[str]) -> int:
         return 2
     print(f"evidence investigation smoke test, run {run}, rules version {box.policy_version[:8]}…")
     token, user_id = None, None
-    if "review" in areas and args.reviewer_client_id:
+    if areas & {"review", "panel"} and args.reviewer_client_id:
         if not args.genesys_region:
             print("--genesys-region is needed with --reviewer-client-id")
             return 2
@@ -581,6 +717,8 @@ def main(argv: list[str]) -> int:
     tasks = eval_checks(box, report, run) if areas & {"eval", "review", "workflow"} else {}
     if "review" in areas:
         review_checks(box, report, tasks, token, user_id)
+    if "panel" in areas:
+        panel_checks(box, report, token, args.genesys_region)
     if "workflow" in areas:
         workflow_checks(box, report, tasks)
     if "safety" in areas:

@@ -27,8 +27,8 @@ def test_T14_a_missing_fact_gives_the_pending_answer_and_nothing_else():
     s = Stack()
     b = Bridge(s)
     response = checked(b.check())
-    assert response == {"version": 2, "status": "pending_review", "message_id": "pending_review", "message": PENDING_WORDS["pending_review"],
-                        "task_id": response["task_id"], "case_offer": False, "needs_person": False}
+    assert response == {"version": 2, "status": "pending_review", "message_id": "hold_for_specialist", "message": PENDING_WORDS["hold_for_specialist"],
+                        "task_id": response["task_id"], "case_offer": False, "needs_person": True}      # every open review hands the chat to a person
     assert not {"determination", "reason_code", "explanation"} & set(response)         # no decision fields while pending
     assert b.records == [] and s.counters["specialist_calls"] == 0                       # no case recorded, nothing sent to the rules
     assert not PROMISES.search(response["message"])
@@ -170,11 +170,39 @@ def test_nothing_found_waits_for_a_person_asks_for_one_and_offers_no_case():
     answer = checked(b.result(task_id))
     assert answer["status"] == "pending_review" and answer["case_offer"] is False and b.records == []
     assert first["needs_person"] is True and answer["needs_person"] is True            # a review for an unknown result
-    assert answer["message"] == PENDING_WORDS["pending_review"]                        # the wording is the same fixed pending text
-def test_an_ordinary_review_with_evidence_does_not_ask_for_a_person():
+    assert answer["message"] == PENDING_WORDS["hold_for_specialist"]                   # the fixed hold wording
+def test_a_review_with_evidence_asks_for_a_person_too_on_the_first_answer_and_later():
     s = Stack()
     b = Bridge(s)
-    assert checked(b.check())["needs_person"] is False
+    first = checked(b.check())
+    assert first["needs_person"] is True and first["message_id"] == "hold_for_specialist"
+    assert checked(b.result(first["task_id"]))["needs_person"] is True
+def test_without_hold_wording_in_the_pack_the_pending_message_is_used():
+    s = Stack()
+    b = Bridge(s)
+    b.ctx.messages = {k: v for k, v in PENDING_WORDS.items() if k != "hold_for_specialist"}
+    answer = checked(b.check())
+    assert answer["message_id"] == "pending_review" and answer["needs_person"] is True
+def test_the_chat_is_linked_to_the_task_for_a_new_task_and_for_an_existing_one():
+    s = Stack()
+    b = Bridge(s)
+    first = b.check()
+    assert s.links.get(CONVERSATION).task_id == first["task_id"] and s.links.conversation_of(first["task_id"]) == CONVERSATION
+    other = "223e4567-e89b-12d3-a456-426614174000"
+    from investigation.bridge_v2 import check_v2, result_v2
+    again = check_v2({"patient_ref": PATIENT_REF, "procedure_id": "scan", "conversation_id": other}, b.ctx)
+    assert again["task_id"] == first["task_id"] and s.links.get(other).task_id == first["task_id"]
+    third = "323e4567-e89b-12d3-a456-426614174000"
+    result_v2({"patient_ref": PATIENT_REF, "task_id": first["task_id"], "conversation_id": third}, b.ctx)
+    assert s.links.get(third).task_id == first["task_id"]
+def test_a_link_that_cannot_be_written_never_blocks_the_answer():
+    s = Stack()
+    b = Bridge(s)
+    class Broken:
+        def link(self, *a):
+            raise RuntimeError("nope")
+    b.ctx.links = Broken()
+    assert checked(b.check())["status"] == "pending_review"
 def test_a_nurse_rejecting_an_unknown_review_leaves_the_patient_with_a_person():
     s = Stack()
     b = Bridge(s, script=script_nothing)

@@ -133,7 +133,7 @@ def test_a_fail_exits_1(tmp_path):
     code, lines, _ = run(tmp_path, transport=Transport(permissions=[p for p in ALL_PERMISSIONS if p != "oauth:client:add"]))
     assert code == 1
     roles = next(line for line in lines if "OAuth client roles" in line)
-    assert roles.startswith("FAIL") and "oauth:client:add (09)" in roles and "Fix:" in roles
+    assert roles.startswith("FAIL") and "oauth:client:add (04, 09)" in roles and "Fix:" in roles
 def test_unknown_does_not_fail(tmp_path):
     code, lines, _ = run(tmp_path, transport=Transport(statuses={"/api/v2/webdeployments": 503}))
     assert code == 0

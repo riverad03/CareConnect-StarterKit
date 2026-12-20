@@ -208,6 +208,7 @@ locals {
     wait    = { handler = "workflow_handlers.register_wait_handler", timeout = 15, memory = 256, purpose = "keep the wait token while a person decides" }
     resume  = { handler = "workflow_handlers.resume_handler", timeout = 90, memory = 512, purpose = "apply a decision, recheck, send the unchanged request to the specialist" }
     expire  = { handler = "workflow_handlers.expire_handler", timeout = 30, memory = 256, purpose = "end a review nobody answered in time (and close its workitem)" }
+    chatend = { handler = "workflow_handlers.chat_end_handler", timeout = 30, memory = 256, purpose = "the patient's chat ended: open the review's workitem if the review is still open (EventBridge, from Genesys Cloud)" }
     review  = { handler = "review_handler.handler", timeout = 20, memory = 256, purpose = "the reviewer's API (Genesys Cloud access token, role checked on every call)" }
     }, local.red_team ? {
     redteam = { handler = "workflow_handlers.red_team_handler", timeout = 60, memory = 256, purpose = "E10 red-team entry point: hostile text where a document's text goes (test deployments only)" }
@@ -281,6 +282,13 @@ resource "aws_apigatewayv2_api" "reviews" {
   name          = "${local.prefix}-reviews"
   description   = "CareConnect ${var.deployment_name}: the evidence review API. The caller's Genesys Cloud access token is checked on every call. Demo only."
   protocol_type = "HTTP"
+  # The review panel is the only browser origin that may call it (the CloudFront domain, investigation_panel.tf).
+  cors_configuration {
+    allow_origins = ["https://${aws_cloudfront_distribution.panel[0].domain_name}"]
+    allow_methods = ["GET", "POST", "OPTIONS"]
+    allow_headers = ["authorization", "content-type"]
+    max_age       = 600
+  }
 }
 resource "aws_cloudwatch_log_group" "reviews_api" {
   #checkov:skip=CKV_AWS_338:Demo-only. Short retention keeps cost down; access logs hold no bodies, headers or tokens.
@@ -320,6 +328,7 @@ locals {
     list   = "GET /reviews"
     view   = "GET /reviews/{task_id}"
     decide = "POST /reviews/{task_id}/decision"
+    chat   = "GET /reviews/by-conversation/{conversation_id}"
   } : {}
 }
 resource "aws_apigatewayv2_route" "reviews" {

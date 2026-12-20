@@ -1,0 +1,7 @@
+{
+ "task_id": "tsk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+ "task_ref": "tsk_AAAA\u2026AAAA",
+ "state": "DECIDED",
+ "ai_label": "AI-generated:",
+ "answer": {"status": "final", "determination": "not_required", "reason_code": "documented_condition", "message": "Your record already shows the condition this is usually ordered for."}
+}

@@ -126,3 +126,14 @@ class FakeRoleLookup:
     def roles_of(self, user_id):
         self.looked_up += 1
         return self.current.get(user_id)
+
+class FakeParticipation:
+    """Who Genesys Cloud would show a conversation to: {(token, conversation_id)} that are an agent on it."""
+    def __init__(self):
+        self.allowed: set = set()
+        self.asked = 0
+    def allow(self, token, conversation_id):
+        self.allowed.add((token, conversation_id))
+    def is_agent_on(self, token, conversation_id, user_id):
+        self.asked += 1
+        return (token, conversation_id) in self.allowed

@@ -396,6 +396,16 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "default": null
         },
+        "panel_member_ids": {
+          "description": "Optional. Genesys Cloud user IDs (staff, not patient data) of the prior authorization specialists who see the review panel next to a chat in the review queue. The module creates a group with these members (plus reviewer_user_id when set); Genesys Cloud shows the panel only to that group. The group decides who SEES the panel, not who may read or decide a review: that is the reviewer role, checked on every call. An empty list creates the group with no members: add people to it in Genesys Cloud. Copy IDs from People > the user's URL; never use a patient's identifier.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "uniqueItems": true,
+          "default": []
+        },
         "caps": {
           "description": "Limits for one investigation, excluding the human review. The loop stops at the first one it reaches.",
           "type": "object",

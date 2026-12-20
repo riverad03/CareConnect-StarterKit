@@ -9,10 +9,11 @@ import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from conftest import CONFIG
-from fakes import Counters, FakeAuditLog, FakeBedrock, FakeRoleLookup, governed, text_reply, tool_reply
+from fakes import Counters, FakeAuditLog, FakeBedrock, FakeParticipation, FakeRoleLookup, governed, text_reply, tool_reply
 from agent import core
 from agent.rules import Rules
 from investigation import runtime_app
+from investigation.conversations import MemoryLinks
 from investigation.coordinator import Coordinator, Criterion
 from investigation.documents import MemoryPacketStore
 from investigation.engine import Engine, MemoryDeadLetters
@@ -113,8 +114,10 @@ class Stack:
                                  roles=self.roles, coordinator=self.coordinator, verifier=self.verifier, facts=self.facts,
                                  specialist=self._specialist(specialist or real_specialist), invoke_runtime=lambda task_id: runtime_app.investigate({"task_id": task_id}, self.runtime_deps),
                                  clock=lambda: self.now, policy_version="v1.abc", reviewer_role=ROLE, review_ttl_seconds=72 * 3600)
+        self.links, self.participants = MemoryLinks(), FakeParticipation()
         self.api = ReviewApi(reviews=self.reviews, tasks=self.tasks, packets=self.packets, roles=self.roles, reviewer_role=ROLE, ai_label="AI-generated:",
-                             clock=lambda: self.now, audit=self.audit, after_decision=self.pipeline.resume)
+                             clock=lambda: self.now, audit=self.audit, after_decision=self.pipeline.resume,
+                             links=self.links, participation=self.participants, reasons=CONFIG["reasons"], messages=PENDING_WORDS)
     def _specialist(self, fn):
         self.specialist = fn
         return fn
@@ -142,7 +145,8 @@ class Stack:
 # ------------------------------------------------------------------ the version 2 bridge context, over this stack
 PENDING_WORDS = {"pending_review": "We need to review additional documentation before we can confirm whether prior authorization is required.",
                  "needs_info": "We need more documentation before we can confirm whether prior authorization is required.",
-                 "unresolved": "We can't confirm right now whether prior authorization is required."}
+                 "unresolved": "We can't confirm right now whether prior authorization is required.",
+                 "hold_for_specialist": "Documents need review. Please hold while I connect you with a specialist."}
 PATIENT_REF = "pr_" + "A" * 32  # pragma: allowlist secret (a made-up patient reference)
 CONVERSATION = "123e4567-e89b-12d3-a456-426614174000"
 class Bridge:
@@ -175,7 +179,8 @@ class Bridge:
         self.ctx = Context(tenant="demo", procedure_ids=["scan", "therapy"], case_offer_for=["required", "more_information_needed"],
                            coordinator=stack.coordinator, engine=stack.engine, store=stack.tasks, packets=stack.packets, reasons=CONFIG["reasons"],
                            messages=PENDING_WORDS, policy_version="v1.abc", ttl_seconds=7 * 86400, coverage=coverage, legacy=legacy_check,
-                           specialist=stack.specialist, record=record, on_admitted=on_admitted, clock=lambda: stack.now, reviews=stack.reviews)
+                           specialist=stack.specialist, record=record, on_admitted=on_admitted, clock=lambda: stack.now, reviews=stack.reviews,
+                           links=stack.links)
     def check(self, procedure="scan", patient_ref=PATIENT_REF):
         from investigation.bridge_v2 import check_v2
         return check_v2({"patient_ref": patient_ref, "procedure_id": procedure, "conversation_id": CONVERSATION}, self.ctx)

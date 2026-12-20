@@ -12,8 +12,8 @@ What it does, in order, for a check:
        never a case offer, never a promise of a call or a time.
 Re-entry returns the stored final answer once a person has decided, and "pending" until then. It needs the verified patient
 reference to belong to the task; a task ID alone returns "not found", the same answer as for a task that doesn't exist.
-Every answer says `needs_person`: true when the task is unresolved, failed or expired, or is a review created for an unknown result (nothing found,
-so no document backs any answer); false otherwise. The AVA hands the patient to a person when it is true. It never changes what the message says.
+Every answer says `needs_person`: true when the task is unresolved, failed or expired, or is still open (a review is, or will be, waiting for a
+person); false otherwise. The AVA hands the patient to a person when it is true. It never changes what the message says.
 A case offer follows the existing rule: only a final answer whose determination the scenario offers a case for, and only if module 08
 recorded that check (so a case can never rest on a value the AVA supplied). Pending, needs-info and unresolved answers never offer one.
 """
@@ -28,10 +28,11 @@ from .coordinator import Coordinator, statuses_from_ehr
 from .documents import PacketStore
 from .engine import Engine
 from .intake import intake
+from .conversations import ConversationLinks
 from .reviews import ReviewStore
 from .responses import error_response, final_response, legacy_response, open_response
 from .schemas import schema
-from .store import Task, TaskStore
+from .store import Task, TaskStore, epoch
 from agent.rules import Decision
 PENDING_STATES = ("RECEIVED", "CHECKED", "QUEUED", "INVESTIGATING", "VALIDATING", "VERIFYING", "REVIEW_PENDING", "RECHECKING")
 @dataclass
@@ -53,7 +54,8 @@ class Context:
     record: Callable[[str, str, str], bool]               # module 08 record_coverage_check
     on_admitted: Callable[[Task], None]                   # starts the workflow for a new task
     clock: Callable[[], datetime]
-    reviews: Optional[ReviewStore] = None                 # to tell a review for an unknown result from an ordinary one
+    reviews: Optional[ReviewStore] = None                 # kept for callers that pass it; every open review now asks for a person
+    links: Optional[ConversationLinks] = None             # links the patient's chat to the task, for the review panel and the chat-end workitem
 def _case_offer(ctx: Context, patient_ref: str, procedure_id: str, determination: str) -> bool:
     """Offer a case only for a determination the scenario offers one for, and only when module 08 recorded this check."""
     if determination not in ctx.case_offer_for:
@@ -63,12 +65,15 @@ def _case_offer(ctx: Context, patient_ref: str, procedure_id: str, determination
     except Exception as exc:     # noqa: BLE001 - by type only: the patient still gets the answer, just no case
         logs.warning("pa_bridge_record_failed", error_type=type(exc).__name__)
         return False
-def _unknown_review(ctx: Context, task: Task) -> bool:
-    """True when the task waits on a review that was created for an unknown result. No review store, or no review yet, is False."""
-    if ctx.reviews is None or task.state not in ("REVIEW_PENDING", "RECHECKING"):
-        return False
-    review = ctx.reviews.get(task.task_id)
-    return review is not None and review.candidate == "unknown"
+def _link(ctx: Context, conversation_id: str, task: Task) -> None:
+    """Remember which chat asked about this task. Never blocks the answer: without a link the workitem simply opens at once."""
+    if ctx.links is None:
+        return
+    try:
+        ctx.links.link(conversation_id, task.task_id, epoch(ctx.clock()) + ctx.ttl_seconds)
+    except Exception as exc:     # noqa: BLE001 - class name only
+        logs.warning("pa_bridge_link_failed", error_type=type(exc).__name__, task_id=task.task_id)
+
 def _for_task(ctx: Context, task: Task, patient_ref: str) -> dict:
     """The answer for a task as it stands."""
     if task.state == "DECIDED":
@@ -80,7 +85,7 @@ def _for_task(ctx: Context, task: Task, patient_ref: str) -> dict:
     if task.state == "NEEDS_INFO":
         return open_response("needs_info", task.task_id, ctx.messages)
     if task.state in PENDING_STATES:
-        return open_response("pending_review", task.task_id, ctx.messages, needs_person=_unknown_review(ctx, task))
+        return open_response("pending_review", task.task_id, ctx.messages, needs_person=True)           # every open review hands the chat to a person
     return open_response("unresolved", task.task_id, ctx.messages)             # UNRESOLVED, FAILED, EXPIRED: not an answer
 def check_v2(request: dict, ctx: Context) -> dict:
     validate(schema("investigation_request"), request)
@@ -107,6 +112,7 @@ def check_v2(request: dict, ctx: Context) -> dict:
             return error_response("unavailable", "agent_unavailable")
         offer = _case_offer(ctx, request["patient_ref"], procedure_id, reply["determination"])
         return final_response(Decision(reply["determination"], reply["reason_code"]), ctx.reasons, offer)
+    _link(ctx, request["conversation_id"], result.task)                       # before the workflow starts: it reads the link
     if result.created:
         ctx.on_admitted(result.task)
     logs.info("pa_bridge", outcome="pending" if result.task.state != "DECIDED" else "final", task_id=result.task.task_id, criterion_id=result.task.criterion_id)
@@ -119,4 +125,5 @@ def result_v2(request: dict, ctx: Context) -> dict:
     task = ctx.store.get(request["task_id"])
     if task is None or task.subject_key != coverage["subject_key"]:
         return error_response("not_found", "task_not_found")                  # not yours and not there look the same
+    _link(ctx, request["conversation_id"], task)
     return _for_task(ctx, task, request["patient_ref"])

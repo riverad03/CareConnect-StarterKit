@@ -132,6 +132,14 @@ resource "terraform_data" "checks" {
       error_message = "investigation_enabled needs genesys_region (so the review API can resolve a reviewer's token)."
     }
     precondition {
+      condition     = !var.investigation_enabled || var.genesys_org_id != null
+      error_message = "investigation_enabled needs genesys_org_id (parameter genesys.org_id): the review panel's chat-end event source is named with it."
+    }
+    precondition {
+      condition     = !var.investigation_enabled || fileexists("${path.module}/../web/dist/index.html")
+      error_message = "The review panel isn't built. Run `npm ci && npm run build` in modules/04-multi-agent/web (Node 22) before apply."
+    }
+    precondition {
       condition     = !var.investigation_enabled || fileexists(local.investigator_zip)
       error_message = "The investigator package isn't built. From modules/04-multi-agent, run: uv run --python 3.12 python src/build_agent.py --investigator"
     }

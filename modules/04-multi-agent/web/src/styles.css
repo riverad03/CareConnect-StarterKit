@@ -1,0 +1,17 @@
+/* Fits the Interaction Widget's narrow panel. No external fonts or assets. */
+:root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #1f2933; }
+body { margin: 0; }
+main { padding: 8px 12px; }
+h1 { font-size: 16px; margin: 4px 0; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #52606d; margin: 12px 0 4px; }
+section { border-bottom: 1px solid #e4e7eb; padding-bottom: 8px; }
+.muted { color: #7b8794; }
+.ai { background: #e8f0fe; padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+.pill { padding: 1px 8px; border-radius: 8px; background: #e4e7eb; font-size: 12px; }
+.pill.support { background: #c6f7e2; } .pill.contradiction { background: #ffd0d0; }
+blockquote { margin: 4px 0; padding: 4px 8px; background: #f5f7fa; font-size: 12px; white-space: pre-wrap; }
+.evidence { margin: 8px 0; }
+button { font: inherit; cursor: pointer; margin: 2px 4px 2px 0; }
+textarea { width: 100%; box-sizing: border-box; font: inherit; margin: 6px 0; }
+.wording { background: #f5f7fa; padding: 6px 8px; border-radius: 4px; white-space: pre-wrap; }
+[role="alert"] { color: #b81d24; }

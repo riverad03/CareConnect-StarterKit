@@ -85,3 +85,15 @@ output "escalation_worktype_id" {
   description = "The worktype of that workitem, or - when the investigation is off."
   value       = var.investigation_enabled ? genesyscloud_task_management_worktype.escalation[0].id : "-"
 }
+output "review_panel_url" {
+  description = "The review panel (Interaction Widget app) in the Genesys Cloud workspace, or - when the investigation is off."
+  value       = var.investigation_enabled ? local.panel_url : "-"
+}
+output "review_panel_group_id" {
+  description = "The Genesys Cloud group whose members see the panel next to a chat in the prior authorization queue, or - when the investigation is off."
+  value       = var.investigation_enabled ? genesyscloud_group.panel[0].id : "-"
+}
+output "review_panel_client_id" {
+  description = "The panel's sign-in OAuth client (Authorization Code with PKCE, no secret), or - when the investigation is off."
+  value       = var.investigation_enabled ? genesyscloud_oauth_client.panel[0].id : "-"
+}

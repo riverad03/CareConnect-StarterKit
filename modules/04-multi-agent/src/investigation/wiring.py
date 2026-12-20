@@ -39,6 +39,7 @@ def build() -> SimpleNamespace:
     import boto3
     from careconnect_lib.bedrock import GovernedModel
     from bridge import handler as bridge
+    from .conversations import DynamoLinks, GenesysConversations, GenesysParticipation
     from .coordinator import Coordinator
     from .documents import S3DocumentStore, S3PacketStore
     from .engine import Engine, SqsDeadLetters
@@ -84,10 +85,13 @@ def build() -> SimpleNamespace:
         facts=Module08Facts(lambda_invoke(env.get("EHR_READ_FUNCTION"))), specialist=specialist, invoke_runtime=invoke_investigator,
         clock=_now, policy_version=version, reviewer_role=scenario["review"]["role_name"],
         review_ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600)
+    links = DynamoLinks(table)
     workflow = Workflow(
         pipeline=pipeline, tasks=tasks, reviews=reviews, waits=DynamoWaitStore(table), engine=engine,
         send_success=lambda token, output: sfn.send_task_success(taskToken=token, output=json.dumps(output)),
-        clock=_now, wait_ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600 * 2, escalation=escalation)
+        clock=_now, wait_ttl_seconds=int(scenario["review"]["ttl_hours"]) * 3600 * 2, escalation=escalation,
+        links=links, conversations=GenesysConversations(genesys))
     api = ReviewApi(reviews=reviews, tasks=tasks, packets=packets, roles=roles, reviewer_role=scenario["review"]["role_name"],
-                    ai_label=env.get("AI_LABEL"), clock=_now, after_decision=workflow.release_wait)
+                    ai_label=env.get("AI_LABEL"), clock=_now, after_decision=workflow.release_wait,
+                    links=links, participation=GenesysParticipation(region), reasons=cfg["reasons"], messages=scenario["messages"])
     return SimpleNamespace(pipeline=pipeline, workflow=workflow, api=api)

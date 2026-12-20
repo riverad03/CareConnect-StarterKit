@@ -1,5 +1,6 @@
 """The review API: what a prior authorization reviewer can see and do, and how it is guarded.
-Three calls: list the open reviews, view one review, decide one review. The same checks run on every call, in
+Four calls: list the open reviews, view one review, decide one review, and find the review for a chat (the review panel in the
+Genesys Cloud workspace opens with a conversation ID, not a task ID). The same checks run on every call, in
 this order, and any failure ends the call with a short fixed code and no content:
     1. who: the caller's access token is resolved by Genesys Cloud (roles.py). No token, a bad one, or a lookup that
        fails is "unauthenticated".
@@ -9,6 +10,10 @@ this order, and any failure ends the call with a short fixed code and no content
     4. the decision's own rules (decide only): the schema, a rationale with accept_value, a value only with accept_value.
     5. state: the task must be waiting for review and the review must be pending and not past its time limit.
     6. version: the decision applies to the review version the reviewer was shown (the store enforces it atomically).
+The by-conversation call adds one guard after the role: the caller must be an agent participant on that conversation, which Genesys Cloud
+decides with the caller's own token (conversations.py). Not a participant, or anything unclear, is "forbidden". A conversation with no
+linked task is "not_found". It returns the review while it is open, and once decided the determination and the fixed patient wording
+the specialist may send (the same words the AVA would give), so the panel never writes patient text.
 A handle (a task ID) alone gets nothing: it never replaces steps 1 and 2. A model can't call this API.
 Document text appears in a response only after steps 1 to 3 passed on that same call.
 Everything is recorded by ID: who, which task, what, and the outcome. The reviewer's rationale and the evidence text
@@ -26,14 +31,17 @@ from typing import Any, Callable, Optional, Protocol
 from careconnect_lib import logs
 from careconnect_lib.contracts import InvalidInput, validate
 from . import observability  # noqa: F401  (registers the investigation log fields)
+from .conversations import ConversationLinks, Participation, is_conversation_id
 from .documents import PacketStore
 from .reviews import ReviewStore, StaleReview, check_decision
 UNKNOWN = "unknown"                                    # the candidate of a review that has no evidence (pipeline.UNKNOWN)
 NO_DOCUMENT_EVIDENCE = "accepted_without_document_evidence"
 NO_EVIDENCE_NOTICE = "no document evidence found"
+from .responses import final_response, open_response
 from .roles import AuthError, RoleLookup
 from .schemas import schema
-from .store import TaskStore, epoch
+from .store import Task, TaskStore, epoch
+from agent.rules import Decision
 _TASK_ID = re.compile(r"^tsk_[A-Za-z0-9_-]{32}$")
 class ReviewDenied(Exception):
     """The call was refused. `code` is one of unauthenticated, forbidden, not_found, invalid_decision, wrong_state, expired, stale_review."""
@@ -58,11 +66,14 @@ def task_ref(task_id: str) -> str:
     return task_id[:8] + "…" + task_id[-4:]
 class ReviewApi:
     def __init__(self, *, reviews: ReviewStore, tasks: TaskStore, packets: PacketStore, roles: RoleLookup, reviewer_role: str, ai_label: str,
-                 clock: Callable[[], datetime], audit: Optional[AuditSink] = None, after_decision: Optional[Callable[[str], Any]] = None):
+                 clock: Callable[[], datetime], audit: Optional[AuditSink] = None, after_decision: Optional[Callable[[str], Any]] = None,
+                 links: Optional[ConversationLinks] = None, participation: Optional[Participation] = None,
+                 reasons: Optional[dict] = None, messages: Optional[dict] = None):
         self.reviews, self.tasks, self.packets, self.roles = reviews, tasks, packets, roles
         self.reviewer_role, self.ai_label, self.clock = reviewer_role, ai_label, clock
         self.audit = audit or LogAudit()
         self.after_decision = after_decision or (lambda task_id: None)
+        self.links, self.participation, self.reasons, self.messages = links, participation, reasons or {}, messages or {}
     # ------------------------------------------------------------------ the guards
     def _deny(self, code: str, action: str, task_id: Optional[str] = None, reviewer_id: Optional[str] = None) -> ReviewDenied:
         known = task_id if isinstance(task_id, str) and _TASK_ID.match(task_id) else None      # never log what a caller made up
@@ -99,9 +110,15 @@ class ReviewApi:
         task = self.tasks.get(task_id)
         if task is None or task.state != "REVIEW_PENDING" or review.status != "pending":
             raise self._deny("wrong_state", "view", task_id, identity.user_id)
+        response = self._review_view(task_id, review)
+        if response is None:
+            raise self._deny("wrong_state", "view", task_id, identity.user_id)
+        self.audit.record({"action": "view", "outcome": "ok", "task_id": task_id, "reviewer_id": identity.user_id, "review_version": review.version})
+        return response
+    def _review_view(self, task_id: str, review) -> Optional[dict]:
         snapshot = self.packets.get_record("evidence", task_id)
         if snapshot is None:
-            raise self._deny("wrong_state", "view", task_id, identity.user_id)
+            return None
         response = {"task_ref": task_ref(task_id), "criterion_id": review.criterion_id, "policy_version": review.policy_version,
                     "candidate": review.candidate, "review_version": review.version, "evidence": snapshot["evidence"], "gaps": snapshot["gaps"],
                     "verifier": snapshot["verifier"], "ai_label": self.ai_label}
@@ -112,7 +129,46 @@ class ReviewApi:
         if withheld:
             response["withheld"] = withheld       # passage references only: the investigator never saw them, a person may want to
         validate(schema("review_view"), response)
-        self.audit.record({"action": "view", "outcome": "ok", "task_id": task_id, "reviewer_id": identity.user_id, "review_version": review.version})
+        return response
+    def _answer(self, task: Task) -> Optional[dict]:
+        """The patient-facing result of a task that has one, built by the same code the AVA's answer uses. Fixed words, never model text."""
+        try:
+            if task.state == "DECIDED":
+                stored = self.packets.get_record("result", task.task_id)
+                if stored is None:
+                    return None
+                built = final_response(Decision(stored["determination"], stored["reason_code"]), self.reasons, False, task.task_id)
+            elif task.state == "NEEDS_INFO":
+                built = open_response("needs_info", task.task_id, self.messages)
+            elif task.state in ("UNRESOLVED", "FAILED", "EXPIRED"):
+                built = open_response("unresolved", task.task_id, self.messages)
+            else:
+                return None
+        except (ValueError, KeyError, InvalidInput):
+            return None                                                 # no fixed wording configured: show none rather than invent it
+        return {k: built[k] for k in ("status", "determination", "reason_code", "message") if k in built}
+    def by_conversation(self, token: str, conversation_id: Any) -> dict:
+        """The review for the chat the panel is open on. Role first, then 'an agent on this conversation' (Genesys Cloud decides)."""
+        identity = self._reviewer(token, "by_conversation")
+        if not is_conversation_id(conversation_id):
+            raise self._deny("not_found", "by_conversation", None, identity.user_id)
+        if self.participation is None or not self.participation.is_agent_on(token, conversation_id, identity.user_id):
+            raise self._deny("forbidden", "by_conversation", None, identity.user_id)
+        link = self.links.get(conversation_id) if self.links is not None else None
+        task = self.tasks.get(link.task_id) if link is not None else None
+        if task is None:
+            raise self._deny("not_found", "by_conversation", None, identity.user_id)
+        response: dict = {"task_id": task.task_id, "task_ref": task_ref(task.task_id), "state": task.state, "ai_label": self.ai_label}
+        review = self.reviews.get(task.task_id)
+        if task.state == "REVIEW_PENDING" and review is not None and review.status == "pending":
+            view = self._review_view(task.task_id, review)
+            if view is not None:
+                response["review"] = view
+        answer = self._answer(task)
+        if answer is not None:
+            response["answer"] = answer
+        validate(schema("review_conversation"), response)
+        self.audit.record({"action": "by_conversation", "outcome": "ok", "task_id": task.task_id, "reviewer_id": identity.user_id})
         return response
     def decide(self, token: str, task_id: str, decision: Any) -> dict:
         identity = self._reviewer(token, "decide", task_id)

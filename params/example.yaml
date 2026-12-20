@@ -113,6 +113,7 @@ investigation:
   model_id: null                   # investigator and verifier only; null = ai.model_id (patient-facing calls never change)
   live_connectors_enabled: false   # AgentCore Gateway (MCP) documents instead of the built-in local tools
   reviewer_user_id: null           # optional Genesys Cloud user ID (staff, not a patient): the workitem's preferred agent only; anyone with the reviewer role can decide
+  panel_member_ids: []             # optional Genesys Cloud user IDs (staff) who see the review panel next to a chat in the review queue; reviewer_user_id is added when set
   caps:                            # limits per investigation, excluding the human review
     tool_calls: 14
     model_turns: 10                # the gold set needed up to 9 (Haiku 4.5, December 2026)
