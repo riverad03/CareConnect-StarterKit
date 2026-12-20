@@ -235,7 +235,7 @@ locals {
     AGENT_RUNTIME_ARN                     = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn
     EHR_READ_FUNCTION                     = local.ehr_read_function_name
     GENESYS_REGION                        = coalesce(var.genesys_region, "")
-    GENESYS_SECRET_ARN                    = local.genesys_secret_arn
+    GENESYS_SECRET_ARN                    = local.genesys_secret_arn # pragma: allowlist secret (an ARN reference, not a value)
     AI_LABEL                              = local.ai_label
     BRIDGE_CONFIG                         = local.bridge_config
   }, local.escalation_env) : {}

@@ -53,7 +53,7 @@ STOP_GAPS = {
     "cap_tools": "The search stopped at its limit on tool calls before reaching a conclusion.",
     "cap_turns": "The search stopped at its limit on model turns before reaching a conclusion.",
     "cap_time": "The search stopped at its time limit before reaching a conclusion.",
-    "cap_tokens": "The search stopped at its limit on model use before reaching a conclusion.",
+    "cap_tokens": "The search stopped at its limit on model use before reaching a conclusion.",  # pragma: allowlist secret (a fixed message)
     "no_progress": "The search stopped because it was repeating itself.",
     "tool_denied": "The search stopped because a tool call was refused.",
     "unusable_output": "The search ended without a usable result.",
