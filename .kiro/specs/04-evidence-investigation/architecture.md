@@ -162,3 +162,4 @@ sequenceDiagram
 - Accepting a value on an unknown review is recorded as `accepted_without_document_evidence`.
 - A prior authorization reviewer (any holder of the reviewer role) decides from the command line (`investigation.reviewer_login`, then `try_it view` / `decide`); the specialist normally decides in the review panel next to the chat (module 04's `web/`, an Interaction Widget). The command line stays for the harness. A workitem is created only for a review with no live chat, or when the chat ends with the review still open.
 - Live connectors (`investigation.live_connectors_enabled`) are on in the sandbox: the investigator reaches documents only through the gateway. Off, the same four tools run inside the investigator.
+- Who sees, hears, does and can't do what at each step, and what the smoke test and gold set exercise today: [personas.md](personas.md).
