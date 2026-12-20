@@ -10,17 +10,19 @@ targets:
   bridge_p95_s_max: 1.5
   investigation_p95_s_max: 30
 prices:
+  # From the AWS Price List API (pricing get-products), us-east-1, on-demand list prices, read 20 December 2026.
+  # Estimates only. Check your own Region and any discounts before relying on them.
   currency: USD
-  as_of: null
-  model:                          # the investigation model (investigation.model_id, else ai.model_id)
-    input_per_million_tokens: null
-    output_per_million_tokens: null
-  agentcore_runtime:              # one rate for a session second: work it out from the vCPU-hour and GB-hour rates and the runtime's size
-    per_second: null
-  lambda:
-    per_gb_second: null
-    per_million_requests: null
-  step_functions:
-    per_thousand_transitions: null
-  guardrail:
-    per_thousand_text_units: null
+  as_of: "2026-12-20"
+  model:                          # Claude Haiku 4.5 through the us. (geographic) inference profile: the "Regional" rate
+    input_per_million_tokens: 1.10
+    output_per_million_tokens: 5.50
+  agentcore_runtime:              # consumption-based: $0.1505 per vCPU-hour and $0.0169 per GB-hour (x86 rates; arm64 was not
+    per_second: 0.0000512         # listed separately). Assumes 1 vCPU and 2 GB active for each session second: (0.1505 + 2 x 0.0169) / 3600
+  lambda:                         # arm64, first pricing tier
+    per_gb_second: 0.0000133334
+    per_million_requests: 0.20
+  step_functions:                 # Standard workflows
+    per_thousand_transitions: 0.025
+  guardrail:                      # content filters $0.15 + sensitive information filters $0.10 per 1,000 text units. The
+    per_thousand_text_units: 0.25 # denied-topic price was not returned by the query, so this is a lower bound; add it if listed
