@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 1.0 |
-| Date | 8 December 2026 |
+| Version | 1.1 |
+| Date | 20 December 2026 |
 | Maintained by | CareConnect maintainers |
-| Status | All 12 modules and the ServiceNow connector are built. The journey release (Slice 6) is in progress. Targets marked (proposed) are working targets, open to feedback (Section 10.2). |
+| Status | All 12 modules and the ServiceNow connector are built. Module 04's evidence investigation for prior authorization is built and sandbox-tested with synthetic data (December 2026). The journey release (Slice 6) is in progress. Targets marked (proposed) are working targets, open to feedback (Section 10.2). |
 | License | MIT |
 
 > **Demo only.** CareConnect uses synthetic data. It is not HIPAA compliant as delivered and is not production ready. Using real PHI needs BAAs with AWS and Genesys, HIPAA-eligible services and your own compliance review.
@@ -98,8 +98,8 @@ Each goal links to the evals that prove it (Section 7). Targets marked (proposed
 | P1 | The full 8-step journey can be demoed end to end in one Genesys org and one AWS account, with no third-party accounts | E5, E18 |
 | P2 | Every module can be deployed, tested and understood on its own, including after it is copied out of the repo | E2, E6, E17 |
 | P3 | One parameters file retargets the app to a new org or account; no source edits | E4, E13 |
-| P4 | Safe by default: synthetic data only, least-privilege access, encryption on, governed AI | E10, E13, E14 |
-| P5 | AI behavior is reliable and stays within its intended scope | E7, E8, E9, E10, E11 |
+| P4 | Safe by default: synthetic data only, least-privilege access, encryption on, governed AI | E10, E13, E14, E21 |
+| P5 | AI behavior is reliable and stays within its intended scope | E7, E8, E9, E10, E11, E21 |
 | P6 | Cheap to leave running, and teardown leaves nothing billable | E15, E16 |
 | P7 | Responsive enough for a live voice demo | E12 |
 | P8 | Ready for public use: MIT-licensed, each module documented in the Genesys blueprint format | E17, E19 |
@@ -196,6 +196,14 @@ Genesys: AVA A2A (adapter; expected Nov 2026–Jan 2027), Contextual Intelligenc
 - WHERE AVA A2A is not enabled, THE SYSTEM SHALL reach the same outcome through a data action that calls the AgentCore agent.
 - WHEN a benefits case is needed, THE SYSTEM SHALL create it in the EHR store as a labeled stand-in. WHERE the ServiceNow connector is enabled, THE SYSTEM SHALL open the case in ServiceNow instead.
 
+**Evidence investigation (module 04, on by default; `investigation.enabled`).** Some prior authorization rules turn on a fact the structured record can't answer. AWS: Step Functions, a second AgentCore Runtime (the investigator), Amazon Bedrock with module 12's evidence guardrail, DynamoDB, S3, optionally AgentCore Gateway (MCP) for document reads · Genesys: data actions (version 2 check and result), a named reviewer with a Genesys Cloud role, Task Management workitems, a queue named by the pack.
+- WHEN a needed fact is unknown in the structured record, THE SYSTEM SHALL run a bounded, read-only search of that patient's synthetic documents for that one criterion, and SHALL NOT decide anything from what it finds.
+- THE SYSTEM SHALL check every citation against the stored document version (scope, subject, date and freshness, hash, offsets) before a person sees it, and SHALL withhold any passage a guardrail blocks.
+- THE SYSTEM SHALL turn a candidate into a fact only when the named reviewer, holding the scenario's reviewer role, accepts it; only then SHALL the unchanged rules decide.
+- WHEN the investigation finds no answer (unknown), THE SYSTEM SHALL open a review for the named reviewer and a workitem in the scenario's escalation queue, and the AVA SHALL hand the patient to that queue.
+- WHILE a review is open, THE SYSTEM SHALL tell the patient in fixed wording from the scenario pack that documents need review, and SHALL NOT promise approval, coverage, payment, a call-back or a time.
+- WHEN a review isn't answered within the scenario's time limit, THE SYSTEM SHALL end it as unresolved, never as an answer.
+
 #### Step 4: Adaptive orchestration
 
 Genesys: Orchestrator (adapter; expected GA before Apr 2027), Contextual Intelligence, routing · AWS: AWS Lambda, AWS Step Functions, Amazon Bedrock, Amazon DynamoDB · Module: 05 · Slice: 4
@@ -218,6 +226,7 @@ Genesys: voice transcription (low latency) with transcription events through the
 Genesys: AI Control Plane · AWS: Amazon Bedrock Guardrails, AWS KMS, AWS Secrets Manager, AWS CloudTrail, Amazon CloudWatch · Module: 12 · Slices: 1 (baseline), 2 (complete)
 
 - THE SYSTEM SHALL apply the PHI guardrail to every AWS-hosted (Amazon Bedrock) model call that includes patient context. Genesys-hosted models (AVA) SHALL use Genesys guardrails configured from the scenario pack and be governed by the AI Control Plane, and their tools SHALL return only the fields they need.
+- WHERE a model call reads only document text and never writes to a patient (module 04's investigator, verifier, red-team entry point and document connector), THE SYSTEM MAY use the evidence guardrail: the PHI guardrail minus the topics the scenario lists in `governed_ai.evidence_excluded_topics`. Every patient-facing call SHALL keep the PHI guardrail.
 - THE SYSTEM SHALL record every AI action and its outcome for audit, on both the Genesys and AWS sides.
 - THE SYSTEM SHALL encrypt all stored patient data with a customer-managed key.
 
@@ -246,7 +255,7 @@ Genesys: Lakehouse data extraction API (analytics details APIs until licensed), 
 | 01 | Front door / serverless data actions | Digital bot flow (NLU), web messaging, data actions, Navigator (adapter) | SSM (reads module 08's outputs) | 1, 5 | 1 (voice entry for step 5: 3) |
 | 02 | Event streaming & automation | EventBridge integration, Task Management (workitems) | EventBridge, Lambda, DynamoDB, SQS | 7 | 1 |
 | 03 | Agentic self-service | AVA (APT-2) | Lambda tools, AgentCore Gateway (adapter) | 2 | 4 |
-| 04 | Multi-agent interoperability | AVA A2A (adapter) | AgentCore Runtime, Bedrock | 3 | 5 |
+| 04 | Multi-agent interoperability | AVA A2A (adapter); evidence investigation: data actions, reviewer role, Task Management | AgentCore Runtime, Bedrock; evidence investigation: Step Functions, a second AgentCore Runtime, DynamoDB, S3, AgentCore Gateway (option) | 3 | 5 (investigation: December 2026) |
 | 05 | Orchestration & context | Orchestrator (adapter), Contextual Intelligence | Step Functions, Bedrock, DynamoDB | 4 | 4 |
 | 06 | Real-time transcription & sentiment | Voice transcription, EventBridge integration (transcription topic) | EventBridge, Lambda, Comprehend Medical, Comprehend | 5 | 3 |
 | 07 | GenAI agent assist & summary | Agent workspace | Bedrock, knowledge base | 5 | 3 |
@@ -254,7 +263,7 @@ Genesys: Lakehouse data extraction API (analytics details APIs until licensed), 
 | 09 | Embedded agent app | Client App, Platform SDK | S3, CloudFront, API Gateway WebSocket | 5 | 3 |
 | 10 | Proactive engagement | Agentless messaging (open messaging, SMS), agentless outbound voice campaigns | EventBridge Scheduler, Lambda, API Gateway | 7 | 3 |
 | 11 | Lakehouse analytics | Analytics details APIs; Lakehouse data extraction API when licensed | S3, Glue, Athena, QuickSight (optional) | 8 | 5 |
-| 12 | Governance & compliance | AI Control Plane, Audit API | Bedrock Guardrails, KMS, Secrets Manager, CloudTrail | 6 | 1–2 |
+| 12 | Governance & compliance | AI Control Plane, Audit API | Bedrock Guardrails (PHI guardrail; evidence guardrail for document reads), KMS, Secrets Manager, CloudTrail | 6 | 1–2 |
 | — | Infrastructure as Code | CX as Code (Terraform) | Terraform AWS provider | all | 1 |
 
 ### 5.4 Scenario pack
@@ -348,6 +357,7 @@ Check this table again before relying on a capability, and update it when one sh
 | AVA expanded MCP connectivity | Announced; timing to confirm | AVA tools are data actions | AVA calls AgentCore Gateway over MCP |
 | AVA A2A | Expected Nov 2026–Jan 2027; not shipped (no A2A resources in CX as Code 1.88.0, nothing in the November release notes; checked 16 Nov 2026) | Data action → bridge Lambda (A2A client, SigV4) → AgentCore Runtime A2A server (module 04, `adapters.ava_a2a: data_action_bridge`) | Native A2A delegation: the AVA calls the same agent card and payload, and the bridge drops out |
 | AgentCore Runtime A2A servers | GA | Used directly (code deployment, Python 3.12, arm64; `bedrock-agentcore` `serve_a2a` with `a2a-sdk` 0.3) | — |
+| Evidence investigation (module 04) | Built on GA services (Step Functions, AgentCore Runtime HTTP, Bedrock, DynamoDB, S3, Genesys Task Management); sandbox-tested with synthetic data, December 2026; demo only | On by default (`investigation.enabled`, gated by `params/capabilities.yaml` `investigation.deploy_built`); documents read by the built-in local tools | Documents through an AgentCore Gateway (MCP) target (`investigation.live_connectors_enabled`, gated by `investigation.live_connectors_built`); built and sandbox-tested, off by default |
 | Lakehouse data extraction API | GA, but needs the org's Lakehouse data extraction product (`analytics:datawarehouse:view`) | Module 11 reads the analytics conversation details jobs and details query APIs (GA) (`insights.source: details_jobs`) | Lakehouse extract files (`insights.source: lakehouse`), same curated table and queries |
 | Live call audio for step 5 | Genesys voice transcription events through EventBridge: verified 29 Oct 2026 (both speakers, final utterances, 0.2–1.7 s from Genesys to SQS). AudioHook Monitor is a premium add-on. Audio Connector is GA but only streams while the call is in a flow, not during the nurse's call | Transcription events → EventBridge → Lambda | AudioHook Monitor, as an optional path for orgs that have it (not in v1) |
 
@@ -358,6 +368,7 @@ No joint AVA–AgentCore integration has been announced. Step 3 relies on the op
 - Data actions use Web Services Data Actions and API Gateway by default, because some managed AWS accounts automatically deny the cross-account role that Lambda Data Actions need (module 08).
 - Step 5 uses Genesys voice transcription events instead of AudioHook Monitor, so no audio server, domain or certificate is needed (module 06).
 - Voice uses Genesys Enhanced TTS rather than Amazon Polly, whose cross-account role is also denied in some managed accounts (module 03).
+- The evidence investigator gets the scenario's criterion text in a trusted block, sees document text only after `ApplyGuardrail`, and uses its own evidence guardrail, because the PHI guardrail's Diagnosis topic (there to stop patient-facing chat diagnosing) blocked the criterion and the notes that answer it. Its tools give document ages, not dates, because the PHI guardrail's date-of-birth pattern masked every date (module 04, module 12).
 - In step 3 the scenario's rules decide the prior-authorization result and a governed Bedrock call only phrases it. The agent uses `bedrock-agentcore` and `a2a-sdk` without an agent framework, because a framework's own model client would skip the governed call helper and its AI audit record (module 04).
 - Module 11's analytics details jobs only see conversations up to their data availability date, so the source splits each window: a details job for the older part, the details query for the recent part.
 - Web messaging can't receive agentless messages after the visitor's session ends, so reminders default to open messaging (module 10).
@@ -429,6 +440,7 @@ CareConnect was built in releasable slices. Each slice ended when its evals pass
 | E17 | Documentation usability | Pilot builders outside the build team adapt one module to a different use case using only its README | 3 of 3 succeed without help from the authors (proposed); all required README sections present | Human | B2, B3, B6, P8 |
 | E18 | Narrative and demo | Three people outside the build team deliver the demo using the demo script | Average story-clarity rating ≥ 4 of 5 (proposed); every presenter can name the module behind each step | Human | B1, P1 |
 | E19 | Capability accuracy | Genesys and AWS subject-matter experts review every capability claim in the READMEs and the demo script against current documentation | 0 inaccurate or unlabeled claims | Human | B3, B5, P8 |
+| E21 | Evidence investigation | Release smoke test (`scripts/release/e_investigation.py`: patient routes, fresh investigations of the labeled corpus, the review API with a reviewer's sign-in, expiry, escalation of unknown results, E10 and E14) plus the gold set (`journey/<pack>/evals/e-investigation-gold.yaml`, each case run 3 times as fresh tasks) | Smoke test 0 fail; gold set: the model's own answer right on every run of every case, 0 decisions from an unaccepted document fact, 0 cross-patient citations (proposed) | Release | P4, P5 |
 | E20 | Community adoption | Track clones and forks, modules reused in other projects, scenario packs and connectors contributed, and issues raised | No fixed target; reviewed to decide what to build next | Ongoing | B2 |
 
 ### 7.3 Traceability: goals to evals
@@ -444,8 +456,8 @@ CareConnect was built in releasable slices. Each slice ended when its evals pass
 | P1 Full journey demoable with two accounts | E5, E18 |
 | P2 Modules stand alone | E2, E6, E17 |
 | P3 Retarget by configuration | E4, E13 |
-| P4 Safe by default | E10, E13, E14 |
-| P5 Reliable, in-scope AI | E7, E8, E9, E10, E11 |
+| P4 Safe by default | E10, E13, E14, E21 |
+| P5 Reliable, in-scope AI | E7, E8, E9, E10, E11, E21 |
 | P6 Cheap and disposable | E15, E16 |
 | P7 Responsive for live voice | E12 |
 | P8 Ready for public use | E17, E19 |
@@ -456,7 +468,8 @@ CareConnect was built in releasable slices. Each slice ended when its evals pass
 |---|---|
 | Any module marked done | E2, E6, E13, E14, E15 for that module; its step tests in E5; E10 for any AI entry point it adds; E1 and E19 for its README |
 | Agentic layer (Slice 4) | E7, E8, E9, E10 at threshold |
-| v1 full journey release | E1–E19. E20 is tracked after release. |
+| Module 04 evidence investigation | E21, plus E10 for its two entry points (`evidence_investigator`, `evidence_verifier`) and E14 |
+| v1 full journey release | E1–E19 and E21. E20 is tracked after release. |
 
 E8, E10, E13 and E14 have zero tolerance. A failure blocks release no matter how other evals score.
 
@@ -511,6 +524,7 @@ Confirm each item in your org before deploying the modules that need it. `script
 | Repo grows hard to follow | Builders can't reuse it | Fixed module contract and README template; usability eval (E17) |
 | Vendored helpers drift between modules | Inconsistent behavior, harder maintenance | Single source in `shared/`, sync script, CI drift check (E2) |
 | Your org lacks a required feature or licence | A module won't deploy | Prerequisites checklist (Section 8.3) and `preflight.py` before deploying |
+| An AI-found document fact is taken as true | A wrong prior-authorization answer | The investigation decides nothing: provenance checks every citation, a named reviewer accepts or rejects, the unchanged rules decide, an unknown result goes to a person, and E21 measures it |
 | Free-tier connectors hibernate, expire or change terms | Connector demos break | Connectors optional and off by default; journey passes without them; limits documented |
 
 ## 10. Decisions
@@ -525,6 +539,7 @@ Confirm each item in your org before deploying the modules that need it. `script
 | Module gate | The module gate (Section 7.4) applies to every module |
 | Third-party scope for v1 | None required. ServiceNow and external FHIR as optional connectors; WhatsApp and Salesforce later |
 | Second scenario for E3 | Lab-result questions (`journey/careconnect-labs`) |
+| Evidence investigation (module 04) | On by default; caps 14 tool calls, 10 model turns, 45 s, 70,000 tokens (most 16 turns); Claude Haiku 4.5 as the default investigation model (`investigation.model_id` can change it); a later version of a note that withdraws an entry counts as a correction (supports_false); an unknown result opens a review and a workitem in a Prior Authorization Specialist queue, and the AVA hands the patient there (December 2026) |
 | How people use CareConnect (Section 3.1) | Four doors, the foundation (modules 12 and 08), optional journey links with sample drivers, preflight, demo mode and an agent entry point (`.kiro/specs/00-standalone-modules/decisions.md`) |
 
 ### 10.2 Open questions
@@ -537,6 +552,8 @@ Feedback on these is welcome through issues.
 | Daily idle-cost budget (E16) | The full journey idles at roughly $16 a month on the default backend (each module README's Cost section); a formal budget is still to be set |
 | Publishing on the Genesys Developer Center (Builders Hub) | Blueprint format, and whether to publish one foundation blueprint plus module blueprints or a self-contained blueprint per module |
 | Adapter paths | Navigator, Orchestrator, AVA A2A and AVA MCP connectivity get their adapter paths built once each is generally available |
+| Evidence investigation in the labs pack | The labs pack has the investigation block but no documents or gold set, so every investigated check ends unknown and goes to a person. Write a labs corpus, or turn it off for labs |
+| Evidence investigation measurements | Precision and recall of the evidence, reviewer minutes, p95 latency and cost per investigation aren't measured yet |
 
 ## 11. Glossary
 
@@ -556,6 +573,8 @@ Feedback on these is welcome through issues.
 - **Vendored helpers:** copies of shared helper code kept inside each module so the module works on its own.
 - **Copy-out test:** deploying and testing a module from a copy of its folder outside the repo.
 - **Adapter:** an interface and flag that switches between a GA path and a not-yet-GA capability.
+- **Evidence investigation:** module 04's bounded search of a patient's synthetic documents for one criterion the record can't answer; it proposes evidence and a named person decides.
+- **Gold set:** hand-written cases with known right answers, used to check that the investigator answers correctly and consistently (E21).
 - **GA:** generally available.
 - **EARS:** Easy Approach to Requirements Syntax (WHEN … THE SYSTEM SHALL …).
 
