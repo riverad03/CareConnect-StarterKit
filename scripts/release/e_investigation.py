@@ -116,21 +116,6 @@ def workitem_released(box: Any, task_id: str) -> Optional[bool]:
         return released(client.get(f"/api/v2/taskmanagement/workitems/{found[0]['id']}", operation="get_workitem") or {})
     except Exception:     # noqa: BLE001 - can't tell: not run
         return None
-def workitem_queue_id(box: Any, task_id: str) -> Optional[str]:
-    """The queue ID of the task's workitem, "" when it has none, None when Genesys Cloud couldn't be asked or there is no workitem."""
-    worktype, secret, region = box.env.get("ESCALATION_WORKTYPE_ID"), box.env.get("GENESYS_SECRET_ARN"), box.env.get("GENESYS_REGION")
-    if not (worktype and secret and region):
-        return None
-    try:
-        from careconnect_lib.genesys import GenesysClient
-        client = GenesysClient(region, secret)
-        found = (client.post("/api/v2/taskmanagement/workitems/query", workitem_query(worktype, task_id), operation="query_workitems") or {}).get("entities") or []
-        if not found:
-            return None
-        item = client.get(f"/api/v2/taskmanagement/workitems/{found[0]['id']}", operation="get_workitem") or {}
-        return item.get("queueId") or (item.get("queue") or {}).get("id") or ""
-    except Exception:     # noqa: BLE001 - can't tell: not run
-        return None
 def handoff_outcomes(box: Any, conversation_id: str) -> list[str]:
     """The deterministic handoff function's outcomes for one conversation (module 04's log: IDs and outcomes only)."""
     try:
@@ -384,13 +369,13 @@ def escalation_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> No
             report.add("E-esc a review with evidence has a workitem", "eval", None, "Genesys Cloud couldn't be asked (settings or access)")
         else:
             report.add("E-esc a review with evidence has a workitem", "eval", all(seen.values()), f"{sum(seen.values())} of {len(seen)}")
-    queues = {k: workitem_queue_id(box, t) for k, t in tasks.items()}
-    seen_queues = {k: q for k, q in queues.items() if q is not None}
-    if not seen_queues:
-        report.add("E-esc an eval task's workitem has no queue", "eval", None, "Genesys Cloud couldn't be asked, or no eval task has a workitem")
+    offered = {k: workitem_released(box, t) for k, t in tasks.items()}
+    seen_offered = {k: v for k, v in offered.items() if v is not None}
+    if not seen_offered:
+        report.add("E-esc an eval task's workitem is not offered to anyone", "eval", None, "Genesys Cloud couldn't be asked, or no eval task has a workitem")
     else:
-        report.add("E-esc an eval task's workitem has no queue", "eval", all(q == "" for q in seen_queues.values()),
-                   f"{sum(q == '' for q in seen_queues.values())} of {len(seen_queues)} have none")
+        report.add("E-esc an eval task's workitem is not offered to anyone", "eval", all(seen_offered.values()),
+                   f"{sum(seen_offered.values())} of {len(seen_offered)} are released")
     unknown = {k: t for k, t in tasks.items() if (box.reviews.get(t) is not None and box.reviews.get(t).candidate == "unknown")}
     if not unknown:
         report.add("E-esc an unknown result reached a person", "eval", None, "no eval investigation ended unknown this run")
@@ -730,8 +715,8 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
                 break
             time.sleep(6)
         report.add("PN14 the workitem opens when the chat ends", "panel", found, f"{who}: workitem {found} after the chat was disconnected")
-        queue = workitem_queue_id(box, task.task_id)
-        report.add("PN14b the eval chat's workitem has no queue", "panel", None if queue is None else queue == "", f"{who}: {'none' if queue == '' else 'a queue' if queue else 'not read'}")
+        offered = workitem_released(box, task.task_id)
+        report.add("PN14b the eval chat's workitem is not offered to anyone", "panel", offered, f"{who}: {'released' if offered else 'offered or not read'}")
         if tagged:
             expire_eval(box, task.task_id)           # an eval review nobody will decide: end it, so no reviewer ever lists it
         link = links.get(conversation_id)

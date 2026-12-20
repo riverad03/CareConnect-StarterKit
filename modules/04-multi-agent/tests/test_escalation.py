@@ -96,6 +96,12 @@ def test_a_missing_parameter_or_key_creates_the_workitem_without_a_queue(reader)
     assert Escalation(SETTINGS, g, reader).open(task_of(s)) == "created_without_queue"
     (item,) = g.items.values()
     assert "queueId" not in item
+def test_an_eval_tasks_workitem_is_closed_and_released_at_once():
+    s, g = Stack(), FakeGenesys()
+    task = replace(task_of(s), tenant="eval-run1")
+    assert Escalation(SETTINGS, g, parameter()).open(task) == "created_without_queue"
+    (item,) = g.items.values()
+    assert item["statusId"] == CLOSED and item["assignmentState"] == "Terminated"
 def test_an_eval_tasks_workitem_has_no_queue_and_no_preferred_agent():
     s, g = Stack(), FakeGenesys()
     task = replace(task_of(s), tenant="eval-run1")
@@ -103,7 +109,7 @@ def test_an_eval_tasks_workitem_has_no_queue_and_no_preferred_agent():
     assert Escalation(settings, g, parameter()).open(task) == "created_without_queue"
     (item,) = g.items.values()
     assert "queueId" not in item and "preferredAgentIds" not in item and item["workbinId"] == WORKBIN and item["externalTag"] == task.task_id
-    validate(schema("escalation_workitem"), {k: v for k, v in item.items() if k != "id"})
+    validate(schema("escalation_workitem"), {k: v for k, v in item.items() if k not in ("id", "statusId", "assignmentState")})
 def test_a_pack_with_no_queue_key_creates_it_without_a_queue():
     s, g = Stack(), FakeGenesys()
     settings = EscalationSettings("", PARAMETER, WORKBIN, WORKTYPE)

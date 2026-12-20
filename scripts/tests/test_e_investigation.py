@@ -131,8 +131,8 @@ def test_the_workitem_check_is_not_run_when_genesys_cannot_be_asked():
     assert smoke.workitem_exists(SimpleNamespace(env={"ESCALATION_WORKTYPE_ID": "wt", "GENESYS_SECRET_ARN": "s", "GENESYS_REGION": "not-a-region"}), "t") is None
 def test_the_signed_in_user_is_none_when_it_cannot_be_read():
     assert smoke.signed_in_user("not-a-region", "a-token-value") is None
-def test_the_queue_check_is_not_run_when_genesys_cannot_be_asked():
-    assert smoke.workitem_queue_id(SimpleNamespace(env={}), "tsk_" + "a" * 32) is None
+def test_the_released_check_is_not_run_when_genesys_cannot_be_asked():
+    assert smoke.workitem_released(SimpleNamespace(env={}), "tsk_" + "a" * 32) is None
 def test_tagging_a_scripted_chats_task_sets_only_its_tenant_and_only_on_an_existing_task():
     calls = []
     store = SimpleNamespace(_enc=lambda item: item, _vals=lambda **v: v)

@@ -86,11 +86,24 @@ class Escalation:
             validate(schema("escalation_workitem"), body)        # the contract: nothing else leaves AWS
             created = self.genesys.post(WORKITEMS, body, operation="create_workitem")
             outcome = "created" if queue_id else "created_without_queue"
+            if is_eval and (created or {}).get("id"):
+                self._retire(created["id"], task.task_id)
             logs.info("escalation", outcome=outcome, task_id=task.task_id, criterion_id=task.criterion_id, workitem_id=(created or {}).get("id"))
             return outcome
         except Exception as exc:     # noqa: BLE001 - never blocks the review or the patient's answer; class name only
             logs.warning("escalation", outcome="failed", task_id=task.task_id, error_type=type(exc).__name__)
             return "failed"
+    def _retire(self, workitem_id: str, task_id: str) -> None:
+        """An eval task's workitem: Genesys Cloud puts a worktype's default queue on every workitem (a create without a queue still ends up
+        AcdStarted, sandbox December 2026) and refuses to change the queue. So close it and end the assignment at once: it stays findable
+        by tag for the smoke test and is never offered to a person."""
+        try:
+            status_id = self._closed_status()
+            if status_id:
+                self.genesys.request("PATCH", f"{WORKITEMS}/{workitem_id}", {"statusId": status_id}, operation="close_workitem")
+            self.genesys.post(f"{WORKITEMS}/{workitem_id}/terminate", {}, operation="terminate_workitem")
+        except Exception as exc:     # noqa: BLE001 - never blocks; class name only
+            logs.warning("escalation", outcome="eval_retire_failed", task_id=task_id, error_type=type(exc).__name__)
     # ------------------------------------------------------------------ close
     def _closed_status(self) -> Optional[str]:
         worktype = self.genesys.get(f"/api/v2/taskmanagement/worktypes/{self.settings.worktype_id}", operation="get_worktype") or {}
