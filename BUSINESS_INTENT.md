@@ -541,6 +541,7 @@ Confirm each item in your org before deploying the modules that need it. `script
 | Third-party scope for v1 | None required. ServiceNow and external FHIR as optional connectors; WhatsApp and Salesforce later |
 | Second scenario for E3 | Lab-result questions (`journey/careconnect-labs`) |
 | Evidence investigation (module 04) | On by default; caps 14 tool calls, 10 model turns, 45 s, 70,000 tokens (most 16 turns); Claude Haiku 4.5 as the default investigation model (`investigation.model_id` can change it); a later version of a note that withdraws an entry counts as a correction (supports_false); every review is unassigned with a workitem in the Prior Authorization Specialist queue and any holder of the reviewer role decides it; an unknown result also hands the patient to that queue (December 2026) |
+| Human acceptance of document facts (module 04) | A person accepts every fact an LLM extracts from unstructured records before it can decide anything; the reviewer accepts or rejects one fact, and the unchanged rules then decide whether prior authorization is required. Structured facts keep the deterministic fast path with no person. Why: the fact is consequential, and nothing measured yet (17 synthetic gold cases) shows extraction is accurate on real records. Narrower automation would be considered only when all of these hold: precision and recall measured on a representative labeled set against the payer's written requirements; online monitoring of live investigations with quality alarms; every automatically accepted fact marked as such in the audit record; and an exception route that still sends low-confidence, conflicting, unknown and quarantined results to a person. It would start only in the lower-risk direction (a fact that can only make prior authorization required), never with facts that lead to 'not required' (December 2026) |
 | How people use CareConnect (Section 3.1) | Four doors, the foundation (modules 12 and 08), optional journey links with sample drivers, preflight, demo mode and an agent entry point (`.kiro/specs/00-standalone-modules/decisions.md`) |
 
 ### 10.2 Open questions
@@ -554,7 +555,7 @@ Feedback on these is welcome through issues.
 | Publishing on the Genesys Developer Center (Builders Hub) | Blueprint format, and whether to publish one foundation blueprint plus module blueprints or a self-contained blueprint per module |
 | Adapter paths | Navigator, Orchestrator, AVA A2A and AVA MCP connectivity get their adapter paths built once each is generally available |
 | Evidence investigation in the labs pack | The labs pack has the investigation block but no documents or gold set, so every investigated check ends unknown and goes to a person. Write a labs corpus, or turn it off for labs |
-| Evidence investigation measurements | Precision and recall of the evidence, reviewer minutes, p95 latency and cost per investigation aren't measured yet |
+| Evidence investigation measurements | Precision and recall of the evidence, reviewer minutes, p95 latency and cost per investigation aren't measured yet; these are the first conditions for any narrower automation (Section 10.1, human acceptance of document facts) |
 
 ## 11. Glossary
 
