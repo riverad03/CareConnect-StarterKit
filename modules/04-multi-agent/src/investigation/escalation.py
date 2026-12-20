@@ -10,8 +10,9 @@ Management workitem in the module's own workbin and worktype. This is where the 
   limits who may decide the review (any holder of the reviewer role can).
 - Idempotent: externalTag is the task ID, and the workitem is looked up by that tag before it is created (module 02's pattern).
 - Never blocking: nothing here raises. A failure is logged by outcome and class name only, and the review and the patient's answer
-  carry on. When the review is decided or expires, `close` ends the workitem's assignment if ACD is still offering it or a person
-  still holds it (terminate: AcdStarted, Alerting, Connected, Held, Parked or Disconnected), then sets a closed status. A status alone leaves the interaction with the
+  carry on. When the review is decided or expires, `close` sets a closed status, then ends the workitem's assignment if ACD is still
+  offering it or a person still holds it (terminate: AcdStarted, Alerting, Connected, Held, Parked or Disconnected). In that order: Genesys Cloud
+  refuses any update to a terminated workitem. A status alone leaves the interaction with the
   specialist, who is offered it again on every disconnect (found in the sandbox rehearsal, December 2026).
 Genesys Cloud calls are untested against a real org (tests use a scripted client). Treat this as unverified until it has run in a sandbox.
 """
@@ -106,18 +107,17 @@ class Escalation:
                 logs.info("escalation_close", outcome="none", task_id=task_id)
                 return "none"
             item = self.genesys.get(f"{WORKITEMS}/{workitem_id}", operation="get_workitem") or {}
+            if item.get("statusCategory") != "Closed":
+                # The closed status first: Genesys Cloud refuses any update to a workitem once it is terminated (409, sandbox December 2026).
+                status_id = self._closed_status()
+                if not status_id:
+                    logs.warning("escalation_close", outcome="no_closed_status", task_id=task_id, workitem_id=workitem_id)
+                    return "no_closed_status"
+                self.genesys.request("PATCH", f"{WORKITEMS}/{workitem_id}", {"statusId": status_id}, operation="close_workitem")
             if item.get("assignmentState") in HELD_STATES:
-                # Only terminate ends a held assignment; a status change, an unassign or a delete is refused (409) while it is held.
+                # Then end the assignment: a closed status alone leaves it queued or held by a specialist, offered on every disconnect.
                 self.genesys.post(f"{WORKITEMS}/{workitem_id}/terminate", {}, operation="terminate_workitem")
                 logs.info("escalation_close", outcome="terminated", task_id=task_id, workitem_id=workitem_id)
-            if item.get("statusCategory") == "Closed":
-                logs.info("escalation_close", outcome="closed", task_id=task_id, workitem_id=workitem_id)
-                return "closed"
-            status_id = self._closed_status()
-            if not status_id:
-                logs.warning("escalation_close", outcome="no_closed_status", task_id=task_id, workitem_id=workitem_id)
-                return "no_closed_status"
-            self.genesys.request("PATCH", f"{WORKITEMS}/{workitem_id}", {"statusId": status_id}, operation="close_workitem")
             logs.info("escalation_close", outcome="closed", task_id=task_id, workitem_id=workitem_id)
             return "closed"
         except Exception as exc:     # noqa: BLE001 - never blocks; class name only

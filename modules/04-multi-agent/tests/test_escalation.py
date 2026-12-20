@@ -28,6 +28,8 @@ class FakeGenesys:
         self._fail(operation)
         if path.endswith("/terminate"):
             item = self.items[path.rsplit("/", 2)[1]]
+            if item.get("statusId") != CLOSED:
+                raise RuntimeError("terminated before closed: Genesys Cloud would refuse the closed status afterwards")
             item["assignmentState"] = "Terminated"
             item.pop("assignee", None)
             return item
@@ -49,8 +51,8 @@ class FakeGenesys:
         self.calls.append((method, path))
         self._fail(operation)
         item = self.items[path.rsplit("/", 1)[1]]
-        if item.get("assignmentState") in ("AcdStarted", "Alerting", "Connected", "Held", "Parked", "Disconnected"):
-            raise RuntimeError("409: held")                        # as Genesys Cloud refuses changes to a held workitem
+        if item.get("assignmentState") == "Terminated":
+            raise RuntimeError("409: cannot update a terminated workitem")     # as Genesys Cloud does
         item["statusId"] = body["statusId"]
 def parameter(value=None, error=None):
     def read(name):
@@ -133,7 +135,7 @@ def test_closing_a_workitem_a_specialist_still_holds_ends_the_assignment_first(s
     assert escalation.close(task.task_id) == "closed"
     assert item["assignmentState"] == "Terminated" and "assignee" not in item and item["statusId"] == CLOSED
     methods = [m for m, p in g.calls if p.endswith("/terminate") or m == "PATCH"]
-    assert methods == ["POST", "PATCH"]                                        # terminate, then the closed status
+    assert methods == ["PATCH", "POST"]                                        # the closed status, then terminate
 def test_an_already_closed_but_held_workitem_is_released_without_a_second_status_change():
     s, g = Stack(), FakeGenesys()
     task = task_of(s)
@@ -150,6 +152,16 @@ def test_an_idle_workitem_is_not_terminated():
     escalation.open(task)
     escalation.close(task.task_id)
     assert not [p for _, p in g.calls if p.endswith("/terminate")]
+def test_a_second_close_of_a_terminated_workitem_changes_nothing():
+    s, g = Stack(), FakeGenesys()
+    task = task_of(s)
+    escalation = Escalation(SETTINGS, g, parameter())
+    escalation.open(task)
+    next(iter(g.items.values()))["assignmentState"] = "Held"
+    assert escalation.close(task.task_id) == "closed"
+    calls = len(g.calls)
+    assert escalation.close(task.task_id) == "closed"
+    assert not [m for m, p in g.calls[calls:] if m == "PATCH" or p.endswith("/terminate")]
 @pytest.mark.parametrize("operation", ["query_workitems", "get_workitem", "terminate_workitem", "get_worktype", "close_workitem"])
 def test_a_failure_to_close_is_an_outcome_not_an_exception(operation):
     s, g = Stack(), FakeGenesys()
