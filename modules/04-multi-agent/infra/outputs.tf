@@ -97,3 +97,7 @@ output "review_panel_client_id" {
   description = "The panel's sign-in OAuth client (Authorization Code with PKCE, no secret), or - when the investigation is off."
   value       = var.investigation_enabled ? genesyscloud_oauth_client.panel[0].id : "-"
 }
+output "reviewer_role_id" {
+  description = "The reviewer role Terraform manages, or - when the investigation is off or investigation.manage_reviewer_role is false."
+  value       = local.manage_reviewer_role ? genesyscloud_auth_role.reviewer[0].id : "-"
+}

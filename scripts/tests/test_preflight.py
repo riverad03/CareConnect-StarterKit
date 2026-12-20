@@ -12,7 +12,8 @@ HIDDEN_VALUE = "hidden-value-for-tests"
 BEARER_VALUE = "bearer-for-tests"
 ENV = {"AWS_REGION": "us-west-2", "GENESYSCLOUD_OAUTHCLIENT_ID": ID_VALUE,
        "GENESYSCLOUD_OAUTHCLIENT_SECRET": HIDDEN_VALUE, "GENESYSCLOUD_REGION": "us-west-2"}
-ALL_PERMISSIONS = sorted({p for perms in preflight.REQUIRED_PERMISSIONS.values() for p in perms})
+ALL_PERMISSIONS = sorted({p for perms in preflight.REQUIRED_PERMISSIONS.values() for p in perms}
+                         | set(preflight.INVESTIGATION_SERVICE_PERMISSIONS) | set(preflight.REVIEWER_PERMISSIONS))
 def write_params(tmp_path: Path, **sections) -> Path:
     params = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
     params["aws"]["region"] = "us-west-2"
@@ -315,3 +316,48 @@ def test_module_04_needs_the_task_management_permissions_for_an_unknown_results_
     assert {"workitems:workbin:add", "workitems:worktype:add", "workitems:workitem:add"} <= needed
     assert {"integrations:integration:add", "integrations:action:add"} <= needed        # what it needed before
     assert set(preflight.REQUIRED_PERMISSIONS["02"]) >= {"workitems:workbin:add", "workitems:worktype:add", "workitems:workitem:add"}
+
+# ------------------------------------------------------------------ module 04's roles (investigation on)
+class RoleTransport(Transport):
+    """Like Transport, with a reviewer role of its own: `listed` is what the role search returns, `reviewer` the role's permissions."""
+    def __init__(self, listed, reviewer, **kw):
+        super().__init__(**kw)
+        self.listed, self.reviewer = listed, reviewer
+    def __call__(self, method, url, headers, data):
+        path = url.split(".cloud", 1)[1] if ".cloud" in url else ""
+        if path.startswith("/api/v2/authorization/roles?"):
+            self.calls.append((method, url))
+            return 200, {"entities": self.listed}
+        if path == "/api/v2/authorization/roles/reviewer-role":
+            self.calls.append((method, url))
+            return 200, {"permissionPolicies": [{"domain": p.split(":")[0], "entityName": p.split(":")[1], "actionSet": [p.split(":")[2]]} for p in self.reviewer]}
+        return super().__call__(method, url, headers, data)
+def reviewer_line(lines):
+    return next(line for line in lines if "Reviewer role" in line)
+def test_the_service_client_needs_terminate_for_the_investigation(tmp_path):
+    code, lines, _ = run(tmp_path, transport=Transport(permissions=[p for p in ALL_PERMISSIONS if p != "workitems:workitem:terminate"]))
+    roles = next(line for line in lines if "OAuth client roles" in line)
+    assert code == 1 and roles.startswith("FAIL") and "workitems:workitem:terminate (04)" in roles
+def test_a_reviewer_role_with_every_permission_passes(tmp_path):
+    name = preflight.reviewer_role_name({"scenario": {"pack": "careconnect-health"}})
+    code, lines, t = run(tmp_path, transport=RoleTransport([{"id": "reviewer-role", "name": name}], preflight.REVIEWER_PERMISSIONS))
+    assert code == 0 and reviewer_line(lines).startswith("PASS") and set(m for m, _ in t.calls[1:]) == {"GET"}
+def test_a_hand_made_role_without_permissions_fails_and_says_how_to_import_it(tmp_path):
+    name = preflight.reviewer_role_name({"scenario": {"pack": "careconnect-health"}})
+    code, lines, _ = run(tmp_path, transport=RoleTransport([{"id": "reviewer-role", "name": name}], []))
+    line = reviewer_line(lines)
+    assert code == 1 and line.startswith("FAIL") and "conversation:message:create" in line and "reviewer_role_import_id" in line and "reviewer-role" in line
+def test_no_role_yet_passes_when_terraform_manages_it_and_fails_when_it_does_not(tmp_path):
+    code, lines, _ = run(tmp_path, transport=RoleTransport([], []))
+    assert code == 0 and reviewer_line(lines).startswith("PASS")
+    code, lines, _ = run(tmp_path, transport=RoleTransport([], []), investigation={"manage_reviewer_role": False})
+    assert code == 1 and reviewer_line(lines).startswith("FAIL") and "manage_reviewer_role" in reviewer_line(lines)
+def test_the_reviewer_permission_list_equals_the_terraform_list():
+    text = (REPO_ROOT / "modules" / "04-multi-agent" / "infra" / "investigation_roles.tf").read_text(encoding="utf-8")
+    block = text.split("reviewer_permissions = {", 1)[1].split("\n  }", 1)[0]
+    found = []
+    for line in block.splitlines():
+        if "=" in line and '"' in line:
+            key, actions = line.split("=", 1)
+            found += [f"{key.strip().strip(chr(34))}:{a}" for a in __import__("re").findall(r'"([a-z]+)"', actions)]
+    assert sorted(found) == sorted(preflight.REVIEWER_PERMISSIONS)

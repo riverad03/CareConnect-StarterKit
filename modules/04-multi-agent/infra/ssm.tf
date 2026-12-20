@@ -22,6 +22,8 @@ locals {
     review_panel_url       = var.investigation_enabled ? local.panel_url : "-"
     review_panel_group_id  = var.investigation_enabled ? genesyscloud_group.panel[0].id : "-"
     review_panel_client_id = var.investigation_enabled ? genesyscloud_oauth_client.panel[0].id : "-"
+    # The reviewer role Terraform manages (investigation_roles.tf); "-" while the investigation is off or investigation.manage_reviewer_role is false.
+    reviewer_role_id = local.manage_reviewer_role ? genesyscloud_auth_role.reviewer[0].id : "-"
     # Where an unknown result's workitem is created (investigation_escalation.tf).
     escalation_workbin_id  = var.investigation_enabled ? genesyscloud_task_management_workbin.escalation[0].id : "-"
     escalation_worktype_id = var.investigation_enabled ? genesyscloud_task_management_worktype.escalation[0].id : "-"

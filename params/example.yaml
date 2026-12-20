@@ -114,6 +114,8 @@ investigation:
   live_connectors_enabled: false   # AgentCore Gateway (MCP) documents instead of the built-in local tools
   reviewer_user_id: null           # optional Genesys Cloud user ID (staff, not a patient): the workitem's preferred agent only; anyone with the reviewer role can decide
   panel_member_ids: []             # optional Genesys Cloud user IDs (staff) who see the review panel next to a chat in the review queue; reviewer_user_id is added when set
+  manage_reviewer_role: true       # module 04 creates and owns the reviewer role in Genesys Cloud (false: you manage it yourself)
+  reviewer_role_import_id: null    # optional: the ID of an existing role with the pack's reviewer role name; the apply imports it
   caps:                            # limits per investigation, excluding the human review
     tool_calls: 14
     model_turns: 10                # the gold set needed up to 9 (Haiku 4.5, December 2026)

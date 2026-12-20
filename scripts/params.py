@@ -188,6 +188,8 @@ def validate(params: Any, schema: dict | None = None, capabilities: dict | None 
         for name in ("verifier_enabled", "live_connectors_enabled"):
             if investigation.get(name):
                 findings.append(f"investigation.{name}: needs investigation.enabled: true")
+    if investigation.get("reviewer_role_import_id") and not (investigation.get("enabled") and investigation.get("manage_reviewer_role")):
+        findings.append("investigation.reviewer_role_import_id: needs investigation.enabled and investigation.manage_reviewer_role: true")
     if investigation.get("enabled") and not capabilities.get("investigation", {}).get("deploy_built"):
         findings.append("investigation.enabled: this version doesn't list the feature's infrastructure as built "
                         "(params/capabilities.yaml investigation.deploy_built). Set it false")

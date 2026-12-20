@@ -36,6 +36,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -92,6 +93,16 @@ REQUIRED_PERMISSIONS = {
     "11": ["analytics:conversationDetail:view"],
     "12": [],
 }
+# Module 04's evidence investigation (investigation.enabled), on top of the list above. The service OAuth client (module 12's secret) makes
+# these calls from AWS: it creates, finds, closes and terminates review workitems, reads the worktype's statuses and reads a chat.
+# Each string is in the org's permission catalog and in the endpoint's x-inin-requires-permissions (Platform API swagger).
+INVESTIGATION_SERVICE_PERMISSIONS = ["workitems:workitem:add", "workitems:workitem:view", "workitems:workitem:edit",
+                                     "workitems:workitem:terminate", "workitems:worktype:view", "conversation:communication:view"]
+# What a reviewer needs for the review panel and the review queue (the same list as modules/04-multi-agent/infra/investigation_roles.tf; a test
+# keeps them equal). No admin permissions.
+REVIEWER_PERMISSIONS = ["conversation:communication:view", "conversation:message:create", "conversation:webmessaging:create",
+                        "workitems:workitem:view", "workitems:workitem:edit", "workitems:workitem:accept", "workitems:workitem:assign",
+                        "workitems:worktype:view"]
 # Module 06 in AWS-only mode (transcription.genesys_events: false) needs none of these.
 GENESYS_EVENTS_ONLY = {"06": {"eventbridge_integration", "voice_transcription", "routing:transcriptionSettings:view",
                               "integrations:integration:add"}}
@@ -398,8 +409,9 @@ def required_permissions(chosen: list[str], params: dict) -> dict[str, list[str]
     """Permission -> chosen modules that need it."""
     genesys_events = params["transcription"]["genesys_events"]
     out: dict[str, list[str]] = {}
+    extra = INVESTIGATION_SERVICE_PERMISSIONS if (params.get("investigation") or {}).get("enabled") else []
     for m in chosen:
-        for permission in REQUIRED_PERMISSIONS.get(m[:2], []):
+        for permission in REQUIRED_PERMISSIONS.get(m[:2], []) + (extra if m[:2] == "04" else []):
             if not genesys_events and permission in GENESYS_EVENTS_ONLY.get(m[:2], set()):
                 continue
             out.setdefault(permission, []).append(m[:2])
@@ -427,6 +439,39 @@ def check_roles(genesys: Genesys, needed: dict[str, list[str]]) -> list[Result]:
     return [Result(name, "fail", f"missing {listed}",
                    "add a role with these permissions to the OAuth client (Admin > Integrations > OAuth > Roles); "
                    "you can only give it roles your own user has")]
+def reviewer_role_name(params: dict) -> Optional[str]:
+    """The scenario pack's reviewer role name (investigation.review.role_name), or None when the pack has none."""
+    path = REPO_ROOT / "journey" / params["scenario"]["pack"] / "steps" / "3-multi-agent.yaml"
+    try:
+        return ((load_yaml(path) or {}).get("investigation") or {}).get("review", {}).get("role_name")
+    except Exception:  # noqa: BLE001
+        return None
+def check_reviewer_role(genesys: Genesys, params: dict) -> list[Result]:
+    """Read-only: the reviewer role exists with the permissions a reviewer needs (module 04, investigation on). IDs and names of permissions only."""
+    name = "Reviewer role"
+    role_name = reviewer_role_name(params)
+    if not role_name:
+        return [Result(name, "unknown", "the scenario pack names no reviewer role", "add investigation.review.role_name to the pack's step 3 file")]
+    managed = bool(params["investigation"].get("manage_reviewer_role", True))
+    status, found = genesys.get(f"/api/v2/authorization/roles?pageSize=100&name={urllib.parse.quote(role_name)}")
+    if status != 200 or found is None:
+        return [Result(name, "unknown", f"couldn't list roles (HTTP {status})", "give the client authorization:role:view, or check the role by hand in Admin > Roles")]
+    role = next((r for r in found.get("entities") or [] if r.get("name") == role_name), None)
+    if role is None:
+        if managed:
+            return [Result(name, "pass", "no role with the pack's reviewer role name yet: the module 04 apply creates it (investigation.manage_reviewer_role)")]
+        return [Result(name, "fail", "no role with the pack's reviewer role name, and investigation.manage_reviewer_role is false",
+                       "create the role in Admin > Roles with the permissions in module 04's README, or set investigation.manage_reviewer_role: true")]
+    status, body = genesys.get(f"/api/v2/authorization/roles/{role['id']}")
+    if status != 200 or not body:
+        return [Result(name, "unknown", f"couldn't read the role (HTTP {status})", "give the client authorization:role:view")]
+    missing = [p for p in REVIEWER_PERMISSIONS if not granted(body.get("permissionPolicies") or [], p)]
+    if not missing:
+        return [Result(name, "pass", f"the role (ID {role['id']}) grants the {len(REVIEWER_PERMISSIONS)} permissions a reviewer needs")]
+    fix = ("an apply of module 04 sets them (the role is managed by Terraform); if the role was made by hand, set investigation.reviewer_role_import_id to "
+           f"its ID ({role['id']}) first, so the apply imports it instead of failing on the name" if managed
+           else "add them to the role in Admin > Roles")
+    return [Result(name, "fail", f"the role lacks {', '.join(missing)}", fix)]
 def check_genesys(chosen: list[str], manifests: dict[str, dict], params: dict, env: dict[str, str], session,
                   transport: Transport) -> list[Result]:
     needed_features = feature_probes(chosen, manifests, params)
@@ -455,7 +500,10 @@ def check_genesys(chosen: list[str], manifests: dict[str, dict], params: dict, e
         return [Result("Genesys token", "fail", f"the login refused the client from {source} (HTTP {status})",
                        "check the OAuth client (grant type Client Credentials) and its secret, and genesys.region")] + later
     results = [Result("Genesys token", "pass", f"signed in with the client from {source}")]
-    return results + check_features(genesys, needed_features) + check_roles(genesys, needed_permissions)
+    results += check_features(genesys, needed_features) + check_roles(genesys, needed_permissions)
+    if "04-multi-agent" in chosen and params["investigation"].get("enabled"):
+        results += check_reviewer_role(genesys, params)
+    return results
 # --------------------------------------------------------------------------- CLI
 def check_investigation(chosen: list[str], params: dict) -> list[Result]:
     """Module 04's evidence investigation is on by default. Reviews go to the queue and any holder of the reviewer role decides,

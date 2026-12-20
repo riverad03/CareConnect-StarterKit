@@ -17,7 +17,7 @@ outputs: [agent_runtime_arn, agent_runtime_id, agent_log_group, bridge_function_
           check_action_id, check_action_name, data_action_category,
           check_v2_action_id, check_v2_action_name, result_action_id, result_action_name,
           review_api_url, investigation_state_machine_arn, investigator_runtime_arn, investigation_red_team_function_name,
-          escalation_workbin_id, escalation_worktype_id, review_panel_url, review_panel_group_id, review_panel_client_id]
+          escalation_workbin_id, escalation_worktype_id, review_panel_url, review_panel_group_id, review_panel_client_id, reviewer_role_id]
 genesys_features: [oauth_client, data_actions, task_management, client_app_interaction_widget, eventbridge_integration]   # task_management: the workitem an unknown result opens (investigation.enabled)
 aws_services: [bedrock_agentcore, bedrock, lambda, apigateway, s3, kms, iam, ssm, secretsmanager, cloudwatch_logs, dynamodb, stepfunctions, sqs, cloudwatch]
 adapters:

@@ -396,6 +396,20 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "default": null
         },
+        "manage_reviewer_role": {
+          "description": "Module 04 creates and owns the reviewer role (the scenario pack's investigation.review.role_name) in Genesys Cloud, with exactly the permissions a reviewer needs for the review panel and the review queue. false: you manage that role yourself in Genesys Cloud. Used only with investigation.enabled.",
+          "type": "boolean",
+          "default": true
+        },
+        "reviewer_role_import_id": {
+          "description": "Optional. The ID of a reviewer role that already exists in the org under the scenario's role name (Admin > Roles > the role's URL). The next module 04 apply imports it instead of creating one, and Terraform then owns its permission list. null: create a new role. A role name that already exists and is not imported makes the apply fail with a name conflict. Never a user or patient ID.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "default": null
+        },
         "panel_member_ids": {
           "description": "Optional. Genesys Cloud user IDs (staff, not patient data) of the prior authorization specialists who see the review panel next to a chat in the review queue. The module creates a group with these members (plus reviewer_user_id when set); Genesys Cloud shows the panel only to that group. The group decides who SEES the panel, not who may read or decide a review: that is the reviewer role, checked on every call. An empty list creates the group with no members: add people to it in Genesys Cloud. Copy IDs from People > the user's URL; never use a patient's identifier.",
           "type": "array",

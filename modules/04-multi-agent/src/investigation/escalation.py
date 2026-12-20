@@ -39,6 +39,7 @@ class EscalationSettings:
     @property
     def usable(self) -> bool:
         return bool(self.workbin_id and self.worktype_id)
+EVAL_TENANT_PREFIX = "eval-"     # tasks the release harness admits (scripts/release/e_investigation.py): checkable, never offered to a person
 NAME_REVIEW, NAME_NO_EVIDENCE = "Evidence review", "Evidence review: no document evidence"
 def workitem_text(task: Task, no_evidence: bool = False) -> tuple[str, str]:
     """(name, description): one of two fixed names or descriptions, plus three IDs, and nothing else."""
@@ -76,11 +77,12 @@ class Escalation:
             if existing:
                 logs.info("escalation", outcome="exists", task_id=task.task_id, workitem_id=existing)
                 return "exists"
-            queue_id = self._queue_id()
+            is_eval = task.tenant.startswith(EVAL_TENANT_PREFIX)
+            queue_id = None if is_eval else self._queue_id()       # an eval task's workitem stays in the workbin: no queue, no preferred agent
             name, description = workitem_text(task, no_evidence)
             body = {"name": name, "typeId": self.settings.worktype_id, "workbinId": self.settings.workbin_id, "externalTag": task.task_id,
                     "description": description, **({"queueId": queue_id} if queue_id else {}),
-                    **({"preferredAgentIds": [self.settings.preferred_agent_id]} if self.settings.preferred_agent_id else {})}
+                    **({"preferredAgentIds": [self.settings.preferred_agent_id]} if self.settings.preferred_agent_id and not is_eval else {})}
             validate(schema("escalation_workitem"), body)        # the contract: nothing else leaves AWS
             created = self.genesys.post(WORKITEMS, body, operation="create_workitem")
             outcome = "created" if queue_id else "created_without_queue"

@@ -311,3 +311,17 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+variable "investigation_manage_reviewer_role" {
+  description = "Create and own the scenario's reviewer role (investigation.review.role_name) in Genesys Cloud, with exactly the permissions a reviewer needs for the review panel and the review queue (parameter investigation.manage_reviewer_role). false: you manage the role yourself in Genesys Cloud. Used only when the investigation is on."
+  type        = bool
+  default     = true
+}
+variable "investigation_reviewer_role_import_id" {
+  description = "Optional. The ID of a reviewer role that already exists in the org under the scenario's role name (parameter investigation.reviewer_role_import_id). The apply then imports it instead of creating one, and Terraform owns its permission list from then on. null: create a new role. Needs investigation_manage_reviewer_role."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.investigation_reviewer_role_import_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.investigation_reviewer_role_import_id))
+    error_message = "investigation_reviewer_role_import_id must be a Genesys Cloud role ID (a lowercase UUID), or null."
+  }
+}

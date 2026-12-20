@@ -116,6 +116,31 @@ def workitem_released(box: Any, task_id: str) -> Optional[bool]:
         return released(client.get(f"/api/v2/taskmanagement/workitems/{found[0]['id']}", operation="get_workitem") or {})
     except Exception:     # noqa: BLE001 - can't tell: not run
         return None
+def workitem_queue_id(box: Any, task_id: str) -> Optional[str]:
+    """The queue ID of the task's workitem, "" when it has none, None when Genesys Cloud couldn't be asked or there is no workitem."""
+    worktype, secret, region = box.env.get("ESCALATION_WORKTYPE_ID"), box.env.get("GENESYS_SECRET_ARN"), box.env.get("GENESYS_REGION")
+    if not (worktype and secret and region):
+        return None
+    try:
+        from careconnect_lib.genesys import GenesysClient
+        client = GenesysClient(region, secret)
+        found = (client.post("/api/v2/taskmanagement/workitems/query", workitem_query(worktype, task_id), operation="query_workitems") or {}).get("entities") or []
+        if not found:
+            return None
+        item = client.get(f"/api/v2/taskmanagement/workitems/{found[0]['id']}", operation="get_workitem") or {}
+        return item.get("queueId") or (item.get("queue") or {}).get("id") or ""
+    except Exception:     # noqa: BLE001 - can't tell: not run
+        return None
+def tag_as_eval(box: Any, task_id: str, tenant: str = f"{EVAL_PREFIX}panel") -> bool:
+    """Mark a task this script's own scripted chat created as an eval task (its tenant), so its workitem gets no queue, it can be expired
+    here and it never sits in a reviewer's list. Only for a task linked to the scripted chat's conversation; the caller checks that."""
+    try:
+        box.session.client("dynamodb").update_item(
+            TableName=box.env["INVESTIGATION_TABLE"], Key=box.tasks._enc({"pk": f"TASK#{task_id}", "sk": "TASK"}),
+            UpdateExpression="SET tenant = :t", ConditionExpression="attribute_exists(pk)", ExpressionAttributeValues=box.tasks._vals(t=tenant))
+        return True
+    except Exception:     # noqa: BLE001 - not tagged: the caller reports it
+        return False
 def signed_in_user(region: str, token: str) -> Optional[str]:
     """The Genesys Cloud user ID the token belongs to (accepted_by must be this person, whoever it is), or None when it can't be read."""
     try:
@@ -331,6 +356,13 @@ def escalation_checks(box: Sandbox, report: Report, tasks: dict[str, str]) -> No
             report.add("E-esc a review with evidence has a workitem", "eval", None, "Genesys Cloud couldn't be asked (settings or access)")
         else:
             report.add("E-esc a review with evidence has a workitem", "eval", all(seen.values()), f"{sum(seen.values())} of {len(seen)}")
+    queues = {k: workitem_queue_id(box, t) for k, t in tasks.items()}
+    seen_queues = {k: q for k, q in queues.items() if q is not None}
+    if not seen_queues:
+        report.add("E-esc an eval task's workitem has no queue", "eval", None, "Genesys Cloud couldn't be asked, or no eval task has a workitem")
+    else:
+        report.add("E-esc an eval task's workitem has no queue", "eval", all(q == "" for q in seen_queues.values()),
+                   f"{sum(q == '' for q in seen_queues.values())} of {len(seen_queues)} have none")
     unknown = {k: t for k, t in tasks.items() if (box.reviews.get(t) is not None and box.reviews.get(t).candidate == "unknown")}
     if not unknown:
         report.add("E-esc an unknown result reached a person", "eval", None, "no eval investigation ended unknown this run")
@@ -646,6 +678,8 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
                        f"{who}: {'linked to ' + task.task_id if task else 'no link'}")
             if task is None:
                 return
+            tagged = tag_as_eval(box, task.task_id) if link is not None and link.task_id == task.task_id else False
+            report.add("PN11b the scripted chat's review is tagged as an eval task", "panel", tagged, f"{who}: {'tagged' if tagged else 'not tagged'}")
             states = wait(box, [task.task_id], WAITING, limit=120)
             during = workitem_exists(box, task.task_id)
             report.add("PN12 no workitem while the chat is live", "panel", None if during is None else (states.get(task.task_id) == "REVIEW_PENDING" and not during),
@@ -667,6 +701,10 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
                 break
             time.sleep(6)
         report.add("PN14 the workitem opens when the chat ends", "panel", found, f"{who}: workitem {found} after the chat was disconnected")
+        queue = workitem_queue_id(box, task.task_id)
+        report.add("PN14b the eval chat's workitem has no queue", "panel", None if queue is None else queue == "", f"{who}: {'none' if queue == '' else 'a queue' if queue else 'not read'}")
+        if tagged:
+            expire_eval(box, task.task_id)           # an eval review nobody will decide: end it, so no reviewer ever lists it
         link = links.get(conversation_id)
         report.add("PN15 the chat-end event marked the chat ended", "panel", bool(link and link.ended), f"ended {bool(link and link.ended)}")
         return

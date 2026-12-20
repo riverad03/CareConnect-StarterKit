@@ -203,6 +203,10 @@ Spikes: `build/review-panel/spikes.md` (widget filter value `webmessaging`; `cus
 - [x] **9.8 Parameters, preflight, tests.** `investigation.panel_member_ids`, `genesys.org_id` in the manifest, preflight permissions; module tests, `test_panel_infra.py`, `scripts/tests`, and the smoke test's `panel` area plus `needs_person` on the first answer (P10).
 - [x] **9.10 Closing releases the workitem.** `escalation.close` sets the closed status, then terminates an AcdStarted, Alerting, Connected, Held, Parked or Disconnected assignment (Genesys Cloud refuses updates to a terminated workitem) (the rehearsal found closed test workitems still held by the preferred agent). Tests in `test_escalation.py`; smoke checks R11 and W02.
 - [ ] **9.9 Open: sandbox run and rehearsal.** Apply modules 04 and 03; smoke and gold; a live rehearsal with the specialist (including Send to patient, which needs the messaging permission).
+- [x] **9.11 Reviewer role in Terraform.** `investigation_roles.tf` creates the pack's reviewer role (`investigation.review.role_name`) with only the permissions a specialist needs, when the investigation is on and `investigation.manage_reviewer_role` is true (default); the ID is published as `reviewer_role_id`. An `import` block, driven by `investigation.reviewer_role_import_id`, adopts a hand-made role. Tests: `test_preflight.py` (the list equals the Terraform list), `test_params.py`.
+- [x] **9.12 Roles for people and the service client.** `scripts/genesys_roles.py add-reviewer` (additive, dry run by default) and `add-service-permissions` (merges, never removes, never edits a default role); preflight checks the reviewer role and the service client's workitem and conversation permissions. Tests: `test_genesys_roles.py`, `test_preflight.py`.
+- [x] **9.13 Eval workitems off the live queue.** A task whose tenant starts with `eval-` gets its workitem in the workbin with no queue and no preferred agent (`test_escalation.py`). The smoke test tags its scripted chat's review as eval (`PN11b`), checks the no-queue rule (`E-esc`, `PN14b`) and expires that review.
+
 ## Task-to-test map
 
 | Test | Tasks |
