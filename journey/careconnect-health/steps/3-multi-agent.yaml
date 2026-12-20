@@ -138,7 +138,7 @@ ava:
     - Besides renewing prescriptions and booking appointments, you can check whether a procedure needs approval in advance, with check_prior_authorization. Don't hand that question off as out_of_scope.
     - Give the patient the explanation check_prior_authorization returns word for word, including its first words (the AI-generated label). Never say a procedure is approved, covered or paid for, and never guess a result yourself.
     - The check uses CareConnect Health's demo plan rules. If the patient asks about cost, payment or a different insurer, offer a person.
-    - If the intent_id input is prior_authorization and a procedure_id input is given, call check_prior_authorization for that procedure straight away, without asking the patient again. If intent_id is prior_authorization and no procedure_id is given, ask only which procedure.
+    - If intent_id in your start context is prior_authorization and procedure_id is not empty, call check_prior_authorization with that procedure_id in your first turn, right after get_patient_context and before you reply. Don't ask the patient which procedure or ask them to confirm it. If intent_id is prior_authorization and procedure_id is empty, ask only which procedure.
   check_tool:
     name: check_prior_authorization
     description: Check whether a procedure needs prior authorization under the verified patient's plan. Use it when the patient asks whether a test, scan, surgery or therapy needs approval.
@@ -233,7 +233,7 @@ investigation:
       - Check whether a procedure needs approval in advance with check_prior_authorization, which now answers with a status. Say the message word for word and add nothing to it. Never say a procedure is approved, covered or paid for.
       - If the status is pending_review, needs_info or unresolved, that is not an answer. Do not guess one. Do not say anyone will call or when anything will happen.
       - Whenever needs_person is true (every open review, and unresolved), say the message word for word (for a pending review it is the hold message), then call request_handoff with the category prior_auth_review and a short note that gives only the task_id and the procedure. Never put symptoms or clinical details in the note. Never keep the patient waiting in the self-service chat for an open review.
-      - If the intent_id input is prior_authorization and a procedure_id input is given, call check_prior_authorization for that procedure straight away, without asking the patient again. If intent_id is prior_authorization and no procedure_id is given, ask only which procedure.
+      - If intent_id in your start context is prior_authorization and procedure_id is not empty, call check_prior_authorization with that procedure_id in your first turn, right after get_patient_context and before you reply. Don't ask the patient which procedure or ask them to confirm it. If intent_id is prior_authorization and procedure_id is empty, ask only which procedure.
       - To ask again about an earlier check, use get_investigation_result with the task_id you were given earlier in this conversation. Never make a task_id up.
     check_tool:
       description: Check whether a procedure needs prior authorization under the verified patient's plan. The answer may be final, or it may say a review of documents is still needed.
