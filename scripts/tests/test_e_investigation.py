@@ -221,3 +221,107 @@ def test_the_bridge_timing_still_expires_what_it_created_when_a_call_fails(monke
     with pytest.raises(RuntimeError):
         smoke.time_bridge(SimpleNamespace(), 2)
     assert events == ["tsk_1"]
+# ------------------------------------------------------------------ PN16: module 04's own transfer, exercised every run
+QUEUE = "3d3d3d3d-0000-4000-8000-000000000003"
+CHAT = "123e4567-e89b-12d3-a456-426614174000"
+TASK = "tsk_" + "a" * 32
+def party(purpose, ended=False, queue=None):
+    return {"purpose": purpose, **({"endTime": "2026-12-21T10:00:00Z"} if ended else {}), **({"queueId": queue} if queue else {})}
+def test_the_chat_has_landed_when_the_review_queue_has_it_and_the_flow_participant_is_gone_or_ended():
+    assert smoke.transfer_landed({"participants": [party("customer"), party("workflow", ended=True), party("acd", queue=QUEUE)]}, QUEUE) == (True, True)
+    assert smoke.transfer_landed({"participants": [party("customer"), party("acd", queue=QUEUE)]}, QUEUE) == (True, True)         # the flow participant is gone
+    assert smoke.transfer_landed({"participants": [party("customer"), party("workflow"), party("acd", queue=QUEUE)]}, QUEUE) == (True, False)
+    assert smoke.transfer_landed({"participants": [party("customer"), party("workflow", ended=True)]}, QUEUE) == (False, True)
+    assert smoke.transfer_landed({"participants": [party("customer"), party("acd", queue="another-queue")]}, QUEUE)[0] is False
+    assert smoke.transfer_landed({}, QUEUE) == (False, True)
+@pytest.mark.parametrize("direct,logged,in_queue,bot_left,expected", [
+    ("transferred", [], True, True, True),
+    ("no_flow", ["transferred"], True, True, True),               # the bridge's own asynchronous call got there first: still module 04's step
+    ("with_a_person", [], True, True, False),                     # the chat moved by someone else (the AVA): the step was not exercised, so this is not a pass
+    ("transferred", [], False, True, False),
+    ("transferred", [], True, False, False),
+    ("failed", ["failed"], False, False, False),
+    (None, ["transferred"], True, True, True),
+    (None, [], False, False, None),                                # no answer from the function at all: not run, never a guess
+])
+def test_the_transfer_verdict_needs_the_chat_in_the_queue_with_the_bot_gone_and_module_04s_own_transfer(direct, logged, in_queue, bot_left, expected):
+    assert smoke.transfer_verdict(direct, logged, in_queue, bot_left)[0] is expected
+def test_the_transfer_verdict_detail_has_outcomes_and_booleans_only():
+    detail = smoke.transfer_verdict("transferred", ["transferred"], True, True)[1]
+    assert detail == "direct call transferred; handoff outcomes transferred; in the review queue True; bot left True"
+class FakeLambda:
+    def __init__(self, reply=b'{"outcome": "transferred"}', error=None, function_error=None):
+        self.calls, self.reply, self.error, self.function_error = [], reply, error, function_error
+    def invoke(self, FunctionName, Payload):  # noqa: N803
+        if self.error:
+            raise self.error
+        import io
+        import json
+        self.calls.append((FunctionName, json.loads(Payload)))
+        return {"Payload": io.BytesIO(self.reply), **({"FunctionError": "Unhandled"} if self.function_error else {})}
+def lambda_box(fake):
+    return SimpleNamespace(env={"INVESTIGATION_HANDOFF_FUNCTION": "careconnect-demo-04-inv-handoff"}, session=SimpleNamespace(client=lambda name, config=None: fake))
+def test_the_transfer_calls_the_deployed_handoff_function_with_the_chat_and_the_task_only():
+    fake = FakeLambda()
+    assert smoke.invoke_handoff(lambda_box(fake), CHAT, TASK) == "transferred"
+    assert fake.calls == [("careconnect-demo-04-inv-handoff", {"conversation_id": CHAT, "task_id": TASK})]
+def test_a_handoff_function_that_cannot_be_called_or_fails_is_reported_without_guessing():
+    assert smoke.invoke_handoff(lambda_box(FakeLambda(error=RuntimeError("denied"))), CHAT, TASK) is None
+    assert smoke.invoke_handoff(lambda_box(FakeLambda(function_error=True)), CHAT, TASK) == "function_error"
+    assert smoke.invoke_handoff(SimpleNamespace(env={}, session=None), CHAT, TASK) is None
+def test_the_scripted_chat_for_the_transfer_only_says_hello_and_is_held_open():
+    source = (REPO / "scripts" / "release" / "panel_chat.py").read_text(encoding="utf-8")
+    assert 'args.hold' in source and 'await guest.say("Hello")' in source
+    assert "--hold" in (REPO / "scripts" / "release" / "e_investigation.py").read_text(encoding="utf-8").split("def held_chat", 1)[1].split("def release_held_chat", 1)[0]
+def transfer_world(monkeypatch, *, tag=True, link_task=TASK, answer=None, direct="transferred", landed=(True, True), outcomes=("transferred",), state="EXPIRED", workitem=None):
+    """Everything PN16 touches is scripted: the held chat, the bridge, the tagging, the function call, Genesys Cloud and cleanup."""
+    events, report = [], smoke.Report(out=lambda line: None)
+    monkeypatch.setattr(smoke, "held_chat", lambda box, region: (SimpleNamespace(), CHAT))
+    monkeypatch.setattr(smoke, "release_held_chat", lambda process: events.append("released"))
+    monkeypatch.setattr(smoke, "patient_ref", lambda box, who: "ref")
+    monkeypatch.setattr(smoke, "bridge", lambda box, route, request: events.append(("bridge", request["conversation_id"])) or (answer or {"task_id": TASK, "needs_person": True}))
+    monkeypatch.setattr(smoke, "tag_as_eval", lambda box, task_id: events.append(("tag", task_id)) or tag)
+    monkeypatch.setattr(smoke, "invoke_handoff", lambda box, conv, task: events.append(("handoff", conv, task)) or direct)
+    monkeypatch.setattr(smoke, "handoff_outcomes", lambda box, conv: list(outcomes))
+    monkeypatch.setattr(smoke, "transfer_landed", lambda conversation, queue: landed)
+    monkeypatch.setattr(smoke, "expire_eval", lambda box, task_id: events.append(("expire", task_id)))
+    monkeypatch.setattr(smoke, "workitem_released", lambda box, task_id: workitem)
+    monkeypatch.setattr(smoke.time, "sleep", lambda s: None)
+    task = SimpleNamespace(task_id=TASK, created_at="2999-01-01T00:00:00Z", state=state)
+    box = SimpleNamespace(pack_dir=REPO / "journey" / "careconnect-health", ssm=lambda module: {"queue_ids": '{"%s": "%s"}' % (KEY, QUEUE)},
+                          cfg={"investigation": {"criteria": [{"procedure_id": "a_procedure"}]}}, tasks=SimpleNamespace(get=lambda t: task))
+    client = SimpleNamespace(get=lambda path, operation="get": {}, request=lambda *a, **k: events.append(("disconnect", a[1])))
+    links = SimpleNamespace(get=lambda c: SimpleNamespace(task_id=link_task) if link_task else None)
+    smoke.transfer_check(box, report, client, links, "us-west-2")
+    return report, events
+KEY = smoke.load_yaml(REPO / "journey" / "careconnect-health" / "steps" / "3-multi-agent.yaml")["investigation"]["escalation"]["queue"]
+def statuses(report):
+    return {r.id.split(" ")[0]: r.status for r in report.results}
+def test_the_transfer_check_drives_the_chat_then_calls_the_transfer_directly_then_cleans_up(monkeypatch):
+    report, events = transfer_world(monkeypatch)
+    assert statuses(report) == {"PN16": "PASS", "PN16b": "PASS"}
+    # in order: the bridge's answer for this chat, the review tagged eval, the direct transfer on that chat and task, then release, disconnect, expiry
+    assert events == [("bridge", CHAT), ("tag", TASK), ("handoff", CHAT, TASK), "released", ("disconnect", f"/api/v2/conversations/{CHAT}/disconnect"), ("expire", TASK)]
+def test_the_transfer_check_fails_when_the_chat_does_not_land_but_still_cleans_up(monkeypatch):
+    report, events = transfer_world(monkeypatch, landed=(False, False), direct="failed", outcomes=("failed",))
+    assert statuses(report)["PN16"] == "FAIL" and ("expire", TASK) in events and "released" in events
+def test_the_transfer_check_never_ends_a_review_it_could_not_tag_as_eval(monkeypatch):
+    report, events = transfer_world(monkeypatch, tag=False)
+    assert statuses(report) == {"PN16": "NOT_RUN"}
+    assert not any(isinstance(e, tuple) and e[0] in ("handoff", "expire") for e in events) and "released" in events
+def test_the_transfer_check_is_not_run_without_a_fresh_needs_person_answer_or_a_matching_link(monkeypatch):
+    for kwargs in ({"answer": {"task_id": TASK, "needs_person": False}}, {"answer": {"status": "final"}}, {"link_task": None}, {"link_task": "tsk_" + "b" * 32}):
+        report, events = transfer_world(monkeypatch, **kwargs)
+        assert statuses(report) == {"PN16": "NOT_RUN"} and not any(isinstance(e, tuple) and e[0] in ("tag", "handoff", "expire") for e in events), kwargs
+def test_the_transfer_check_reports_a_cleanup_that_left_something_behind(monkeypatch):
+    report, _ = transfer_world(monkeypatch, state="REVIEW_PENDING")
+    assert statuses(report)["PN16b"] == "FAIL"
+    report, _ = transfer_world(monkeypatch, workitem=False)
+    assert statuses(report)["PN16b"] == "FAIL"
+def test_the_transfer_check_is_not_run_when_no_chat_can_be_held(monkeypatch):
+    report = smoke.Report(out=lambda line: None)
+    monkeypatch.setattr(smoke, "held_chat", lambda box, region: (None, ""))
+    box = SimpleNamespace(pack_dir=REPO / "journey" / "careconnect-health", ssm=lambda module: {"queue_ids": '{"%s": "%s"}' % (KEY, QUEUE)},
+                          cfg={"investigation": {"criteria": [{"procedure_id": "a_procedure"}]}})
+    smoke.transfer_check(box, report, None, None, "us-west-2")
+    assert statuses(report) == {"PN16": "NOT_RUN"}

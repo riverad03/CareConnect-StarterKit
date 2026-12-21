@@ -3,7 +3,10 @@
 Every capability of the investigation, live, with the scenario pack's synthetic patients and labeled documents:
     panel     the review panel: its files and config served, the by-conversation route (no token, a reviewer who is not on the chat, a bad
               ID, CORS for the panel's origin only), and a scripted patient chat: it hands off to the queue, the review has no workitem
-              while the chat is live, and gets one when the chat ends (NOT RUN when the chat can't run: no uv, no free patient, no queue)
+              while the chat is live, and gets one when the chat ends (NOT RUN when the chat can't run: no uv, no free patient, no queue).
+              PN16 also exercises module 04's own transfer to the review queue every time, whether or not the AVA hands off: a held,
+              eval-tagged chat gets the bridge's needs_person answer, then the handoff function is invoked directly on it (the deployed
+              code, not a copy) and the chat must land in the review queue with the bot gone. The chat and its review are cleaned up.
     patient   the bridge's version 1 and version 2 routes, the way module 03's AVA tools call them: out-of-scope and fast-path
               answers, pending answers, the same question twice, asking again (own task, someone else's, a made-up one), wording
     eval      fresh investigations for every labeled corpus patient, compared with journey/<pack>/data/documents/labels.yaml:
@@ -774,6 +777,114 @@ def scripted_chat(box: Sandbox, who: str, genesys_region: str) -> Optional[dict]
         return json.loads(lines[-1]) if lines else None
     except ValueError:
         return None
+HANDOFF_WAIT = 90                                # seconds to see the chat in the review queue with the bot gone, after the direct transfer
+def transfer_landed(conversation: dict, queue_id: str) -> tuple[bool, bool]:
+    """(in the review queue, the bot has left): from a conversation as Genesys Cloud returns it. The bot is the inbound flow's participant
+    (purpose workflow): it has an end time, or it is gone. The chat is in the queue when a queue participant of that queue is on it."""
+    participants = conversation.get("participants") or []
+    in_queue = any(p.get("purpose") == "acd" and p.get("queueId") == queue_id for p in participants)
+    bot_left = all(p.get("endTime") for p in participants if p.get("purpose") == "workflow")
+    return in_queue, bot_left
+def transfer_verdict(direct: Optional[str], logged: list[str], in_queue: bool, bot_left: bool) -> tuple[Optional[bool], str]:
+    """(passed, detail) for PN16. The chat must be in the review queue with the bot gone, and the transfer must have been done by module 04's own step
+    (the direct call's outcome, or the bridge's own asynchronous call logged the same outcome): that is what makes this independent of the AVA.
+    No answer from the function at all (None) is NOT RUN, never a guess."""
+    outcomes = ([direct] if direct else []) + list(logged)
+    detail = f"direct call {direct or 'no answer'}; handoff outcomes {','.join(logged) or '-'}; in the review queue {in_queue}; bot left {bot_left}"
+    if direct is None and not logged:
+        return None, detail
+    return ("transferred" in outcomes) and in_queue and bot_left, detail
+def invoke_handoff(box: Sandbox, conversation_id: str, task_id: str) -> Optional[str]:
+    """Call module 04's handoff function directly (the same deployed function the bridge starts), and wait for it. Its outcome, or None when it can't be called.
+    It waits its own grace period first (about 25 s), then reads the chat and moves it."""
+    try:
+        from botocore.config import Config
+        lam = box.session.client("lambda", config=Config(read_timeout=120, retries={"max_attempts": 0}))
+        response = lam.invoke(FunctionName=box.env["INVESTIGATION_HANDOFF_FUNCTION"],
+                              Payload=json.dumps({"conversation_id": conversation_id, "task_id": task_id}).encode())
+        if response.get("FunctionError"):
+            return "function_error"
+        return (json.loads(response["Payload"].read() or b"{}") or {}).get("outcome")
+    except Exception:     # noqa: BLE001 - not deployed, not allowed or timed out: the check is NOT RUN
+        return None
+def held_chat(box: Sandbox, genesys_region: str) -> tuple[Optional[Any], str]:
+    """A scripted patient chat that only says hello and stays (panel_chat.py --hold): (the process, its conversation ID), or (None, '')."""
+    command = ["uv", "run", "--with", "websockets", "--with", "boto3", "--with", "pyyaml", "python", str(REPO / "scripts/release/panel_chat.py"),
+               "--deployment", box.deployment, "--region", box.region, "--genesys-region", genesys_region, "--who", "p4", "--hold"]
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, cwd=str(REPO))
+        line = process.stdout.readline()
+        return process, (json.loads(line).get("conversation_id") or "") if line.startswith("{") else ""
+    except (OSError, ValueError):
+        return None, ""
+def release_held_chat(process: Optional[Any]) -> None:
+    if process is None:
+        return
+    try:
+        process.stdin.write("done\n")
+        process.stdin.flush()
+        process.wait(timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        process.kill()
+def transfer_check(box: Sandbox, report: Report, client: Any, links: Any, genesys_region: str) -> None:
+    """PN16: module 04's deterministic transfer, exercised every run. A held chat gets the bridge's needs_person answer (the way the AVA's tool
+    asks it, for a corpus patient), then the handoff function is called directly on that conversation. Independent of whether the AVA calls its own
+    tool: the AVA is never asked anything. The chat's review is tagged as an eval task first and ended afterwards, and the chat is disconnected."""
+    name = "PN16 module 04's own transfer puts the chat in the review queue"
+    try:
+        key = (load_yaml(box.pack_dir / "steps" / "3-multi-agent.yaml") or {})["investigation"]["escalation"]["queue"]
+        queue_id = json.loads(box.ssm("01-front-door")["queue_ids"])[key]
+        procedure_id = box.cfg["investigation"]["criteria"][0]["procedure_id"]
+    except Exception:     # noqa: BLE001
+        report.add(name, "panel", None, "module 01's queue IDs, the pack's queue key or the procedure couldn't be read")
+        return
+    process, conversation_id = held_chat(box, genesys_region)
+    if not conversation_id:
+        release_held_chat(process)
+        report.add(name, "panel", None, "a chat could not be held open")
+        return
+    task_id, tagged, before = None, False, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        for who in reversed(PANEL_PATIENTS):                 # a patient whose review is still open from earlier can't be tagged: try the next
+            ref = patient_ref(box, who)
+            answer = bridge(box, "POST /v2/prior-auth", {"patient_ref": ref, "procedure_id": procedure_id, "conversation_id": conversation_id}) if ref else {}
+            task = box.tasks.get(answer.get("task_id")) if answer.get("task_id") else None
+            if task is not None and task.created_at >= before and answer.get("needs_person") is True:
+                task_id = task.task_id
+                break
+        link = links.get(conversation_id)
+        if task_id is None or link is None or link.task_id != task_id:
+            report.add(name, "panel", None, "no fresh needs_person answer for any corpus patient (each has an open review from earlier)")
+            return
+        tagged = tag_as_eval(box, task_id)
+        if not tagged:
+            report.add(name, "panel", None, "the review could not be tagged as an eval task")
+            return
+        direct = invoke_handoff(box, conversation_id, task_id)
+        deadline, in_queue, bot_left = time.monotonic() + HANDOFF_WAIT, False, False
+        while time.monotonic() < deadline:
+            try:
+                in_queue, bot_left = transfer_landed(client.get(f"/api/v2/conversations/{conversation_id}", operation="get_conversation") or {}, queue_id)
+            except Exception:     # noqa: BLE001 - try again until the deadline
+                pass
+            if in_queue and bot_left:
+                break
+            time.sleep(5)
+        passed, detail = transfer_verdict(direct, handoff_outcomes(box, conversation_id), in_queue, bot_left)
+        report.add(name, "panel", passed, detail)
+    finally:
+        release_held_chat(process)
+        try:
+            client.request("POST", f"/api/v2/conversations/{conversation_id}/disconnect", None, operation="disconnect")
+        except Exception:     # noqa: BLE001 - already ended is fine
+            pass
+        if tagged and task_id:
+            expire_eval(box, task_id)                        # no reviewer ever lists it; the expiry step also closes a workitem if one was opened
+            time.sleep(10)
+            state = box.tasks.get(task_id).state
+            gone = workitem_released(box, task_id)           # None: no workitem was ever opened
+            report.add("PN16b the transfer test's chat and review are cleaned up", "panel", state == "EXPIRED" and gone is not False,
+                       f"review {state}; workitem {'none' if gone is None else 'closed and released'}")
 def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_region: Optional[str]) -> None:
     report.out("panel (the review panel, its API route and the chat-end workitem)")
     url = box.m04.get("review_panel_url", "-")
@@ -817,6 +928,7 @@ def panel_checks(box: Sandbox, report: Report, token: Optional[str], genesys_reg
         return
     from investigation.conversations import DynamoLinks
     links = DynamoLinks(box.env["INVESTIGATION_TABLE"], box.session.client("dynamodb"))
+    transfer_check(box, report, client, links, genesys_region)
     tried = 0
     for who in PANEL_PATIENTS:
         tried += 1
