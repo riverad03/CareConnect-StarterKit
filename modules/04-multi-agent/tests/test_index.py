@@ -6,7 +6,7 @@ import json
 import boto3
 import pytest
 from moto import mock_aws
-from investigation.index import DynamoPassageIndex, InvalidCursor, MAX_LIMIT, MemoryPassageIndex, terms
+from investigation.index import DynamoPassageIndex, InvalidCursor, MAX_LIMIT, MemoryPassageIndex, forms, terms
 from investigation.ingest import ingest
 A = "sk_" + "0123456789abcdef" * 2  # pragma: allowlist secret (a made-up subject key)
 B = "sk_" + "fedcba9876543210" * 2  # pragma: allowlist secret (a made-up subject key)
@@ -137,3 +137,22 @@ def test_the_index_keeps_words_not_sentences():
         stored = json.dumps(client.scan(TableName="t")["Items"])
         assert sentence not in stored and "knee osteoarthritis" not in stored and "confirmed by" not in stored
         assert "orthopedic" in stored            # the words are there: a bag of terms
+
+# ------------------------------------------------------------------ plural and singular
+def test_a_query_word_finds_its_plural_and_its_singular(index):
+    add(index, "The patient has focal seizures on EEG.", doc_id="note_a")
+    add(index, "I find no seizure activity.", doc_id="note_b")
+    assert {h.doc_id for h in index.search(A, "seizure")[0]} == {"note_a", "note_b"}
+    assert {h.doc_id for h in index.search(A, "seizures")[0]} == {"note_a", "note_b"}
+def test_a_query_word_counts_once_whichever_form_matched(index):
+    add(index, "seizure seizures noted.", doc_id="note_a")
+    add(index, "seizure noted.", doc_id="note_b")
+    hits, _ = index.search(A, "seizure")
+    assert [h.score for h in hits] == [1, 1]
+def test_plural_matching_stays_inside_the_subject(index):
+    add(index, "focal seizures.", subject=B)
+    assert index.search(A, "seizure")[0] == []
+def test_forms_are_only_the_plain_plural_and_singular():
+    assert forms("seizure") == {"seizure", "seizures"} and forms("seizures") == {"seizures", "seizure", "seizuress"}
+    assert forms("studies") >= {"studies", "study"} and forms("study") >= {"study", "studies"}
+    assert "glas" not in forms("glass") and "ct" not in forms("cts")

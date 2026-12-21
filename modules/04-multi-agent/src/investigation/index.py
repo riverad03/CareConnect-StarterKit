@@ -7,7 +7,9 @@ Scope is built into the shape: every item sits under its subject (pk SUBJECT#<su
 and a search reads one subject's partition. There is no call that searches across subjects,
 so a query can't return another patient's passage however it is written.
 Search is lexical (shared words), by design: cheap, explainable and enough for the synthetic
-corpus. Its limits (no synonyms, one token per run of CJK characters) are reported, not hidden.
+corpus. A query word also matches its plural or singular form ("seizure" finds "seizures"), because a
+passage that says one while the query says the other was never found (gold run, December 2026). Its limits
+(no other word forms, no synonyms, one token per run of CJK characters) are reported, not hidden.
 Item layout (one table, shared with the task store):
     SUBJECT#<subject_key>   PASSAGE#<doc_id>#<version:06d>#<passage_id>    terms, source_type, date, start, end
 """
@@ -40,6 +42,17 @@ def terms(text: str) -> frozenset[str]:
     """Lowercase words of two or more characters, without common stopwords."""
     words = _TOKEN.findall(unicodedata.normalize("NFC", text).casefold())
     return frozenset(w for w in words if len(w) >= MIN_TERM and w not in _STOPWORDS)
+def forms(term: str) -> frozenset[str]:
+    """The word and its plain plural or singular: seizure/seizures, study/studies, infection/infections. Nothing cleverer."""
+    out = {term}
+    if term.endswith("ies") and len(term) > 4:
+        out.add(term[:-3] + "y")
+    elif term.endswith("s") and not term.endswith("ss") and len(term) > 3:
+        out.add(term[:-1])
+    if term.endswith("y") and len(term) > 3:
+        out.add(term[:-1] + "ies")
+    out.add(term + "s")
+    return frozenset(out)
 class PassageIndex(Protocol):
     def add(self, manifest: DocumentManifest, text: str) -> int: ...
     def search(self, subject_key: str, query: str, source_types: Optional[list[str]] = None, limit: int = 5,
@@ -72,7 +85,7 @@ def _rank(entries: list[dict], query_terms: frozenset[str], source_types: Option
     for e in entries:
         if source_types and e["source_type"] not in source_types:
             continue
-        score = len(query_terms & set(e["terms"]))
+        score = sum(1 for q in query_terms if forms(q) & e["terms"])     # each query word counts once, whichever form matched
         if score:
             hits.append(Hit(e["doc_id"], e["version"], e["passage_id"], e["source_type"], e["date"], score, e["start"], e["end"]))
     # Most shared words first, then newest, then a fixed order so pages never shuffle.

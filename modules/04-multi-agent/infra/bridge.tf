@@ -124,13 +124,14 @@ resource "aws_lambda_function" "bridge" {
   #checkov:skip=CKV_AWS_272:Code signing is out of scope for a demo blueprint.
   #checkov:skip=CKV_AWS_115:Reserved concurrency can fail in new accounts with low concurrency limits; left unset for a jumpstart.
   #checkov:skip=CKV_AWS_116:API Gateway invokes it synchronously for the data action; there's nothing to retry.
-  function_name    = local.bridge_function_name
-  description      = "CareConnect step 3: check_prior_authorization (A2A client for the prior authorization agent)"
-  role             = aws_iam_role.bridge.arn
-  handler          = "bridge.handler.handler"
-  runtime          = "python3.12"
-  architectures    = ["arm64"]
-  memory_size      = 1769 # a Lambda's CPU follows its memory: at 256 MB the first call after idle took about 5 s, mostly imports and client setup (measured December 2026)
+  function_name = local.bridge_function_name
+  description   = "CareConnect step 3: check_prior_authorization (A2A client for the prior authorization agent)"
+  role          = aws_iam_role.bridge.arn
+  handler       = "bridge.handler.handler"
+  runtime       = "python3.12"
+  architectures = ["arm64"]
+  # A Lambda's CPU follows its memory: at 256 MB the first call after idle took about 5 s, mostly imports and client setup (measured December 2026).
+  memory_size      = 1769
   timeout          = 20 # the A2A call times out at 15 s; Genesys Cloud data actions allow about 20 s
   filename         = data.archive_file.bridge.output_path
   source_code_hash = data.archive_file.bridge.output_base64sha256
