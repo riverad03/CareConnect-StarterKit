@@ -65,6 +65,24 @@ variable "investigation_panel_member_ids" {
     error_message = "investigation_panel_member_ids must be Genesys Cloud user IDs (lowercase UUIDs)."
   }
 }
+variable "investigation_monthly_budget_usd" {
+  description = "Optional monthly AWS Budgets limit in USD for this module's cost (parameter investigation.monthly_budget_usd). null: no budget. Needs investigation_budget_alert_email and the investigation on."
+  type        = number
+  default     = null
+  validation {
+    condition     = var.investigation_monthly_budget_usd == null || var.investigation_monthly_budget_usd > 0
+    error_message = "investigation_monthly_budget_usd must be above 0, or null."
+  }
+}
+variable "investigation_budget_alert_email" {
+  description = "Optional email that gets the budget's alerts at 80% and 100% (parameter investigation.budget_alert_email). A person or shared mailbox, never patient data."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.investigation_budget_alert_email == null || can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.investigation_budget_alert_email))
+    error_message = "investigation_budget_alert_email must be an email address, or null."
+  }
+}
 variable "genesys_org_id" {
   description = "Genesys Cloud organization ID (parameter genesys.org_id). Names the EventBridge partner event source that tells the module a patient's chat ended. Needed only when investigation.enabled is true."
   type        = string

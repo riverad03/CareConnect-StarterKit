@@ -396,6 +396,24 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "default": null
         },
+        "monthly_budget_usd": {
+          "description": "Optional. A monthly AWS Budgets limit in USD for module 04's cost (resources tagged careconnect:module=04-multi-agent), with an email alert at 80% and 100%. null: no budget. Needs investigation.enabled and investigation.budget_alert_email. The tag must be activated as a cost allocation tag in Billing (about 24 hours) before the budget sees any cost.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0,
+          "default": null
+        },
+        "budget_alert_email": {
+          "description": "Optional. The email address that gets the budget alerts (a person or shared mailbox, not patient data). Needs investigation.monthly_budget_usd.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "default": null
+        },
         "manage_reviewer_role": {
           "description": "Module 04 creates and owns the reviewer role (the scenario pack's investigation.review.role_name) in Genesys Cloud, with exactly the permissions a reviewer needs for the review panel and the review queue. false: you manage that role yourself in Genesys Cloud. Used only with investigation.enabled.",
           "type": "boolean",

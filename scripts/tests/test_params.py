@@ -277,7 +277,7 @@ def test_scenario_inputs_need_existing_pack(tmp_path, make_module):
 def test_investigation_is_on_by_default():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
     assert resolved["investigation"] == {"enabled": True, "admit_new_requests": True, "verifier_enabled": False, "live_connectors_enabled": False,
-                                         "reviewer_user_id": None, "panel_member_ids": [], "manage_reviewer_role": True, "reviewer_role_import_id": None, "model_id": None, "caps": {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}}
+                                         "reviewer_user_id": None, "panel_member_ids": [], "manage_reviewer_role": True, "reviewer_role_import_id": None, "model_id": None, "monthly_budget_usd": None, "budget_alert_email": None, "caps": {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}}
 @pytest.mark.parametrize("ids,ok", [([], True), (["dece118a-3a6a-4082-acf2-f72dc4676e4e"], True), (["not-a-uuid"], False),
                                     (["dece118a-3a6a-4082-acf2-f72dc4676e4e"] * 2, False), ("dece118a-3a6a-4082-acf2-f72dc4676e4e", False)])
 def test_panel_member_ids_are_a_list_of_unique_user_ids(ids, ok):
@@ -289,6 +289,26 @@ def test_panel_member_ids_reach_module_04_as_a_terraform_variable():
     data["investigation"] = {"panel_member_ids": ["dece118a-3a6a-4082-acf2-f72dc4676e4e"]}
     tfvars = params.to_tfvars(data, params.REPO_ROOT / "modules" / "04-multi-agent")
     assert tfvars["investigation_panel_member_ids"] == ["dece118a-3a6a-4082-acf2-f72dc4676e4e"]
+@pytest.mark.parametrize("section,ok", [
+    ({}, True), ({"monthly_budget_usd": 25, "budget_alert_email": "team@example.com"}, True),
+    ({"monthly_budget_usd": 0, "budget_alert_email": "team@example.com"}, False), ({"monthly_budget_usd": -5, "budget_alert_email": "team@example.com"}, False),
+    ({"monthly_budget_usd": 25, "budget_alert_email": "not-an-email"}, False)])
+def test_the_investigation_budget_keys_are_validated(section, ok):
+    data = minimal()
+    data["investigation"] = section
+    assert (params.validate(data) == []) is ok
+def test_the_investigation_budget_needs_both_keys_and_the_feature_on():
+    for section in ({"monthly_budget_usd": 25}, {"budget_alert_email": "team@example.com"},
+                    {"enabled": False, "monthly_budget_usd": 25, "budget_alert_email": "team@example.com"}):
+        data = minimal()
+        data["investigation"] = section
+        assert any("budget" in f for f in params.validate(data)), section
+def test_the_investigation_budget_keys_reach_module_04_only_when_set():
+    data = minimal()
+    assert "investigation_monthly_budget_usd" not in params.to_tfvars(data, params.REPO_ROOT / "modules" / "04-multi-agent")
+    data["investigation"] = {"monthly_budget_usd": 25, "budget_alert_email": "team@example.com"}
+    tfvars = params.to_tfvars(data, params.REPO_ROOT / "modules" / "04-multi-agent")
+    assert tfvars["investigation_monthly_budget_usd"] == 25 and tfvars["investigation_budget_alert_email"] == "team@example.com"
 def test_investigation_example_section_matches_the_defaults():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
     assert EXAMPLE["investigation"] == resolved["investigation"]

@@ -253,3 +253,19 @@ def test_the_bridge_has_the_memory_that_keeps_its_first_call_after_idle_fast():
     # A Lambda's CPU follows its memory. At 256 MB the first call after idle took about 5 s; at 1769 MB (one vCPU) about 1.5 s client-observed.
     body = block(text("bridge.tf"), 'resource "aws_lambda_function" "bridge"')
     assert int(re.search(r"memory_size\s*=\s*(\d+)", body).group(1)) >= 1024
+# ------------------------------------------------------------------ the optional budget
+BUDGET = text("investigation_budget.tf")
+def test_the_budget_exists_only_with_the_investigation_a_limit_and_an_email_and_defaults_to_none():
+    assert re.search(r"investigation_budget\s*=\s*local\.inv && var\.investigation_monthly_budget_usd != null && var\.investigation_budget_alert_email != null", BUDGET)
+    assert re.search(r'resource "aws_budgets_budget" "investigation" \{\s*count\s*=\s*local\.investigation_budget \? 1 : 0', BUDGET)
+    variables = text("variables.tf")
+    for name in ("investigation_monthly_budget_usd", "investigation_budget_alert_email"):
+        assert re.search(rf'variable "{name}" \{{[^}}]*?default\s*=\s*null', variables, re.S), name
+def test_the_budget_is_filtered_to_the_modules_cost_allocation_tag_and_alerts_at_80_and_100():
+    assert 'format("user:careconnect:module$%s", local.module)' in BUDGET and 'name   = "TagKeyValue"' in BUDGET
+    thresholds = re.findall(r"threshold\s*=\s*(\d+)", BUDGET)
+    assert thresholds == ["80", "100"] and BUDGET.count("subscriber_email_addresses = [var.investigation_budget_alert_email]") == 2
+    assert 'limit_unit   = "USD"' in BUDGET and 'time_unit    = "MONTHLY"' in BUDGET
+def test_the_budget_is_tagged_and_adds_no_iam_or_secrets():
+    assert '"project"            = "careconnect"' in BUDGET and '"careconnect:module" = local.module' in BUDGET
+    assert "aws_iam" not in BUDGET and "secret" not in BUDGET.lower()

@@ -116,6 +116,8 @@ investigation:
   panel_member_ids: []             # optional Genesys Cloud user IDs (staff) who see the review panel next to a chat in the review queue; reviewer_user_id is added when set
   manage_reviewer_role: true       # module 04 creates and owns the reviewer role in Genesys Cloud (false: you manage it yourself)
   reviewer_role_import_id: null    # optional: the ID of an existing role with the pack's reviewer role name; the apply imports it
+  monthly_budget_usd: null         # optional AWS Budgets limit for module 04 (resources tagged careconnect:module=04-multi-agent); null = no budget
+  budget_alert_email: null         # optional: who gets the alert at 80% and 100% of the limit (set both keys or neither)
   caps:                            # limits per investigation, excluding the human review
     tool_calls: 14
     model_turns: 10                # the gold set needed up to 9 (Haiku 4.5, December 2026)

@@ -188,6 +188,11 @@ def validate(params: Any, schema: dict | None = None, capabilities: dict | None 
         for name in ("verifier_enabled", "live_connectors_enabled"):
             if investigation.get(name):
                 findings.append(f"investigation.{name}: needs investigation.enabled: true")
+    if investigation.get("monthly_budget_usd") is not None or investigation.get("budget_alert_email"):
+        if not investigation.get("enabled"):
+            findings.append("investigation.monthly_budget_usd and investigation.budget_alert_email: need investigation.enabled: true")
+        if (investigation.get("monthly_budget_usd") is None) != (not investigation.get("budget_alert_email")):
+            findings.append("investigation.monthly_budget_usd and investigation.budget_alert_email: set both (a limit and who to tell) or neither")
     if investigation.get("reviewer_role_import_id") and not (investigation.get("enabled") and investigation.get("manage_reviewer_role")):
         findings.append("investigation.reviewer_role_import_id: needs investigation.enabled and investigation.manage_reviewer_role: true")
     if investigation.get("enabled") and not capabilities.get("investigation", {}).get("deploy_built"):
