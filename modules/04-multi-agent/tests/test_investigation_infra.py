@@ -249,3 +249,7 @@ def test_the_response_contract_for_both_data_actions_includes_needs_person():
     import json
     contract = json.loads((INFRA.parent / "schemas" / "investigation_response.schema.json").read_text(encoding="utf-8"))
     assert "needs_person" in contract["properties"] and "needs_person" in contract["required"]
+def test_the_bridge_has_the_memory_that_keeps_its_first_call_after_idle_fast():
+    # A Lambda's CPU follows its memory. At 256 MB the first call after idle took about 5 s; at 1769 MB (one vCPU) about 1.5 s client-observed.
+    body = block(text("bridge.tf"), 'resource "aws_lambda_function" "bridge"')
+    assert int(re.search(r"memory_size\s*=\s*(\d+)", body).group(1)) >= 1024

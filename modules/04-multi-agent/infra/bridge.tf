@@ -130,7 +130,7 @@ resource "aws_lambda_function" "bridge" {
   handler          = "bridge.handler.handler"
   runtime          = "python3.12"
   architectures    = ["arm64"]
-  memory_size      = 256
+  memory_size      = 1769 # a Lambda's CPU follows its memory: at 256 MB the first call after idle took about 5 s, mostly imports and client setup (measured December 2026)
   timeout          = 20 # the A2A call times out at 15 s; Genesys Cloud data actions allow about 20 s
   filename         = data.archive_file.bridge.output_path
   source_code_hash = data.archive_file.bridge.output_base64sha256
