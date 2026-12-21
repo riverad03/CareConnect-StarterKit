@@ -39,7 +39,7 @@ def build() -> SimpleNamespace:
     import boto3
     from careconnect_lib.bedrock import GovernedModel
     from bridge import handler as bridge
-    from .conversations import DynamoLinks, GenesysConversations, GenesysParticipation
+    from .conversations import DynamoLinks, GenesysConversations, GenesysParticipation, GenesysWorkitems
     from .coordinator import Coordinator
     from .documents import S3DocumentStore, S3PacketStore
     from .engine import Engine, SqsDeadLetters
@@ -93,5 +93,6 @@ def build() -> SimpleNamespace:
         links=links, conversations=GenesysConversations(genesys))
     api = ReviewApi(reviews=reviews, tasks=tasks, packets=packets, roles=roles, reviewer_role=scenario["review"]["role_name"],
                     ai_label=env.get("AI_LABEL"), clock=_now, after_decision=workflow.release_wait,
-                    links=links, participation=GenesysParticipation(region), reasons=cfg["reasons"], messages=scenario["messages"])
+                    links=links, participation=GenesysParticipation(region), reasons=cfg["reasons"], messages=scenario["messages"],
+                    workitems=GenesysWorkitems(region, env.get("ESCALATION_WORKTYPE_ID", "")))
     return SimpleNamespace(pipeline=pipeline, workflow=workflow, api=api)

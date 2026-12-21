@@ -233,6 +233,8 @@ investigation:
     sent_text: Sent to the patient.
     copied_text: Copied. Paste it into the chat.
     send_failed_text: The chat could not be sent from here. Copy the wording and send it from the chat box.
+    follow_up_heading: Wording for a follow-up with the patient
+    follow_up_note: The patient is no longer in a chat. Copy this wording and use it when you follow up with them.
   # What module 03's AVA says and does once it switches to the version 2 tools (a later, separate change in module 03; nothing
   # reads this yet). The patient hears the fixed message word for word. A pending, needs_info or unresolved answer is not an answer.
   ava:

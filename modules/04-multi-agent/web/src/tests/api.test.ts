@@ -1,5 +1,5 @@
-import { ApiError, decide, decisionBody, getReview, sendToPatient } from "../api";
-import { CONV, TASK, config, open } from "./fixtures";
+import { ApiError, decide, decisionBody, getReview, getWorkitemReview, sendToPatient } from "../api";
+import { CONV, TASK, WORKITEM, config, open } from "./fixtures";
 function reply(status: number, body: unknown) { return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response); }
 afterEach(() => vi.restoreAllMocks());
 test("a review is fetched with the caller's own token, for this conversation only", async () => {
@@ -40,4 +40,15 @@ test("sending fails when the agent has no open communication on the chat", async
   vi.spyOn(globalThis, "fetch").mockImplementation((url) =>
     String(url).endsWith("/users/me") ? reply(200, { id: "u1" }) : reply(200, { participants: [{ purpose: "agent", userId: "someone-else", messages: [{ id: "c1" }] }] }));
   await expect(sendToPatient(config, "tok", CONV, "hello")).rejects.toBeInstanceOf(ApiError);
+});
+test("a workitem's review is fetched with the caller's own token, from the by-workitem route only", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => reply(200, open));
+  expect((await getWorkitemReview(config, "tok", WORKITEM)).task_id).toBe(TASK);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe(`https://api.example.test/reviews/by-workitem/${WORKITEM}`);
+  expect((init!.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+});
+test("a refused workitem carries the API's fixed code", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => reply(403, { error: "forbidden" }));
+  await expect(getWorkitemReview(config, "tok", WORKITEM)).rejects.toMatchObject({ status: 403, code: "forbidden" });
 });

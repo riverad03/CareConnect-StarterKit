@@ -45,9 +45,10 @@ export function DecisionForm({ text, busy, onDecide }: { text: PanelText; busy: 
   );
 }
 export type SendState = "idle" | "sent" | "failed" | "copied";
-/** The result and the fixed patient wording: Send to patient, or Copy when the chat can't be written to from here. */
+/** The result and the fixed patient wording: Send to patient, or Copy when the chat can't be written to from here.
+ *  On a workitem the patient is no longer in a chat: no Send, the wording is for a follow-up, Copy only (`onSend` is omitted). */
 export function ResultCard({ answer, text, send, onSend, onCopy }: {
-  answer: Answer; text: PanelText; send: SendState; onSend: (wording: string) => void; onCopy: (wording: string) => void;
+  answer: Answer; text: PanelText; send: SendState; onSend?: (wording: string) => void; onCopy: (wording: string) => void;
 }) {
   const label = text.result_labels[answer.determination ?? answer.status] ?? "";
   const wording = `${answer.message} ${text.anything_else}`.trim();
@@ -55,9 +56,10 @@ export function ResultCard({ answer, text, send, onSend, onCopy }: {
     <section aria-label={text.result_heading}>
       <h2>{text.result_heading}</h2>
       <p><strong>{label}</strong></p>
-      <h2>{text.patient_heading}</h2>
+      <h2>{onSend ? text.patient_heading : text.follow_up_heading}</h2>
+      {!onSend && <p className="muted">{text.follow_up_note}</p>}
       <p className="wording">{wording}</p>
-      {send !== "sent" && <button type="button" onClick={() => onSend(wording)}>{text.send_label}</button>}
+      {onSend && send !== "sent" && <button type="button" onClick={() => onSend(wording)}>{text.send_label}</button>}
       <button type="button" onClick={() => onCopy(wording)}>{text.copy_label}</button>
       {send === "sent" && <p role="status">{text.sent_text}</p>}
       {send === "copied" && <p role="status">{text.copied_text}</p>}

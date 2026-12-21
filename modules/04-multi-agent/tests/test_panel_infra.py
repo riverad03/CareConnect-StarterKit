@@ -55,3 +55,27 @@ def test_the_chat_end_function_opens_workitems_and_nothing_else():
 def test_the_panel_needs_the_org_id_and_a_built_panel():
     main = (INFRA / "main.tf").read_text(encoding="utf-8")
     assert "var.genesys_org_id != null" in main and "web/dist/index.html" in main
+# ------------------------------------------------------------------ the panel on workitems
+def test_the_workitem_widget_is_for_workitems_only_in_the_same_queue_and_group():
+    widget = PANEL[PANEL.index('resource "genesyscloud_integration" "panel_widget_workitem"'):]
+    widget = widget[: widget.index("\n}\n")]
+    # Integration type embedded-client-app-interaction-widget: communicationTypeFilter "none" hides it for every communication type; enableWorkitemFilter shows it in workitems.
+    assert 'communicationTypeFilter = "none"' in widget and "enableWorkitemFilter    = true" in widget
+    assert "queueIdFilterList       = [local.escalation_queue_id]" in widget and "groups                  = [genesyscloud_group.panel[0].id]" in widget
+    assert "local.escalation_queue_id != null" in widget            # no queue to filter on means no widget, never one on every workitem
+    assert "?workitemId={{gcConversationId}}" in widget and "conversationId=" not in widget
+def test_the_chat_widget_stays_for_chats_and_says_no_to_workitems():
+    widget = PANEL[PANEL.index('resource "genesyscloud_integration" "panel_widget"'):]
+    widget = widget[: widget.index("\n}\n")]
+    assert "?conversationId={{gcConversationId}}" in widget and "workitemId" not in widget and "enableWorkitemFilter    = false" in widget
+def test_the_workitem_route_exists_and_the_panels_sign_in_may_read_workitems_and_nothing_more_than_that():
+    assert 'item   = "GET /reviews/by-workitem/{workitem_id}"' in (INFRA / "investigation.tf").read_text(encoding="utf-8")
+    client = PANEL[PANEL.index('resource "genesyscloud_oauth_client" "panel"'):]
+    scopes = re.search(r"scopes\s*=\s*\[([^\]]*)\]", client[: client.index("\n}\n")]).group(1)
+    assert re.findall(r'"([^"]+)"', scopes) == ["authorization:readonly", "users:readonly", "conversations", "workitems:readonly"]
+def test_the_reviewer_role_has_what_the_workitem_route_needs_and_nothing_was_removed():
+    # GET /api/v2/taskmanagement/workitems/{id} needs workitems:workitem:view (x-inin-requires-permissions), already in the role. The role is unchanged.
+    roles = (INFRA / "investigation_roles.tf").read_text(encoding="utf-8")
+    for permission in ('"conversation:communication" = ["view"]', '"conversation:message"       = ["create"]', '"conversation:webmessaging"  = ["create"]',
+                       '"workitems:workitem"         = ["view", "edit", "accept", "assign"]', '"workitems:worktype"         = ["view"]'):
+        assert permission in roles

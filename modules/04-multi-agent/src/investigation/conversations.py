@@ -8,6 +8,9 @@ Genesys Cloud and AWS meet here in three small ways, all by opaque Genesys Cloud
   (GET /api/v2/conversations/{id}); a refusal, an error or any other answer is "no" (fail closed).
 - liveness: is the patient's side of the chat still open? Asked with the service credential. Only a live chat defers the review's
   workitem to the chat-end event; a conversation that isn't found (an eval task, the harness) or has ended opens it at once.
+- the workitem (the panel also opens on a workitem in the review queue, when the patient is no longer in a chat): the caller must be
+  the workitem's assignee. Genesys Cloud decides which workitems the caller can see (GET /api/v2/taskmanagement/workitems/{id} with
+  the caller's OWN token); the review's task ID is the workitem's externalTag. Anything unclear is "no" (fail closed).
 No patient data is read or kept: IDs, and a true or false.
 """
 from __future__ import annotations
@@ -147,3 +150,37 @@ class GenesysParticipation:
             return any(p.get("purpose") in ("agent", "user") and p.get("userId") == user_id for p in participants)
         except (ValueError, KeyError, TypeError, AttributeError):
             return False
+# ----------------------------------------------------------------------------- the workitem (the caller's own token)
+@dataclass(frozen=True)
+class WorkitemFacts:
+    task_id: str                 # the workitem's externalTag: the review's task ID
+    assignee_id: Optional[str]   # the Genesys Cloud user the workitem is assigned to (None: nobody)
+    closed: bool                 # statusCategory Closed (the review was decided or ended: the assignment is gone)
+class Workitems(Protocol):
+    def facts(self, token: str, workitem_id: str) -> Optional[WorkitemFacts]: ...
+class GenesysWorkitems:
+    """Genesys Cloud vouches for the caller: GET /api/v2/taskmanagement/workitems/{id} with the caller's own token (needs workitems:workitem:view,
+    and the token needs the workitems:readonly scope). Only a workitem of this module's worktype counts, so another worktype's workitem can't be
+    used to name a review. Not 200, a bad body, another worktype or an externalTag that isn't a task ID is None. The token is used for this
+    one call and never logged."""
+    def __init__(self, region: str, worktype_id: str, transport: Transport = _urllib_transport):
+        if region not in DOMAINS:
+            raise ValueError("unknown Genesys Cloud region")
+        self.domain, self.worktype_id, self.transport = DOMAINS[region], worktype_id, transport
+    def facts(self, token: str, workitem_id: str) -> Optional[WorkitemFacts]:
+        if not self.worktype_id or not is_conversation_id(workitem_id) or not isinstance(token, str) or not token:
+            return None
+        request = urllib.request.Request(f"https://api.{self.domain}/api/v2/taskmanagement/workitems/{workitem_id}", method="GET",
+                                         headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        status, _, body = self.transport(request)
+        if status != 200:
+            return None
+        try:
+            item = json.loads(body)
+            task_id = item.get("externalTag")
+            if (item.get("typeId") or (item.get("type") or {}).get("id")) != self.worktype_id or not _TASK.match(task_id or ""):
+                return None
+            assignee = (item.get("assignee") or {}).get("id")
+            return WorkitemFacts(task_id, assignee if isinstance(assignee, str) and assignee else None, item.get("statusCategory") == "Closed")
+        except (ValueError, TypeError, AttributeError):
+            return None

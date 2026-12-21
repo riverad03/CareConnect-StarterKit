@@ -6,6 +6,7 @@ export interface PanelText {
   rationale_label: string; actions: Record<string, string>; already_decided_text: string; decision_failed_text: string;
   result_heading: string; result_labels: Record<string, string>; patient_heading: string; anything_else: string;
   send_label: string; copy_label: string; sent_text: string; copied_text: string; send_failed_text: string;
+  follow_up_heading: string; follow_up_note: string;
 }
 export interface AppConfig { review_api_url: string; oauth_client_id: string; genesys_domain: string; text: PanelText }
 export interface Evidence {

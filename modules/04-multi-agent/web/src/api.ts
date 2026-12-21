@@ -12,6 +12,10 @@ async function call(url: string, token: string, init: RequestInit = {}): Promise
 export async function getReview(config: AppConfig, token: string, conversationId: string): Promise<ConversationReview> {
   return (await call(`${config.review_api_url}/reviews/by-conversation/${encodeURIComponent(conversationId)}`, token)) as ConversationReview;
 }
+/** The review for a workitem in the review queue (the patient is no longer in a chat). The API checks the specialist is the workitem's assignee. */
+export async function getWorkitemReview(config: AppConfig, token: string, workitemId: string): Promise<ConversationReview> {
+  return (await call(`${config.review_api_url}/reviews/by-workitem/${encodeURIComponent(workitemId)}`, token)) as ConversationReview;
+}
 export function decisionBody(action: Action, rationale: string, version: number) {
   if (action === "accept_true" || action === "accept_false") {
     return { action: "accept_value", value: action === "accept_true" ? "true" : "false", rationale, expected_version: version };

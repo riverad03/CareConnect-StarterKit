@@ -295,8 +295,10 @@ resource "genesyscloud_oauth_client" "panel" {
   description              = "CareConnect ${var.deployment_name} module 04: specialists sign in to the review panel (PKCE). Demo only."
   authorized_grant_type    = "CODE"
   registered_redirect_uris = [local.panel_url]
-  scopes                   = ["authorization:readonly", "users:readonly", "conversations"] # conversations: read the chat and send the fixed wording into it
-  depends_on               = [terraform_data.checks]
+  # conversations: read the chat and send the fixed wording into it. workitems:readonly: the review API reads the workitem the panel is open on with
+  # the specialist's own token (GET /api/v2/taskmanagement/workitems/{id}); the scope only lets that token be used for reading.
+  scopes     = ["authorization:readonly", "users:readonly", "conversations", "workitems:readonly"]
+  depends_on = [terraform_data.checks]
 }
 # Who sees the panel. Genesys Cloud hides an Interaction Widget from everyone when no group is set, so the module creates one. The group
 # only decides who SEES the panel: the reviewer role (checked by the review API on every call) decides who may read or decide a review.
@@ -312,6 +314,12 @@ resource "genesyscloud_group" "panel" {
 }
 # The widget needs the queue's ID, read from module 01 at plan time (as the worktype does). Without module 01 there is no queue to filter on, and a
 # widget with no queue filter would open beside every chat in the org, so none is created: apply this module again after module 01.
+#
+# Two Interaction Widgets, one panel build. The integration type's properties (GET /api/v2/integrations/types/embedded-client-app-interaction-widget/
+# configschemas/properties): `communicationTypeFilter` limits the widget to a comma-separated list of communication types, and "none" hides it for all
+# of them; `enableWorkitemFilter: true` shows it in workitems that also match the other filters (the queue). So the chat widget keeps its filters and
+# says no to workitems, and the workitem widget says "none" to every chat type and yes to workitems, in the same queue. Two widgets (instead of one
+# with both) so the panel knows which kind of ID it was given: the chat widget passes conversationId, the workitem widget passes workitemId.
 resource "genesyscloud_integration" "panel_widget" {
   count            = local.inv && local.escalation_queue_id != null ? 1 : 0
   intended_state   = "ENABLED"
@@ -327,6 +335,28 @@ resource "genesyscloud_integration" "panel_widget" {
       queueIdFilterList       = [local.escalation_queue_id]
       communicationTypeFilter = "webmessaging" # the web chat (the filter has no value called "message")
       enableWorkitemFilter    = false
+    })
+    advanced = jsonencode({})
+    notes    = "CareConnect ${var.deployment_name} module 04. Demo only."
+  }
+  depends_on = [aws_s3_object.panel_dist, aws_s3_object.panel_config]
+}
+# The same panel on a workitem in the review queue (the patient is no longer in a chat). A workitem's ID is its conversation ID in Genesys Cloud's
+# placeholders, so {{gcConversationId}} carries it; the panel sends it to GET /reviews/by-workitem/{workitemId}.
+resource "genesyscloud_integration" "panel_widget_workitem" {
+  count            = local.inv && local.escalation_queue_id != null ? 1 : 0
+  intended_state   = "ENABLED"
+  integration_type = "embedded-client-app-interaction-widget"
+  config {
+    name = "CareConnect review panel for workitems (${var.deployment_name})"
+    properties = jsonencode({
+      url                     = "${local.panel_url}?workitemId={{gcConversationId}}&gcHostOrigin={{gcHostOrigin}}&gcTargetEnv={{gcTargetEnv}}&gcLangTag={{gcLangTag}}"
+      sandbox                 = "allow-scripts,allow-same-origin,allow-forms,allow-modals,allow-popups"
+      permissions             = "clipboard-write"
+      groups                  = [genesyscloud_group.panel[0].id]
+      queueIdFilterList       = [local.escalation_queue_id]
+      communicationTypeFilter = "none" # no chat, call or email: workitems only
+      enableWorkitemFilter    = true
     })
     advanced = jsonencode({})
     notes    = "CareConnect ${var.deployment_name} module 04. Demo only."

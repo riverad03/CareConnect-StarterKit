@@ -1,6 +1,7 @@
 // Made-up wording and a made-up review: the tests never read the scenario pack (a copy of this folder must pass on its own).
 import type { AppConfig, ConversationReview } from "../types";
 export const CONV = "123e4567-e89b-12d3-a456-426614174000";
+export const WORKITEM = "323e4567-e89b-12d3-a456-426614174000";
 export const TASK = "tsk_" + "A".repeat(32);
 export const config: AppConfig = {
   review_api_url: "https://api.example.test", oauth_client_id: "client-1", genesys_domain: "genesys.example.test",
@@ -13,6 +14,7 @@ export const config: AppConfig = {
     result_labels: { not_required: "Not required", required: "Required", more_information_needed: "More needed", needs_info: "More needed", unresolved: "No answer" },
     patient_heading: "Wording for the patient", anything_else: "Anything else?", send_label: "Send to patient", copy_label: "Copy wording",
     sent_text: "Sent.", copied_text: "Copied.", send_failed_text: "Could not send. Copy it.",
+    follow_up_heading: "Wording for a follow-up", follow_up_note: "The patient has left the chat.",
   },
 };
 export const open: ConversationReview = {

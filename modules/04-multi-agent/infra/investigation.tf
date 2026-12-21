@@ -332,6 +332,7 @@ locals {
     view   = "GET /reviews/{task_id}"
     decide = "POST /reviews/{task_id}/decision"
     chat   = "GET /reviews/by-conversation/{conversation_id}"
+    item   = "GET /reviews/by-workitem/{workitem_id}"
   } : {}
 }
 resource "aws_apigatewayv2_route" "reviews" {

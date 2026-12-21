@@ -1,6 +1,7 @@
 """The review API over HTTP (API Gateway HTTP API, payload format 2.0). Thin: parse, call ReviewApi, map the refusal to a status.
     GET  /reviews                      the open reviews (any holder of the reviewer role)
     GET  /reviews/by-conversation/{conversation_id}   the review for the chat the review panel is open on (reviewer role AND an agent on that conversation)
+    GET  /reviews/by-workitem/{workitem_id}   the review for the workitem the panel is open on (reviewer role AND the assignee of that workitem)
     GET  /reviews/{task_id}            one review, with the evidence (protected text, shown only to a holder of the reviewer role)
     POST /reviews/{task_id}/decision   accept_value, reject_candidate, request_information or defer
 The caller presents a Genesys Cloud access token as "Authorization: Bearer ...". Who they are, their roles are all decided by ReviewApi, on every call. Nothing here logs a body, a header or a token.
@@ -35,6 +36,9 @@ def handle(event: Any, api: Any) -> dict:
         chat = re.match(r"^/reviews/by-conversation/([^/]+)$", path)
         if chat:
             return _reply(200, api.by_conversation(token, chat.group(1))) if method == "GET" else _reply(404, {"error": "not_found"})
+        item = re.match(r"^/reviews/by-workitem/([^/]+)$", path)
+        if item:
+            return _reply(200, api.by_workitem(token, item.group(1))) if method == "GET" else _reply(404, {"error": "not_found"})
         match = re.match(r"^/reviews/([^/]+)(/decision)?$", path)
         if not match or not _TASK.match(match.group(1)):
             return _reply(404, {"error": "not_found"})

@@ -12,7 +12,8 @@ async function start() {
     return;
   }
   const config = (await response.json()) as AppConfig;
-  const conversationId = new URLSearchParams(window.location.search).get("conversationId");
-  root.render(<App config={config} conversationId={conversationId} />);
+  const query = new URLSearchParams(window.location.search);
+  // The chat widget passes conversationId, the workitem widget passes workitemId (infra/investigation_panel.tf).
+  root.render(<App config={config} conversationId={query.get("conversationId")} workitemId={query.get("workitemId")} />);
 }
 void start();

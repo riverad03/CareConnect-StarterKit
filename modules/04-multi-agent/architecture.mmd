@@ -33,6 +33,8 @@ flowchart LR
     NURSE["Prior authorization specialist<br/>accepts the chat in the Prior Authorization Specialist queue"] -.->|"sees"| PANEL["Review panel (Interaction Widget)<br/>React app on S3 + CloudFront<br/>PKCE sign-in, group-only"]
     PANEL -.->|"GET /reviews/by-conversation, decide: Genesys token"| RAPI["Lambda review API<br/>reviewer role AND agent on the chat<br/>checked on every call"]
     PANEL -.->|"Send to patient: agent's own token (else Copy)"| CHAT["Patient's web chat"]
+    PANEL -.->|"on a workitem (patient has left): GET /reviews/by-workitem<br/>reviewer role AND the workitem's assignee; Copy only"| RAPI
+    WU["EventBridge Scheduler (optional)<br/>investigation.bridge_warmup_minutes"] -.->|"warm-up event: answered at once, calls nothing"| B
     RAPI -.->|"decision, SendTaskSuccess"| WF
     RAPI -.-> REV
     WF -.->|"after review.ttl_hours"| EXP["Lambda expire<br/>unanswered review ends as EXPIRED"]
