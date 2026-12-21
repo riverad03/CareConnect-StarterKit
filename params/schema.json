@@ -414,6 +414,16 @@
           "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
           "default": null
         },
+        "bridge_warmup_minutes": {
+          "description": "Optional. Every this many minutes (1 to 60) an EventBridge Scheduler schedule invokes module 04's bridge with a warm-up event that the bridge answers at once (no EHR, Genesys Cloud or model call, no task), so the first patient call after a quiet spell is quick. null: no schedule, no cost. Needs investigation.enabled. About $0.05 a month at 5.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 60,
+          "default": null
+        },
         "manage_reviewer_role": {
           "description": "Module 04 creates and owns the reviewer role (the scenario pack's investigation.review.role_name) in Genesys Cloud, with exactly the permissions a reviewer needs for the review panel and the review queue. false: you manage that role yourself in Genesys Cloud. Used only with investigation.enabled.",
           "type": "boolean",

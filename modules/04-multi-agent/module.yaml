@@ -22,7 +22,7 @@ genesys_features: [oauth_client, data_actions, task_management, client_app_inter
 participant_data:               # careconnect.* keys (modules/README.md Section 13); the deterministic handoff (src/investigation/handoff.py)
   reads: [careconnect.handoff_route]      # the AVA's handoff tool already wrote its route: leave the chat alone
   writes: [careconnect.handoff_route, careconnect.handoff_category, careconnect.handoff_summary]   # the same keys module 03's handoff tool writes
-aws_services: [bedrock_agentcore, bedrock, lambda, apigateway, s3, kms, iam, ssm, secretsmanager, cloudwatch_logs, dynamodb, stepfunctions, sqs, cloudwatch, budgets]
+aws_services: [bedrock_agentcore, bedrock, lambda, apigateway, s3, kms, iam, ssm, secretsmanager, cloudwatch_logs, dynamodb, stepfunctions, sqs, cloudwatch, budgets, scheduler]
 adapters:
   ava_a2a: data_action_bridge   # GA path; native AVA A2A is built when it ships
 connectors: []

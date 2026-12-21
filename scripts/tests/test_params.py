@@ -277,7 +277,7 @@ def test_scenario_inputs_need_existing_pack(tmp_path, make_module):
 def test_investigation_is_on_by_default():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
     assert resolved["investigation"] == {"enabled": True, "admit_new_requests": True, "verifier_enabled": False, "live_connectors_enabled": False,
-                                         "reviewer_user_id": None, "panel_member_ids": [], "manage_reviewer_role": True, "reviewer_role_import_id": None, "model_id": None, "monthly_budget_usd": None, "budget_alert_email": None, "caps": {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}}
+                                         "reviewer_user_id": None, "panel_member_ids": [], "manage_reviewer_role": True, "reviewer_role_import_id": None, "model_id": None, "monthly_budget_usd": None, "budget_alert_email": None, "bridge_warmup_minutes": None, "caps": {"tool_calls": 14, "model_turns": 10, "seconds": 45, "tokens": 70000}}
 @pytest.mark.parametrize("ids,ok", [([], True), (["dece118a-3a6a-4082-acf2-f72dc4676e4e"], True), (["not-a-uuid"], False),
                                     (["dece118a-3a6a-4082-acf2-f72dc4676e4e"] * 2, False), ("dece118a-3a6a-4082-acf2-f72dc4676e4e", False)])
 def test_panel_member_ids_are_a_list_of_unique_user_ids(ids, ok):
@@ -309,6 +309,20 @@ def test_the_investigation_budget_keys_reach_module_04_only_when_set():
     data["investigation"] = {"monthly_budget_usd": 25, "budget_alert_email": "team@example.com"}
     tfvars = params.to_tfvars(data, params.REPO_ROOT / "modules" / "04-multi-agent")
     assert tfvars["investigation_monthly_budget_usd"] == 25 and tfvars["investigation_budget_alert_email"] == "team@example.com"
+@pytest.mark.parametrize("value,ok", [(None, True), (5, True), (1, True), (60, True), (0, False), (61, False), (2.5, False), ("5", False)])
+def test_the_bridge_warmup_minutes_key_is_validated(value, ok):
+    data = minimal()
+    data["investigation"] = {"bridge_warmup_minutes": value}
+    assert (params.validate(data) == []) is ok
+def test_the_bridge_warmup_needs_the_feature_on():
+    data = minimal()
+    data["investigation"] = {"enabled": False, "bridge_warmup_minutes": 5}
+    assert any("bridge_warmup_minutes" in f for f in params.validate(data))
+def test_the_bridge_warmup_reaches_module_04_only_when_set():
+    data = minimal()
+    assert "investigation_bridge_warmup_minutes" not in params.to_tfvars(data, params.REPO_ROOT / "modules" / "04-multi-agent")
+    data["investigation"] = {"bridge_warmup_minutes": 5}
+    assert params.to_tfvars(data, params.REPO_ROOT / "modules" / "04-multi-agent")["investigation_bridge_warmup_minutes"] == 5
 def test_investigation_example_section_matches_the_defaults():
     resolved = params.apply_defaults(params.load_json(params.SCHEMA_PATH), minimal())
     assert EXAMPLE["investigation"] == resolved["investigation"]

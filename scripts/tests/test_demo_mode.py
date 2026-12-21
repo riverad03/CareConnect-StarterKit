@@ -24,11 +24,27 @@ class Paginator:
         if self.deployed and Path.endswith("/01-front-door"):
             return [{"Parameters": [{"Name": f"{Path}/queue_ids", "Value": json.dumps(QUEUES)}]}]
         return [{"Parameters": []}]
+class Lambda:
+    """Records bridge invocations; answers the way the bridge does."""
+    def __init__(self, error=None, answer=b'{"status": "warm"}'):
+        self.calls, self.error, self.answer = [], error, answer
+    def invoke(self, FunctionName, Payload):  # noqa: N803
+        if self.error:
+            raise self.error
+        self.calls.append((FunctionName, json.loads(Payload)))
+        import io
+        return {"Payload": io.BytesIO(self.answer)}
+class NotDeployed(Exception):
+    pass
+NotDeployed.__name__ = "ResourceNotFoundException"
 class Session:
-    def __init__(self, deployed=True):
+    def __init__(self, deployed=True, bridge=None):
         self.deployed = deployed
+        self.bridge = bridge or Lambda()
     def client(self, name):
-        assert name == "ssm"
+        assert name in ("ssm", "lambda")
+        if name == "lambda":
+            return self.bridge
         return self
     def get_paginator(self, name):
         return Paginator(self.deployed)
@@ -133,3 +149,23 @@ def test_demo_script_line_for_every_pack():
     for pack in ("careconnect-health", "careconnect-labs"):
         heading, line = demo_mode.first_step(REPO_ROOT / "journey" / pack / "demo-script.md")
         assert heading.startswith("Step 1") and line.startswith("1. ")
+def test_the_bridge_is_warmed_only_with_apply_and_only_with_the_warm_up_event(tmp_path):
+    session = Session()
+    _, lines, _, _ = run(tmp_path, session=session)
+    assert session.bridge.calls == []
+    assert any("would invoke careconnect-demo-04-pa-bridge once with the warm-up event" in line for line in lines)
+    session = Session()
+    code, lines, _, _ = run(tmp_path, session=session, apply=True, expect=0)
+    assert code == 0 and session.bridge.calls == [("careconnect-demo-04-pa-bridge", {"careconnect_warmup": True})]
+    assert any("warmed (one invocation)" in line for line in lines)
+def test_a_bridge_that_is_not_deployed_or_fails_never_stops_demo_mode(tmp_path):
+    for error, text in ((NotDeployed("x"), "isn't deployed here"), (RuntimeError("secret detail"), "the warm-up failed (RuntimeError)")):
+        code, lines, _, _ = run(tmp_path, session=Session(bridge=Lambda(error=error)), apply=True, expect=0)
+        assert code == 0 and any(text in line for line in lines)
+        assert not any("secret detail" in line for line in lines)
+    code, lines, _, _ = run(tmp_path, session=Session(bridge=Lambda(answer=b'{"status": "other"}')), apply=True, expect=0)
+    assert code == 0 and any("did not answer the warm-up" in line for line in lines)
+def test_a_refused_reset_does_not_warm_the_bridge(tmp_path):
+    session = Session()
+    run(tmp_path, session=session, reset=Reset(code=1), apply=True, expect=1)
+    assert session.bridge.calls == []

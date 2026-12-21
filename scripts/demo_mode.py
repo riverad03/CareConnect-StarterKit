@@ -14,7 +14,11 @@ Usage:
 3. Presence: finds the demo agent by frontdoor.agent_email and shows their
    presence and routing status; --apply sets the presence to the primary
    Available (default) or On Queue. Prints the user's ID, never the email.
-4. Demo script: prints the first step of journey/<pack>/demo-script.md.
+4. Bridge warm-up: with --apply, invokes module 04's bridge once with its warm-up event ({"careconnect_warmup": true}), so the first
+   prompt authorization question of the demo doesn't pay the first-call-after-idle delay. The bridge answers it at once and
+   calls nothing (no EHR, no Genesys Cloud, no model, no task). The dry run only says it would. Skipped when module 04 isn't
+   deployed. A failure here is reported and never stops demo mode. (The standing alternative is investigation.bridge_warmup_minutes.)
+5. Demo script: prints the first step of journey/<pack>/demo-script.md.
 Genesys Cloud calls use module 12's OAuth client. They are reads (the token,
 the analytics query and the user search are POSTs that change nothing),
 except the queue disconnects and the presence change, which run only with
@@ -23,6 +27,7 @@ Exit codes: 0 = done, 1 = the record reset refused or failed, 2 = usage.
 """
 from __future__ import annotations
 import argparse
+import json
 import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
@@ -96,6 +101,21 @@ def presence_step(api, email: Optional[str], apply: bool, presence: str, out: Ca
     api("PATCH", f"/api/v2/users/{user_id}/presences/PURECLOUD", {"presenceDefinition": {"id": choice["id"]}})
     after = api("GET", f"/api/v2/users/{user_id}/routingstatus").get("status")
     out(f"  set {wanted}; routing status now {after}")
+WARMUP_EVENT = {"careconnect_warmup": True}      # what module 04's bridge answers at once (src/bridge/handler.py)
+def warmup_step(session, deployment: str, apply: bool, out: Callable[[str], None]) -> None:
+    function = f"careconnect-{deployment}-04-pa-bridge"
+    if not apply:
+        out(f"bridge: would invoke {function} once with the warm-up event (--apply); it calls nothing and changes nothing")
+        return
+    try:
+        response = session.client("lambda").invoke(FunctionName=function, Payload=json.dumps(WARMUP_EVENT).encode())
+        answer = json.loads(response["Payload"].read() or b"{}")
+        failed = bool(response.get("FunctionError")) or answer.get("status") != "warm"
+        out(f"bridge: {function} {'did not answer the warm-up' if failed else 'warmed (one invocation)'}")
+    except Exception as exc:  # noqa: BLE001 - report the class only; a warm-up never stops demo mode
+        name = type(exc).__name__
+        out(f"bridge: module 04 isn't deployed here, nothing to warm" if name == "ResourceNotFoundException"
+            else f"bridge: the warm-up failed ({name}); the demo still works, the first answer may be slower")
 def run(args, session=None, api=None, reset: Optional[Callable[[list[str]], int]] = None,
         out: Callable[[str], None] = print) -> int:
     if args.apply and args.expect_records is None:
@@ -138,7 +158,9 @@ def run(args, session=None, api=None, reset: Optional[Callable[[list[str]], int]
     except urllib.error.HTTPError as exc:
         out(f"genesys: a call failed (HTTP {exc.code}); check module 12's OAuth client")
         return EXIT_FINDINGS
-    # 4. Where the demo starts.
+    # 4. The bridge, so the first question isn't the slow one.
+    warmup_step(session, deployment, args.apply, out)
+    # 5. Where the demo starts.
     script = REPO_ROOT / "journey" / pack / "demo-script.md"
     if script.exists():
         heading, line = first_step(script)

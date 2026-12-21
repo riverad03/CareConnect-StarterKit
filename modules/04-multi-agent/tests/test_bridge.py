@@ -256,3 +256,20 @@ def test_invoke_agent_signs_for_bedrock_agentcore(monkeypatch):
     assert "/us-east-1/bedrock-agentcore/aws4_request" in sent["headers"]["authorization"]
     assert sent["headers"]["x-amzn-bedrock-agentcore-runtime-session-id"] == "s" * 64
     assert json.loads(sent["body"]) == body and sent["timeout"] == bridge.A2A_TIMEOUT_SECONDS
+# ------------------------------------------------------------------ the warm-up event (infra/investigation_warmup.tf)
+def test_the_warm_up_event_is_answered_at_once_and_calls_nothing(monkeypatch, capsys):
+    # Not the red-team path, not an HTTP event, no module 08, no agent, no secret: the answer is a fixed word and the log line has an outcome only.
+    for name in ("red_team", "check", "coverage_summary", "record_check", "invoke_agent", "_expected_api_key"):
+        monkeypatch.setattr(bridge, name, lambda *a, **k: pytest.fail("the warm-up reached a call"))
+    monkeypatch.setenv("RED_TEAM_ENABLED", "false")
+    assert bridge.handler({"careconnect_warmup": True}) == {"status": "warm"}
+    [record] = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    assert record["request_kind"] == "warmup" and record["outcome"] == "warm"
+    assert not {"patient_ref", "conversation_id", "task_id"} & set(record)
+@pytest.mark.parametrize("event", [{"careconnect_warmup": False}, {"careconnect_warmup": "true"}, {"careconnect_warmup": True, "x": 1}, {}, None, "careconnect_warmup"])
+def test_only_the_exact_warm_up_event_counts(event):
+    assert bridge.is_warmup_event(event) is False
+def test_an_http_caller_cannot_send_a_warm_up(monkeypatch):
+    monkeypatch.setattr(bridge, "warm_up", lambda: pytest.fail("an HTTP request reached the warm-up"))
+    response = call_http(http_event({"careconnect_warmup": True}))
+    assert response["statusCode"] == 400

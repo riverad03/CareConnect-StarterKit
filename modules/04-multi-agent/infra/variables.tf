@@ -83,6 +83,15 @@ variable "investigation_budget_alert_email" {
     error_message = "investigation_budget_alert_email must be an email address, or null."
   }
 }
+variable "investigation_bridge_warmup_minutes" {
+  description = "Optional. Invoke the bridge every this many minutes with a warm-up event it answers at once, so the first patient call after a quiet spell is quick (parameter investigation.bridge_warmup_minutes). null: no schedule, no cost. About $0.05 a month at 5."
+  type        = number
+  default     = null
+  validation {
+    condition     = var.investigation_bridge_warmup_minutes == null || (var.investigation_bridge_warmup_minutes >= 1 && var.investigation_bridge_warmup_minutes <= 60 && var.investigation_bridge_warmup_minutes == floor(var.investigation_bridge_warmup_minutes))
+    error_message = "investigation_bridge_warmup_minutes must be a whole number of minutes from 1 to 60, or null."
+  }
+}
 variable "genesys_org_id" {
   description = "Genesys Cloud organization ID (parameter genesys.org_id). Names the EventBridge partner event source that tells the module a patient's chat ended. Needed only when investigation.enabled is true."
   type        = string
@@ -264,6 +273,8 @@ variable "investigation_scenario" {
       sent_text              = string
       copied_text            = string
       send_failed_text       = string
+      follow_up_heading      = string
+      follow_up_note         = string
     }))
     # Where an unknown result goes (module 01's queue key, from the pack). Optional: without it the workitem waits in the workbin.
     escalation = optional(object({

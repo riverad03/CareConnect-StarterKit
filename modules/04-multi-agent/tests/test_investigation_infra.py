@@ -269,3 +269,23 @@ def test_the_budget_is_filtered_to_the_modules_cost_allocation_tag_and_alerts_at
 def test_the_budget_is_tagged_and_adds_no_iam_or_secrets():
     assert '"project"            = "careconnect"' in BUDGET and '"careconnect:module" = local.module' in BUDGET
     assert "aws_iam" not in BUDGET and "secret" not in BUDGET.lower()
+# ------------------------------------------------------------------ the optional warm-up ping
+WARMUP = text("investigation_warmup.tf")
+def test_the_warm_up_exists_only_with_the_investigation_and_a_number_of_minutes_and_defaults_to_none():
+    assert "bridge_warmup = local.inv && var.investigation_bridge_warmup_minutes != null" in WARMUP
+    assert len(re.findall(r"count\s*=\s*local\.bridge_warmup \? 1 : 0", WARMUP)) == len(re.findall(r'^resource |^data ', WARMUP, re.M))
+    assert re.search(r'variable "investigation_bridge_warmup_minutes" \{[^}]*?default\s*=\s*null', text("variables.tf"), re.S)
+def test_the_warm_up_role_may_only_invoke_the_bridge_and_only_for_this_account():
+    body = block(WARMUP, 'data "aws_iam_policy_document" "bridge_warmup"')
+    assert actions(body) == {"lambda:InvokeFunction"} and "resources = [aws_lambda_function.bridge.arn]" in body and '"*"' not in body
+    trust = block(WARMUP, 'data "aws_iam_policy_document" "bridge_warmup_trust"')
+    assert "scheduler.amazonaws.com" in trust and "aws:SourceAccount" in trust
+def test_the_warm_up_sends_the_one_event_the_bridge_recognises_once_and_without_retries():
+    schedule = block(WARMUP, 'resource "aws_scheduler_schedule" "bridge_warmup"')
+    assert "input    = jsonencode({ careconnect_warmup = true })" in schedule and "maximum_retry_attempts = 0" in schedule
+    assert 'mode = "OFF"' in schedule and "arn      = aws_lambda_function.bridge.arn" in schedule
+    assert "rate(1 minute)" in schedule and "rate(${var.investigation_bridge_warmup_minutes} minutes)" in schedule
+def test_the_warm_up_is_tagged_through_its_group_and_adds_no_secret_or_data_access():
+    assert 'resource "aws_scheduler_schedule_group" "bridge_warmup"' in WARMUP and "group_name  = aws_scheduler_schedule_group.bridge_warmup[0].name" in WARMUP
+    code = "\n".join(line for line in WARMUP.splitlines() if not line.lstrip().startswith("#"))
+    assert not re.search(r"secret|dynamodb|s3:|bedrock|kms", code, re.I)

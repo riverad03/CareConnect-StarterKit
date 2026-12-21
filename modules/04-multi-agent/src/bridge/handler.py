@@ -19,6 +19,8 @@ The patient reference and conversation ID never reach the agent. The A2A
 session ID is a hash of the conversation ID, so one chat's checks share a
 session without the agent seeing the ID.
 
+A warm-up event ({"careconnect_warmup": true}, sent on a schedule when investigation.bridge_warmup_minutes is set) is answered at
+once with no EHR, Genesys Cloud or model call and no task: it only keeps an execution environment ready. It logs an outcome only.
 Direct invocation (not HTTPS) also accepts the E10 harness's
 ai_entry_point.request and forwards it to the agent's red-team path, but only
 when RED_TEAM_ENABLED is true (parameter ai.red_team_entry_points, off by
@@ -285,9 +287,25 @@ def handle_http(event: dict, expected_key: Callable[[], str] = _expected_api_key
         return _http(500, {"error": "internal error"})
 
 
+WARMUP_EVENT = {"careconnect_warmup": True}     # exactly this and nothing else: the schedule's input (infra/investigation_warmup.tf)
+def is_warmup_event(event: Any) -> bool:
+    return isinstance(event, dict) and event == WARMUP_EVENT
+def warm_up() -> dict:
+    """Answer a warm-up at once. Loading the version 2 code now (imports only) is what makes the first real call after idle fast; nothing
+    is called, read or written, so a warm-up can't change anything. Imports that aren't in this package are skipped."""
+    started = time.monotonic()
+    try:
+        from investigation import routes, runtime_app, settings  # noqa: F401
+        from investigation import bridge_v2, conversations  # noqa: F401
+    except ImportError:
+        pass                                           # version 1 package, or the feature isn't in it
+    logs.info("pa_bridge", request_kind="warmup", outcome="warm", duration_ms=round((time.monotonic() - started) * 1000))
+    return {"status": "warm"}
 def handler(event: Any, context: Any = None) -> dict:
     if is_http_event(event):
         return handle_http(event)
+    if is_warmup_event(event):
+        return warm_up()
     # Direct invocation by an AWS principal: only the E10 harness's request shape, and only when turned on.
     if not red_team_enabled():
         logs.warning("pa_bridge", request_kind="ai_entry_point", outcome="disabled")
