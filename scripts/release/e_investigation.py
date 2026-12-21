@@ -574,18 +574,19 @@ def usage_from_aws(box: Sandbox, task_ids: list[str], start_s: float, end_s: flo
     usage: dict = {k: None for k in measure.USAGE_KEYS}
     audit = box.gov.get("ai_audit_log_group")
     if audit:
+        # Aliases differ from the field names: a stats alias that shadows its field returned no rows (first measured run, December 2026).
         rows = insights(box, [audit], 'filter module = "04-multi-agent" and purpose in ["evidence_investigation", "evidence_verification"] '
-                        '| stats count() as calls, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens by purpose', start_s, end_s)
+                        '| stats count() as calls, sum(input_tokens) as tokens_in, sum(output_tokens) as tokens_out by purpose', start_s, end_s)
         if rows:
-            usage["input_tokens"] = sum(measure.number(r.get("input_tokens")) or 0 for r in rows)
-            usage["output_tokens"] = sum(measure.number(r.get("output_tokens")) or 0 for r in rows)
+            usage["input_tokens"] = sum(measure.number(r.get("tokens_in")) or 0 for r in rows)
+            usage["output_tokens"] = sum(measure.number(r.get("tokens_out")) or 0 for r in rows)
             usage["model_calls"] = sum(measure.number(r.get("calls")) or 0 for r in rows)
     group = runtime_log_group(box)
     if group:
         rows = insights(box, [group], 'filter event = "investigation_loop" | stats sum(duration_ms) as ms', start_s, end_s)
         if rows:
             usage["agentcore_seconds"] = (measure.number(rows[0].get("ms")) or 0) / 1000.0
-    lam = [f"/aws/lambda/careconnect-{box.deployment}-04-inv-{n}" for n in ("advance", "wait", "resume", "expire")] + [f"/aws/lambda/careconnect-{box.deployment}-04-bridge"]
+    lam = [f"/aws/lambda/careconnect-{box.deployment}-04-inv-{n}" for n in ("advance", "wait", "resume", "expire")] + [f"/aws/lambda/careconnect-{box.deployment}-04-pa-bridge"]
     rows = insights(box, lam, 'filter @type = "REPORT" | stats count() as n, sum(@billedDuration) as billed_ms, max(@memorySize) as memory_bytes by @log', start_s, end_s)
     if rows:
         usage["lambda_gb_seconds"], usage["lambda_requests"] = measure.lambda_gb_seconds(rows)
@@ -634,7 +635,7 @@ def measure_checks(box: Sandbox, report: Report, run: str, runs: int, batch: int
     timings = [measure.task_timings(box.tasks.events(r["task_id"])) for r in rows]
     bridge_s = time_bridge(box, bridge_calls) if bridge_calls else []
     ended = time.time()
-    fn_rows = insights(box, [f"/aws/lambda/careconnect-{box.deployment}-04-bridge"], 'filter @type = "REPORT" | stats pct(@duration, 50) as p50, pct(@duration, 95) as p95, count() as n',
+    fn_rows = insights(box, [f"/aws/lambda/careconnect-{box.deployment}-04-pa-bridge"], 'filter @type = "REPORT" | stats pct(@duration, 50) as p50, pct(@duration, 95) as p95, count() as n',
                        began, ended + 60)
     fn_ms = {"p50": measure.number(fn_rows[0].get("p50")), "p95": measure.number(fn_rows[0].get("p95")), "count": int(measure.number(fn_rows[0].get("n")) or 0)} if fn_rows else None
     latency = measure.latency_report(timings, [r["stats"]["duration_ms"] / 1000.0 for r in rows if r["stats"].get("duration_ms") is not None], bridge_s, fn_ms)
