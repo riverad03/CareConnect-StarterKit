@@ -561,13 +561,26 @@ def insights(box: Sandbox, groups: list[str], query: str, start_s: float, end_s:
         return []
     return []
 def time_bridge(box: Sandbox, calls: int) -> list[float]:
-    """Client-observed seconds for the bridge's version 2 route: the same question asked repeatedly (the first creates the task)."""
-    seconds = []
-    for _ in range(calls):
-        ref = patient_ref(box, "p2")
-        began = time.monotonic()
-        bridge(box, "POST /v2/prior-auth", {"patient_ref": ref, "procedure_id": "knee_mri", "conversation_id": conversation()})
-        seconds.append(time.monotonic() - began)
+    """Client-observed seconds for the bridge's version 2 route: the same question asked repeatedly (the first creates the task).
+    Each task the calls create is tagged as an eval task as soon as the answer names it, and expired when the timing ends, so no
+    review or workitem from the timing is left for a reviewer (first measured run, December 2026: one was)."""
+    seconds, created = [], []
+    try:
+        for _ in range(calls):
+            ref = patient_ref(box, "p2")
+            began = time.monotonic()
+            answer = bridge(box, "POST /v2/prior-auth", {"patient_ref": ref, "procedure_id": "knee_mri", "conversation_id": conversation()})
+            seconds.append(time.monotonic() - began)
+            task_id = answer.get("task_id") if isinstance(answer, dict) else None
+            if task_id and task_id not in created:
+                created.append(task_id)
+                tag_as_eval(box, task_id)                    # not timed: after the answer came back
+    finally:
+        for task_id in created:
+            try:
+                expire_eval(box, task_id)                    # refuses a task that isn't tagged eval, so a failed tag leaves it alone
+            except Exception:  # noqa: BLE001 - one failure must not stop the others
+                print(f"  bridge timing: task {task_id} could not be ended; clear it by hand")
     return seconds
 def usage_from_aws(box: Sandbox, task_ids: list[str], start_s: float, end_s: float, report: Report) -> dict:
     """Measured usage for the run window. A part that can't be read is None (unmeasured), never zero."""

@@ -26,3 +26,9 @@ def test_the_dashboard_exists_only_with_the_investigation_and_shows_no_text():
         assert wanted in DASH, wanted
     for forbidden in ("quote", "passage_text", "interpretation", "patient_ref", "subject_key"):
         assert forbidden not in DASH, forbidden
+def test_the_token_widget_uses_the_profile_id_not_the_arn():
+    # AWS/Bedrock publishes an application inference profile's metrics under its ID (the ARN's last part).
+    widget = DASH[DASH.index("Investigation model tokens"):]
+    line = [l for l in widget.splitlines() if "InputTokenCount" in l][0]
+    assert 'element(split("/", aws_bedrock_inference_profile.investigation[0].arn), 1)' in line
+    assert '"ModelId", aws_bedrock_inference_profile.investigation[0].arn' not in line

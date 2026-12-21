@@ -88,12 +88,13 @@ locals {
       {
         type = "metric", x = 0, y = 18, width = 12, height = 6
         properties = {
+          # AWS/Bedrock publishes an application inference profile's metrics under its ID (the ARN's last part), not the ARN.
           title   = "Investigation model tokens (the application inference profile)"
           region  = local.region
           view    = "timeSeries"
           stat    = "Sum"
           period  = 300
-          metrics = [["AWS/Bedrock", "InputTokenCount", "ModelId", aws_bedrock_inference_profile.investigation[0].arn], [".", "OutputTokenCount", ".", "."]]
+          metrics = [["AWS/Bedrock", "InputTokenCount", "ModelId", element(split("/", aws_bedrock_inference_profile.investigation[0].arn), 1)], [".", "OutputTokenCount", ".", "."]]
         }
       },
       {

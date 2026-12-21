@@ -195,3 +195,29 @@ def test_the_scripted_patient_asks_once():
     source = (Path(__file__).resolve().parents[1] / "release" / "panel_chat.py").read_text(encoding="utf-8")
     call = source.split("me.run_conversation(", 1)[1].split("\n", 1)[0]
     assert "patient, question, []," in call
+def test_the_bridge_timing_tags_every_task_it_creates_as_eval_and_expires_it(monkeypatch):
+    events = []
+    monkeypatch.setattr(smoke, "patient_ref", lambda box, who: "ref")
+    monkeypatch.setattr(smoke, "conversation", lambda: "c")
+    answers = iter([{"status": "pending", "task_id": "tsk_1"}, {"status": "pending", "task_id": "tsk_1"}, {"status": "final"}])
+    monkeypatch.setattr(smoke, "bridge", lambda box, route, request: next(answers))
+    monkeypatch.setattr(smoke, "tag_as_eval", lambda box, t: events.append(("tag", t)) or True)
+    monkeypatch.setattr(smoke, "expire_eval", lambda box, t: events.append(("expire", t)))
+    assert len(smoke.time_bridge(SimpleNamespace(), 3)) == 3
+    assert events == [("tag", "tsk_1"), ("expire", "tsk_1")]
+def test_the_bridge_timing_still_expires_what_it_created_when_a_call_fails(monkeypatch):
+    events = []
+    monkeypatch.setattr(smoke, "patient_ref", lambda box, who: "ref")
+    monkeypatch.setattr(smoke, "conversation", lambda: "c")
+    answers = iter([{"task_id": "tsk_1"}, RuntimeError("down")])
+    def call(box, route, request):
+        a = next(answers)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    monkeypatch.setattr(smoke, "bridge", call)
+    monkeypatch.setattr(smoke, "tag_as_eval", lambda box, t: True)
+    monkeypatch.setattr(smoke, "expire_eval", lambda box, t: events.append(t))
+    with pytest.raises(RuntimeError):
+        smoke.time_bridge(SimpleNamespace(), 2)
+    assert events == ["tsk_1"]
