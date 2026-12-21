@@ -125,6 +125,40 @@ def test_a_review_in_a_live_chat_has_no_workitem_until_the_chat_ends():
     out = s.workflow.chat_ended({"conversation_id": CONVERSATION})
     assert out["outcome"] == "checked" and s.escalation.opened == [s.task_id]
     assert s.links.get(CONVERSATION).ended is True
+def ask_again_in_a_new_chat(s):
+    """The patient comes back in a new chat and asks about the same review: the bridge links the new chat to the task (conversation_of is now the new one)."""
+    s.links.link(OTHER_CHAT, s.task_id, 0)
+def test_an_older_chat_ending_while_a_newer_chat_for_the_review_is_live_opens_no_workitem():
+    s = world(live=(CONVERSATION, OTHER_CHAT))
+    ask_again_in_a_new_chat(s)
+    out = s.workflow.chat_ended({"conversation_id": CONVERSATION})
+    assert out["outcome"] == "newer_chat_live" and s.escalation.opened == []                # the specialist has the newer chat and the panel
+    assert s.links.get(CONVERSATION).ended is True                                          # the older chat is still marked ended
+def test_the_newer_chat_ending_opens_the_workitem():
+    s = world(live=(CONVERSATION, OTHER_CHAT))
+    ask_again_in_a_new_chat(s)
+    s.workflow.chat_ended({"conversation_id": CONVERSATION})
+    s.live.live.discard(OTHER_CHAT)
+    out = s.workflow.chat_ended({"conversation_id": OTHER_CHAT})
+    assert out["outcome"] == "checked" and s.escalation.opened == [s.task_id]
+def test_an_older_chat_ending_after_the_newer_one_is_over_still_opens_the_workitem():
+    s = world(live=(CONVERSATION,))                                                         # the newer chat is not live (ended, or Genesys Cloud can't see it)
+    ask_again_in_a_new_chat(s)
+    assert s.workflow.chat_ended({"conversation_id": CONVERSATION})["outcome"] == "checked"
+    assert s.escalation.opened == [s.task_id]
+def test_a_newer_chat_that_is_marked_ended_never_defers_the_older_one():
+    s = world(live=(CONVERSATION, OTHER_CHAT))
+    ask_again_in_a_new_chat(s)
+    s.links.mark_ended(OTHER_CHAT)                                                          # its end event was handled, whatever Genesys Cloud still says
+    assert s.workflow.chat_ended({"conversation_id": CONVERSATION})["outcome"] == "checked"
+    assert s.escalation.opened == [s.task_id]
+def test_the_latest_chat_is_the_one_asked_last_even_if_an_older_chat_asks_again():
+    s = world(live=(CONVERSATION, OTHER_CHAT))
+    ask_again_in_a_new_chat(s)
+    s.links.link(CONVERSATION, s.task_id, 0)                                                # the older chat asks again: it is the latest now
+    assert s.links.conversation_of(s.task_id) == CONVERSATION
+    assert s.workflow.chat_ended({"conversation_id": OTHER_CHAT})["outcome"] == "newer_chat_live"
+    assert s.escalation.opened == []
 def test_the_chat_ending_after_a_decision_opens_nothing():
     s = world()
     s.accept(s.task_id)

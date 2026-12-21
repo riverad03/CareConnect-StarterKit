@@ -7,7 +7,8 @@
 Every review gets a workitem, but not while the patient is still in the chat with a person: the specialist has the chat and the review
 panel then. After `advance` creates a review, the workitem opens at once when the review has no live chat (no link, a conversation Genesys Cloud
 doesn't know, or one that has ended: eval tasks and the harness). For a live chat it opens when the chat ends with the review still open
-(`chat_ended`, from Genesys Cloud's customer-end event). Opening is idempotent, so whichever of the two runs second changes nothing.
+(`chat_ended`, from Genesys Cloud's customer-end event), unless that chat isn't the review's latest one and the latest is still live (a patient
+who came back in a new chat while a specialist has it): the newer chat's end opens it. Opening is idempotent, so whichever of the two runs second changes nothing.
 The workitem is closed when `resume` ends the review or `expire` does. None of this ever blocks the task.
 Payloads in and out are a task ID and a state name. Nothing the model or a person wrote ever passes through the execution history.
 """
@@ -56,8 +57,21 @@ class Workflow:
         if link is None or link.task_id != task_id or link.ended:
             return False
         return bool(self.conversations.is_live(conversation_id))
+    def _newer_chat_is_live(self, task_id: str, conversation_id: str) -> bool:
+        """True when the review's latest chat (the last one that asked about it, links.conversation_of) is a different chat that the patient is
+        still in. Then the specialist has that chat and the panel, and its own end opens the workitem. Anything unclear is False."""
+        if self.conversations is None:
+            return False
+        latest = self.links.conversation_of(task_id)
+        if latest is None or latest == conversation_id:
+            return False
+        newer = self.links.get(latest)
+        if newer is None or newer.task_id != task_id or newer.ended:
+            return False
+        return bool(self.conversations.is_live(latest))
     def chat_ended(self, event: Any) -> dict:
-        """The patient's side of a chat ended (Genesys Cloud's customer-end event). If its review is still open, open the workitem."""
+        """The patient's side of a chat ended (Genesys Cloud's customer-end event). If its review is still open, open the workitem,
+        unless a newer chat for the same review is still live: then that chat's end opens it."""
         conversation_id = event.get("conversation_id") if isinstance(event, dict) else None
         if not is_conversation_id(conversation_id) or self.links is None:
             raise ValueError("the event has no valid conversation_id")
@@ -65,6 +79,9 @@ class Workflow:
         if link is None:
             logs.info("chat_ended", outcome="no_review", conversation_id=conversation_id)
             return {"conversation_id": conversation_id, "outcome": "no_review"}
+        if self._newer_chat_is_live(link.task_id, conversation_id):
+            logs.info("chat_ended", outcome="newer_chat_live", conversation_id=conversation_id, task_id=link.task_id)
+            return {"conversation_id": conversation_id, "task_id": link.task_id, "outcome": "newer_chat_live"}
         self._open_workitem(link.task_id)
         logs.info("chat_ended", outcome="checked", conversation_id=conversation_id, task_id=link.task_id)
         return {"conversation_id": conversation_id, "task_id": link.task_id, "outcome": "checked"}
