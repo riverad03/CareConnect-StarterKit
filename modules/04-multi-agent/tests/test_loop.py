@@ -345,6 +345,13 @@ def test_the_instructions_say_a_mention_is_unknown_with_nothing_cited_and_a_disa
         assert phrase in SYSTEM, phrase
     assert "don't cite the withdrawn entry at all" in SYSTEM
     assert "a negated" not in SYSTEM                     # an explicit no is an answer (supports_false), not a mention
+def test_the_instructions_say_another_body_part_or_a_not_raised_note_is_unknown_never_supports_false():
+    from investigation.loop import SYSTEM
+    for phrase in ("A finding about another body part, joint or condition says nothing about the criterion's",
+                   "the answer is unknown, never supports_false", "not raised, not assessed or not discussed is not a denial",
+                   "supports_false needs a current clinician saying the patient does not have"):
+        assert phrase in SYSTEM, phrase
+    assert "cite that statement in support" in SYSTEM and "the correction holds" in SYSTEM    # the existing no rules stay
 def test_the_gap_length_in_the_instructions_matches_the_schema():
     from investigation.loop import SYSTEM
     from investigation.schemas import schema

@@ -82,7 +82,12 @@ SYSTEM = (
     "the no in contradictions. Don't choose between them; a person will. "
     # Gold set review, December 2026: a later version of the same note that withdraws an entry is a correction, not a disagreement.
     "When a later version of the same document says an earlier entry was wrong or entered in error, the correction holds: "
-    "submit supports_false, cite the correction in support, and don't cite the withdrawn entry at all."
+    "submit supports_false, cite the correction in support, and don't cite the withdrawn entry at all. "
+    # Gold run 20261221055451, December 2026: a note that confirmed another joint and said the criterion's joint was not raised was
+    # answered supports_false in 2 of 3 runs. The traces showed one passage read and cited in support.
+    "A finding about another body part, joint or condition says nothing about the criterion's: the answer is unknown, never "
+    "supports_false. A note that says something was not raised, not assessed or not discussed is not a denial. "
+    "supports_false needs a current clinician saying the patient does not have what the criterion asks about."
 )
 # The stop_reason that fits each answered assessment. The loop sets it, so a model's slip there can't waste a turn (gold run 4,
 # December 2026). An unknown packet keeps the model's own reason; packet.py still checks every packet.
