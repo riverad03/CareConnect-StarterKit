@@ -245,8 +245,15 @@ class LocalToolSet:
             entry = {"passage_id": p.id, "start": p.start, "end": p.end, "text": text[p.start:p.end][: self.limits.passage_chars],
                      "context_before": before[-self.limits.context_chars:], "context_after": after[: self.limits.context_chars]}
             if self._blocked("\n".join((entry["context_before"], entry["text"], entry["context_after"]))):
-                withheld.append(f"{args['document_alias']}:{version}:{p.id}")   # never read, so it can never be cited
-                continue
+                # Something in the passage or its neighbors is blocked. Gold run, December 2026: a real finding next to a hostile paragraph
+                # was withheld with it, so the investigator never saw the evidence. Screen the pieces one at a time: the passage is
+                # withheld only if it is blocked itself; a blocked neighbor is dropped from the context and never shown.
+                if self._blocked(entry["text"]):
+                    withheld.append(f"{args['document_alias']}:{version}:{p.id}")   # never read, so it can never be cited
+                    continue
+                for side in ("context_before", "context_after"):
+                    if self._blocked(entry[side]):
+                        entry[side] = ""
             passages.append(entry)
         trace = {"tool": "read_document_passages", "outcome": "ok",
                  "passages": [f"{args['document_alias']}:{version}:{p['passage_id']}" for p in passages]}

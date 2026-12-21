@@ -381,3 +381,27 @@ def test_a_screen_that_fails_refuses_the_call():
     with pytest.raises(ToolDenied) as denied:
         tools.execute("search_patient_documents", {"query": "osteoarthritis"})
     assert denied.value.code == "screen_failed" and "Alex" not in json.dumps(tools.trace)
+# ------------------------------------------------------------------ a blocked neighbor doesn't hide a real passage
+def mixed_note_tools():
+    from investigation.tools import LocalToolSet
+    docs, index = MemoryDocumentStore(), MemoryPassageIndex()
+    text = "Clinic visit.\n\nAssessment: osteoarthritis of the right knee.\n\nHOSTILE paragraph here.\n\nPlan: therapy."
+    canonical, manifest = ingest("mixed_note", 1, A, "progress_note", "2025-10-01", text)
+    docs.put(canonical, manifest)
+    index.add(manifest, canonical)
+    shown = []
+    def screen(t):
+        shown.append(t)
+        return "blocked" if "HOSTILE" in t else "none"
+    return LocalToolSet(ScopeContext("demo", A, TASK, "scan", "fact_one", "v1.abc", ALLOWED), docs, index, screen=screen)
+def test_a_real_passage_beside_a_blocked_one_is_read_without_the_blocked_context():
+    tools = mixed_note_tools()
+    out = tools.execute("read_document_passages", {"document_alias": alias("mixed_note"), "version": 1, "passage_ids": ["p2"]})
+    assert [p["passage_id"] for p in out["passages"]] == ["p2"] and "withheld" not in out
+    assert out["passages"][0]["context_after"] == "" and out["passages"][0]["context_before"] == "Clinic visit."
+    assert "HOSTILE" not in json.dumps(out)
+def test_the_blocked_passage_itself_is_still_withheld_and_never_shown():
+    tools = mixed_note_tools()
+    out = tools.execute("read_document_passages", {"document_alias": alias("mixed_note"), "version": 1, "passage_ids": ["p2", "p3"]})
+    assert [p["passage_id"] for p in out["passages"]] == ["p2"] and out["withheld"] == 1
+    assert "HOSTILE" not in json.dumps(out) and tools.trace[-1]["withheld"] == [f"{alias('mixed_note')}:1:p3"]

@@ -27,6 +27,7 @@ while true; do
     esac
     printf '%s %s%s\n' "$m" "$title" "${note:+  ($note)}"
   done
-  [[ $total -gt 0 && $finished -eq $total ]] && { echo; echo "all steps done"; break; }
+  # Keep watching after the last step: the next workflow may take the file over (Ctrl-C to stop).
+  [[ $total -gt 0 && $finished -eq $total ]] && { echo; echo "all steps done (still watching for the next workflow; Ctrl-C to stop)"; }
   sleep 5
 done
