@@ -282,7 +282,8 @@ def transfer_world(monkeypatch, *, tag=True, link_task=TASK, answer=None, direct
     monkeypatch.setattr(smoke, "bridge", lambda box, route, request: events.append(("bridge", request["conversation_id"])) or (answer or {"task_id": TASK, "needs_person": True}))
     monkeypatch.setattr(smoke, "tag_as_eval", lambda box, task_id: events.append(("tag", task_id)) or tag)
     monkeypatch.setattr(smoke, "invoke_handoff", lambda box, conv, task: events.append(("handoff", conv, task)) or direct)
-    monkeypatch.setattr(smoke, "handoff_outcomes", lambda box, conv: list(outcomes))
+    seq = iter(outcomes) if outcomes and isinstance(outcomes[0], list) else None
+    monkeypatch.setattr(smoke, "handoff_outcomes", (lambda box, conv: next(seq)) if seq else (lambda box, conv: list(outcomes)))
     monkeypatch.setattr(smoke, "transfer_landed", lambda conversation, queue: landed)
     monkeypatch.setattr(smoke, "expire_eval", lambda box, task_id: events.append(("expire", task_id)))
     monkeypatch.setattr(smoke, "workitem_released", lambda box, task_id: workitem)
@@ -325,3 +326,18 @@ def test_the_transfer_check_is_not_run_when_no_chat_can_be_held(monkeypatch):
                           cfg={"investigation": {"criteria": [{"procedure_id": "a_procedure"}]}})
     smoke.transfer_check(box, report, None, None, "us-west-2")
     assert statuses(report) == {"PN16": "NOT_RUN"}
+def test_the_workitem_is_found_past_empty_pages_by_following_the_cursor():
+    pages = [{"entities": [], "after": "a1"}, {"entities": [], "after": "a2"}, {"entities": [{"id": "w1"}]}]
+    seen = []
+    client = SimpleNamespace(post=lambda path, body, operation=None: seen.append(body.get("after")) or pages[len(seen) - 1])
+    assert smoke.find_workitem(client, "wt", TASK) == "w1" and seen == [None, "a1", "a2"]
+    assert smoke.find_workitem(SimpleNamespace(post=lambda *a, **k: {"entities": []}), "wt", TASK) is None
+    with pytest.raises(RuntimeError):
+        smoke.find_workitem(SimpleNamespace(post=lambda *a, **k: {"entities": [], "after": "x"}), "wt", TASK, max_pages=3)
+def test_the_transfer_check_waits_for_the_handoff_log_line_when_the_bridges_own_call_moved_the_chat(monkeypatch):
+    # The bridge's asynchronous handoff can move the chat a second before the direct call, which then finds a queue on it (with_a_person).
+    # Its log line can take a while to be searchable, so the check asks again before deciding.
+    report, _ = transfer_world(monkeypatch, direct="with_a_person", outcomes=[[], [], ["transferred", "with_a_person"]])
+    assert statuses(report)["PN16"] == "PASS"
+    report, _ = transfer_world(monkeypatch, direct="with_a_person", outcomes=())
+    assert statuses(report)["PN16"] == "FAIL"                          # nothing ever logged a transfer: module 04's step was not shown to work

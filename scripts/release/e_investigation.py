@@ -95,6 +95,18 @@ def workitem_query(worktype_id: str, task_id: str) -> dict:
     """The Task Management query for the workitem of a task (the same one module 04 makes): by worktype and by tag, which is the task ID."""
     return {"filters": [{"name": "typeId", "type": "String", "operator": "EQ", "values": [worktype_id]},
                         {"name": "externalTag", "type": "String", "operator": "EQ", "values": [task_id]}], "pageSize": 1}
+def find_workitem(client: Any, worktype_id: str, task_id: str, max_pages: int = 50) -> Optional[str]:
+    """The task's workitem ID, following the query's `after` cursor: Genesys Cloud can answer a filtered page with no entities and a cursor when the
+    match is further on (sandbox, about 1,200 workitems of the worktype, December 2026). Raises when the cursor never ends (the caller: NOT RUN)."""
+    body, after = {**workitem_query(worktype_id, task_id), "pageSize": 200}, None
+    for _ in range(max_pages):
+        found = client.post("/api/v2/taskmanagement/workitems/query", {**body, **({"after": after} if after else {})}, operation="query_workitems") or {}
+        if found.get("entities"):
+            return found["entities"][0]["id"]
+        after = found.get("after")
+        if not after:
+            return None
+    raise RuntimeError("workitem query did not finish")
 def workitem_exists(box: Any, task_id: str) -> Optional[bool]:
     """True or False when Genesys Cloud could be asked, None when it couldn't (so the check is NOT RUN, never a guess)."""
     worktype = box.env.get("ESCALATION_WORKTYPE_ID")
@@ -105,8 +117,7 @@ def workitem_exists(box: Any, task_id: str) -> Optional[bool]:
     try:
         from careconnect_lib.genesys import GenesysClient
         client = GenesysClient(region, secret)
-        found = client.post("/api/v2/taskmanagement/workitems/query", workitem_query(worktype, task_id), operation="query_workitems") or {}
-        return bool(found.get("entities"))
+        return bool(find_workitem(client, worktype, task_id))
     except Exception:     # noqa: BLE001 - can't tell: not run
         return None
 HELD_STATES = ("AcdStarted", "Alerting", "Connected", "Held", "Parked", "Disconnected")
@@ -121,10 +132,10 @@ def workitem_released(box: Any, task_id: str) -> Optional[bool]:
     try:
         from careconnect_lib.genesys import GenesysClient
         client = GenesysClient(region, secret)
-        found = (client.post("/api/v2/taskmanagement/workitems/query", workitem_query(worktype, task_id), operation="query_workitems") or {}).get("entities") or []
+        found = find_workitem(client, worktype, task_id)
         if not found:
             return None
-        return released(client.get(f"/api/v2/taskmanagement/workitems/{found[0]['id']}", operation="get_workitem") or {})
+        return released(client.get(f"/api/v2/taskmanagement/workitems/{found}", operation="get_workitem") or {})
     except Exception:     # noqa: BLE001 - can't tell: not run
         return None
 def handoff_outcomes(box: Any, conversation_id: str) -> list[str]:
@@ -777,6 +788,7 @@ def scripted_chat(box: Sandbox, who: str, genesys_region: str) -> Optional[dict]
         return json.loads(lines[-1]) if lines else None
     except ValueError:
         return None
+LOG_WAIT_TRIES = 9                               # up to 90 s more for module 04's handoff log line (the bridge's own call can win the race)
 HANDOFF_WAIT = 90                                # seconds to see the chat in the review queue with the bot gone, after the direct transfer
 def transfer_landed(conversation: dict, queue_id: str) -> tuple[bool, bool]:
     """(in the review queue, the bot has left): from a conversation as Genesys Cloud returns it. The bot is the inbound flow's participant
@@ -870,7 +882,13 @@ def transfer_check(box: Sandbox, report: Report, client: Any, links: Any, genesy
             if in_queue and bot_left:
                 break
             time.sleep(5)
-        passed, detail = transfer_verdict(direct, handoff_outcomes(box, conversation_id), in_queue, bot_left)
+        logged = handoff_outcomes(box, conversation_id)
+        for _ in range(LOG_WAIT_TRIES):                      # CloudWatch Logs can take a while to make a new line searchable
+            if "transferred" in logged or direct == "transferred":
+                break
+            time.sleep(10)
+            logged = handoff_outcomes(box, conversation_id)
+        passed, detail = transfer_verdict(direct, logged, in_queue, bot_left)
         report.add(name, "panel", passed, detail)
     finally:
         release_held_chat(process)

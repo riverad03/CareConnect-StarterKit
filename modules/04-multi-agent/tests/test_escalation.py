@@ -281,3 +281,28 @@ def test_the_workitem_stays_open_when_a_stale_decision_opens_a_new_review():
     s.accept(task.task_id)
     s.roles.current[NURSE] = frozenset()                                          # the reviewer lost the role before the recheck
     assert flow.resume({"task_id": task.task_id})["state"] == "REVIEW_PENDING" and rec.closed == []
+
+class PagedGenesys(FakeGenesys):
+    """Genesys Cloud's filtered query can return empty pages with an `after` cursor before the match (sandbox, December 2026)."""
+    def __init__(self, empty_pages, endless=False, **kw):
+        super().__init__(**kw)
+        self.empty_pages, self.endless, self.afters = empty_pages, endless, []
+    def post(self, path, body, operation="post"):
+        if path.endswith("/query"):
+            self.afters.append(body.get("after"))
+            if self.endless or len(self.afters) <= self.empty_pages:
+                self.calls.append(("POST", path))
+                return {"entities": [], "after": f"cursor-{len(self.afters)}"}
+        return super().post(path, body, operation)
+def test_the_workitem_is_found_past_empty_pages_by_following_the_cursor():
+    genesys, item = PagedGenesys(empty_pages=0), task_of(Stack())
+    escalation = Escalation(SETTINGS, genesys, parameter())
+    escalation.open(item)
+    genesys.empty_pages, genesys.afters = 3, []
+    assert escalation.close(item.task_id) == "closed"
+    assert genesys.afters == [None, "cursor-1", "cursor-2", "cursor-3"]
+def test_a_query_that_never_ends_is_a_failure_never_a_missing_workitem():
+    genesys, item = PagedGenesys(empty_pages=0, endless=True), task_of(Stack())
+    escalation = Escalation(SETTINGS, genesys, parameter())
+    assert escalation.close(item.task_id) == "failed"
+    assert escalation.open(item) == "failed" and not [c for c in genesys.calls if c == ("POST", "/api/v2/taskmanagement/workitems")]

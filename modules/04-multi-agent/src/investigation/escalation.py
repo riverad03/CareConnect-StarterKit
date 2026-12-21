@@ -26,6 +26,7 @@ from . import observability  # noqa: F401  (registers the investigation log fiel
 from .schemas import schema
 from .store import Task
 WORKITEMS = "/api/v2/taskmanagement/workitems"
+QUERY_PAGE_SIZE, QUERY_MAX_PAGES = 200, 50
 # A person holds the workitem, or ACD is still offering it (Genesys Cloud assignmentState). Terminate ends any of these; a closed status alone
 # doesn't: the sandbox rehearsal found closed workitems still queued (AcdStarted, offered on every disconnect) and held (December 2026).
 HELD_STATES = ("AcdStarted", "Alerting", "Connected", "Held", "Parked", "Disconnected")
@@ -63,10 +64,20 @@ class Escalation:
         return found if isinstance(found, str) and found else None
     # ------------------------------------------------------------------ open
     def _find(self, task_id: str) -> Optional[str]:
+        """The task's workitem by worktype and tag. Genesys Cloud's query can answer a filtered page with no entities and an `after` cursor
+        when the match sits further on (seen in the sandbox with about 1,200 workitems of the worktype, December 2026), so follow the cursor."""
         body = {"filters": [{"name": "typeId", "type": "String", "operator": "EQ", "values": [self.settings.worktype_id]},
-                            {"name": "externalTag", "type": "String", "operator": "EQ", "values": [task_id]}], "pageSize": 1}
-        entities = (self.genesys.post(f"{WORKITEMS}/query", body, operation="query_workitems") or {}).get("entities") or []
-        return entities[0]["id"] if entities else None
+                            {"name": "externalTag", "type": "String", "operator": "EQ", "values": [task_id]}], "pageSize": QUERY_PAGE_SIZE}
+        after = None
+        for _ in range(QUERY_MAX_PAGES):
+            found = self.genesys.post(f"{WORKITEMS}/query", {**body, **({"after": after} if after else {})}, operation="query_workitems") or {}
+            entities = found.get("entities") or []
+            if entities:
+                return entities[0]["id"]
+            after = found.get("after")
+            if not after:
+                return None
+        raise RuntimeError("workitem query did not finish")         # never guess "none": the caller logs a failure by class name
     def open(self, task: Task, no_evidence: bool = False) -> str:
         """Create the task's workitem unless it exists. Returns the outcome: created, created_without_queue, exists, not_configured or failed."""
         if not self.settings.usable:
